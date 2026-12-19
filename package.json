@@ -7,12 +7,14 @@
     "dev:server": "tsx watch src/server/main.ts",
     "dev:client": "vite",
     "build": "npm run check && vite build",
+    "start": "tsx src/server/main.ts --production",
     "codemap": "node scripts/codemap.mjs --write",
     "check": "tsc --noEmit && node scripts/codemap.mjs --check",
     "prepare": "git config core.hooksPath .githooks || exit 0"
   },
   "dependencies": {
     "three": "^0.187.0",
+    "tsx": "^4.23.16",
     "ws": "^8.23.4"
   },
   "devDependencies": {
@@ -20,8 +22,10 @@
     "@types/three": "^0.187.0",
     "@types/ws": "^8.18.2",
     "concurrently": "^10.1.0",
-    "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

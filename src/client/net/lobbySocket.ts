@@ -1,5 +1,5 @@
 // @file WebSocket connection to the lobby server: connect, send typed messages, subscribe to typed messages.
-import { config_SERVER_PORT } from '../../shared/config';
+import { config_LOBBY_PATH } from '../../shared/config';
 import { protocol_decode, protocol_encode } from '../../shared/protocol';
 import type { ProtocolClientMessage, ProtocolServerMessage } from '../../shared/protocol';
 
@@ -11,7 +11,8 @@ const handlers = new Set<LobbySocketHandler>();
 /** Resolves once connected; rejects if the server cannot be reached. */
 export function lobbySocket_connect(): Promise<void> {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-  const url = `${scheme}://${location.hostname}:${config_SERVER_PORT}`;
+  // Same address the page came from. In development, Vite forwards this path to the lobby server.
+  const url = `${scheme}://${location.host}${config_LOBBY_PATH}`;
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(url);
     ws.onopen = () => resolve();

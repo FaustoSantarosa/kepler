@@ -31,6 +31,7 @@ flowchart LR
     src_server_lobbyRooms_ts["lobbyRooms"]
     src_server_lobbyServer_ts["lobbyServer"]
     src_server_main_ts["main"]
+    src_server_staticFiles_ts["staticFiles"]
   end
   subgraph client_game["client/game"]
     src_client_game_gameState_ts["gameState"]
@@ -82,6 +83,7 @@ flowchart LR
   src_server_lobbyServer_ts --> src_server_lobbyRooms_ts
   src_server_main_ts --> src_shared_config_ts
   src_server_main_ts --> src_server_lobbyServer_ts
+  src_server_main_ts --> src_server_staticFiles_ts
 ```
 
 ## Files
@@ -196,19 +198,28 @@ Handles each WebSocket client: lobby requests, room membership, and forwarding W
 
 ### [src/server/main.ts](../src/server/main.ts)
 
-Server entry point: starts the WebSocket lobby on the configured port.
+Server entry point: starts the lobby WebSocket (at /ws) and, in production, also serves the game page.
 
 - **Layer:** server
 - **Exports:** —
-- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/server/lobbyServer.ts](../src/server/lobbyServer.ts), `ws`
+- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/server/lobbyServer.ts](../src/server/lobbyServer.ts), [src/server/staticFiles.ts](../src/server/staticFiles.ts), `node:http`, `ws`
 - **Imported by:** —
+
+### [src/server/staticFiles.ts](../src/server/staticFiles.ts)
+
+Serves the built game page (the dist/ folder) over HTTP, so one server can host both page and lobby.
+
+- **Layer:** server
+- **Exports:** `staticFiles_createHandler`
+- **Imports:** `node:fs`, `node:http`, `node:path`
+- **Imported by:** [src/server/main.ts](../src/server/main.ts)
 
 ### [src/shared/config.ts](../src/shared/config.ts)
 
 Tunable numbers shared by client and server: ports, room size, planet size, speeds.
 
 - **Layer:** shared
-- **Exports:** `config_SERVER_PORT`, `config_MAX_PLAYERS_PER_ROOM`, `config_ROOM_CODE_LENGTH`, `config_NICKNAME_MAX_LENGTH`, `config_ROOM_NAME_MAX_LENGTH`, `config_TICK_RATE_HZ`, `config_PLANET_RADIUS`, `config_WALK_SPEED`, `config_TURN_SPEED`, `config_ICE_SERVERS`
+- **Exports:** `config_SERVER_PORT`, `config_LOBBY_PATH`, `config_MAX_PLAYERS_PER_ROOM`, `config_ROOM_CODE_LENGTH`, `config_NICKNAME_MAX_LENGTH`, `config_ROOM_NAME_MAX_LENGTH`, `config_TICK_RATE_HZ`, `config_PLANET_RADIUS`, `config_WALK_SPEED`, `config_TURN_SPEED`, `config_ICE_SERVERS`
 - **Imports:** —
 - **Imported by:** [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts), [src/server/lobbyRooms.ts](../src/server/lobbyRooms.ts), [src/server/lobbyServer.ts](../src/server/lobbyServer.ts), [src/server/main.ts](../src/server/main.ts)
 

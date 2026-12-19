@@ -25,6 +25,8 @@ flowchart LR
 | Browser ↔ server (WebSocket) | nickname, room list, create/join/leave, WebRTC handshake | [src/shared/protocol.ts](../src/shared/protocol.ts) |
 | Host ↔ guest (WebRTC data channel) | guest → host: input. host → guests: full state | [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts) |
 
+**One address for everything.** The browser always opens the lobby WebSocket at `/ws` on the same address the page came from. Online, the Node server serves both the page (`src/server/staticFiles.ts`, from `dist/`) and `/ws`. In development, Vite serves the page and forwards `/ws` to the Node server (`vite.config.ts`). Hosting: [decisions/0003](decisions/0003-hosting.md).
+
 **The host holds the truth.** Only the host simulates. Guests send what they *want* (keys) and draw what the host *says*. The server never sees game traffic. Why: [decisions/0001](decisions/0001-host-authority-and-p2p.md).
 
 ## 2. Layers (folders) and the direction of dependencies
@@ -76,6 +78,7 @@ The shape to remember: **`shared` at the bottom, `client/app` at the top, everyt
 | I want to… | Go to |
 |---|---|
 | Change speed, planet size, room size, tick rate | `src/shared/config.ts` |
+| Change how it is hosted online | `render.yaml`, `src/server/main.ts`, `src/server/staticFiles.ts` |
 | Change how players move | `src/client/game/gameState.ts` (`gameState_step`) |
 | Add a new thing the host sends to guests | `src/shared/peerProtocol.ts`, then `gameState_toSnapshot`, then `appSession_onPeerMessage` |
 | Add a lobby feature (e.g. chat in lobby) | `src/shared/protocol.ts`, then `src/server/lobbyServer.ts`, then `appSession_onServerMessage` |
@@ -97,4 +100,4 @@ All of these are checked by `npm run check`. Full rules and update checklist: [C
 - No client-side prediction: a guest's own movement shows after a round trip to the host (fine on good connections).
 - Browsers slow down timers in background tabs, so a host in a hidden tab ticks slowly.
 - Players behind very strict networks may fail to connect peer-to-peer (would need a TURN server).
-- The client expects the lobby server on the same hostname, port 8787 (`config_SERVER_PORT`).
+- The free hosting plan sleeps after ~15 minutes without visitors; the first visit after that takes about a minute to load.

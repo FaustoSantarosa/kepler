@@ -41,3 +41,8 @@ Every folder in `src/` has a short README saying what it holds and what it may u
 | `npm run check` | Type-check + verify all project rules + verify the code map is current |
 | `npm run codemap` | Regenerate `docs/CODEMAP.generated.md` after changing files or imports |
 | `npm run build` | Check, then build the client into `dist/` |
+| `npm start` | Run the built game the way it runs online: page + lobby on http://localhost:8787 |
+
+## Online
+
+Hosted on [Render](https://render.com) using [render.yaml](render.yaml). Every push to `main` on GitHub redeploys it. Details: [docs/decisions/0003-hosting.md](docs/decisions/0003-hosting.md).

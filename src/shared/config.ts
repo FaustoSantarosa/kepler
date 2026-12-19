@@ -1,6 +1,9 @@
 // @file Tunable numbers shared by client and server: ports, room size, planet size, speeds.
 
+/** Lobby server port during development (in production the host may choose another via $PORT). */
 export const config_SERVER_PORT = 8787;
+/** URL path of the lobby WebSocket. The browser connects to the same address the page came from + this path. */
+export const config_LOBBY_PATH = '/ws';
 
 export const config_MAX_PLAYERS_PER_ROOM = 4;
 export const config_ROOM_CODE_LENGTH = 4;

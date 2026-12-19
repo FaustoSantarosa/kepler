@@ -1,0 +1,11 @@
+# Hosting on Render (render.com). Render reads this file when you create a "Blueprint" from the GitHub repo.
+# One web service runs everything: it serves the game page and the lobby WebSocket on the same address.
+# Every push to the main branch on GitHub redeploys automatically.
+services:
+  - type: web
+    name: kepler
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /
