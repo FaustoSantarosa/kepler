@@ -1,6 +1,13 @@
 # client/app — entry point and glue
 
-**What lives here:** `main.ts` (the page starts here) and `appSession.ts`, which connects every other client layer: it receives server messages, decides whether this browser is host or guest, runs the tick loop and the frame loop.
+**What lives here:**
+- `main.ts` — the page starts here.
+- `appSession.ts` — the conductor: reads the link, handles menu clicks and server messages, picks the mode (start / solo / crew) and the screen.
+- `appFlight.ts` — the running flight in this browser: host tick or guest tick, host handover mid-flight, idle members.
+- `appPeers.ts` — keeps WebRTC links matching the crew (host ↔ each online member).
+- `urlFlags.ts` — the address bar: `?room=<id>`, test flags like `?solo`.
+- `localMemory.ts` — what the browser remembers: nickname, rejoin tokens.
+- `style.css` — looks of the HTML overlay.
 
 **May import:** every client layer and `shared`.
 **Used by:** `index.html` only.
@@ -8,5 +15,6 @@
 **Rules**
 - This is the **only** client folder allowed to know about more than one other layer. Other layers talk to each other through here.
 - Keep it glue: if a function here starts doing real game, network or drawing work, move that work into the right layer and call it.
+- Solo must keep working without any server: never make the solo path wait for the WebSocket.
 
-**Start reading:** `appSession.ts` (the comment at the top shows the whole loop).
+**Start reading:** `appSession.ts` (the comment at the top shows the modes).

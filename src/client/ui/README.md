@@ -1,13 +1,14 @@
 # client/ui — the HTML overlay
 
-**What lives here:** `lobbyScreen.ts` builds the nickname form, room list, create/join forms, in-room bar and error toast.
+**What lives here:** `menuScreen.ts` builds the start screen (nickname, Flight solo, Wait for crew), the crew waiting room (member list, copy link, launch button), the in-flight bar (Abort mission, Leave) and the message toast.
 
 **May import:** `shared`.
 **Used by:** `client/app`.
 
 **Rules**
-- Shows things and reports clicks through the callbacks it was given. Never talks to the network itself.
-- Text typed by other players (names, room names) is set with `textContent`, never `innerHTML`.
+- Decides nothing. `appSession` hands it a ready-made view (who is listed, which buttons, labels, enabled or not); clicks go back through callbacks.
+- Never talks to the network.
+- Text typed by other players (nicknames) is set with `textContent`, never `innerHTML`.
 - Styles live in `src/client/app/style.css`.
 
-**Start reading:** `lobbyScreen_mount` in `lobbyScreen.ts`.
+**Start reading:** the `MenuScreen*` interfaces at the top of `menuScreen.ts`.

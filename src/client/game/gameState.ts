@@ -1,4 +1,6 @@
-// @file The room's game state and the rules that change it. Only the host calls gameState_step.
+// @file The flight's game state and the rules that change it. Only the host calls gameState_step.
+//
+// Players are never removed during a flight: someone who leaves or disconnects stays as an idle character.
 import { config_PLANET_RADIUS, config_TURN_SPEED, config_WALK_SPEED } from '../../shared/config';
 import type { PeerProtocolHostMessage } from '../../shared/peerProtocol';
 import type { PlanetMathVec3 } from './planetMath';
@@ -37,8 +39,16 @@ export function gameState_addPlayer(state: GameState, id: string, name: string):
   state.players.set(id, { id, name, position, forward, move: 0, turn: 0 });
 }
 
-export function gameState_removePlayer(state: GameState, id: string): void {
-  state.players.delete(id);
+/**
+ * Rebuilds the full state from the last snapshot a guest received. Used when this guest becomes host
+ * in mid-flight. Anything not in the snapshot is lost, so the snapshot must carry the whole truth.
+ */
+export function gameState_fromSnapshot(snapshot: PeerProtocolHostMessage): GameState {
+  const players = new Map<string, GameStatePlayer>();
+  for (const p of snapshot.players) {
+    players.set(p.id, { id: p.id, name: p.name, position: p.position, forward: p.forward, move: 0, turn: 0 });
+  }
+  return { tick: snapshot.tick, players };
 }
 
 export function gameState_setInput(state: GameState, id: string, move: number, turn: number): void {

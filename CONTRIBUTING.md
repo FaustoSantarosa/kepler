@@ -21,9 +21,19 @@ The goal: anyone can open any file and know in seconds **what it does, who uses 
 
 Why these rules: [docs/decisions/0002-naming-and-layers.md](docs/decisions/0002-naming-and-layers.md).
 
+## Workflow: local first, push rarely
+
+- Work in this folder, on `main` (the only branch). Run `npm run dev` and test at http://localhost:8787 — it is the same game as online ([docs/TESTING.md](docs/TESTING.md)).
+- **Commit locally** whenever something works. Commits stay on this computer.
+- **Push = deploy.** Every push to GitHub rebuilds the online game. Push only when a version is ready for friends, or when something can only be tested online (friends on other networks). Never push half-finished experiments.
+
 ## Checklists
 
-**Before every commit:** `npm run check`. (If git is set up, the pre-commit hook in `.githooks/` runs it for you.)
+**Before every commit:** `npm run check`. (The pre-commit hook in `.githooks/` runs it for you.)
+
+**Added something to the game state** → it must also go into the snapshot (`gameState_toSnapshot`, `peerProtocol.ts`) and be restored by `gameState_fromSnapshot`, or it is lost when the host changes.
+
+**Added a test flag** → follow the comment at the top of `src/client/app/urlFlags.ts` and add it to the table in `docs/TESTING.md`.
 
 **Added, renamed, moved or deleted a file / changed imports**
 1. `npm run codemap`

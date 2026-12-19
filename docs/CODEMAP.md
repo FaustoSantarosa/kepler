@@ -5,29 +5,31 @@ Its partner, [CODEMAP.generated.md](CODEMAP.generated.md), lists every file and 
 
 ## 1. The big picture
 
-There are three programs talking:
-
 ```mermaid
 flowchart LR
-  S["Lobby server<br/>src/server"]
+  S["Server<br/>src/server<br/>page + crews"]
   H["Host browser<br/>runs the game"]
   G1["Guest browser"]
   G2["Guest browser"]
-  H <-- "WebSocket: lobby + handshake" --> S
-  G1 <-- "WebSocket: lobby + handshake" --> S
-  G2 <-- "WebSocket: lobby + handshake" --> S
-  H <== "WebRTC: game state / input" ==> G1
-  H <== "WebRTC: game state / input" ==> G2
+  H <-- "WebSocket /ws: crew + handshake" --> S
+  G1 <-- "WebSocket /ws" --> S
+  G2 <-- "WebSocket /ws" --> S
+  H <== "WebRTC: state / input" ==> G1
+  H <== "WebRTC: state / input" ==> G2
 ```
 
 | Connection | Carries | Message shapes defined in |
 |---|---|---|
-| Browser ↔ server (WebSocket) | nickname, room list, create/join/leave, WebRTC handshake | [src/shared/protocol.ts](../src/shared/protocol.ts) |
-| Host ↔ guest (WebRTC data channel) | guest → host: input. host → guests: full state | [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts) |
+| Browser ↔ server (WebSocket `/ws`) | create/join crew, nicknames, make host, take off, end flight, WebRTC handshake | [src/shared/protocol.ts](../src/shared/protocol.ts) |
+| Host ↔ guest (WebRTC data channel) | guest → host: input. host → guests: the whole game state (snapshot) | [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts) |
 
-**One address for everything.** The browser always opens the lobby WebSocket at `/ws` on the same address the page came from. Online, the Node server serves both the page (`src/server/staticFiles.ts`, from `dist/`) and `/ws`. In development, Vite serves the page and forwards `/ws` to the Node server (`vite.config.ts`). Hosting: [decisions/0003](decisions/0003-hosting.md).
+**One server, one address.** The same Node program serves the game page (from `dist/`) and the WebSocket at `/ws`, locally (`npm run dev`) and online. The browser connects to `/ws` on whatever address the page came from. [decisions/0005](decisions/0005-local-equals-deployed.md)
 
-**The host holds the truth.** Only the host simulates. Guests send what they *want* (keys) and draw what the host *says*. The server never sees game traffic. Why: [decisions/0001](decisions/0001-host-authority-and-p2p.md).
+**The host holds the truth.** Only the host simulates. Guests send what they *want* (keys) and draw what the host *says*. The server never sees game traffic and never runs the game. [decisions/0001](decisions/0001-host-authority-and-p2p.md)
+
+**The server holds the crew.** Who is in a crew, their names, who is online, who is host, and whether the crew is waiting or flying. It sends the whole crew to every member after each change. [decisions/0004](decisions/0004-crews-and-host-handover.md)
+
+**Solo needs no server.** A solo flight runs the same host code with one player and never opens the WebSocket.
 
 ## 2. Layers (folders) and the direction of dependencies
 
@@ -53,38 +55,47 @@ The shape to remember: **`shared` at the bottom, `client/app` at the top, everyt
 | Layer | One-line job | Never does |
 |---|---|---|
 | `shared` | Constants and message shapes | Anything only one side needs |
-| `server` | Lobby, rooms, forward handshake | Run the game |
-| `client/app` | Entry point, wires everything, loops | Real game/network/drawing work |
+| `server` | Serve page, keep crews, forward handshake | Run the game |
+| `client/app` | Entry, link/flags, screens, flight loop, peer links | Real game/network/drawing work |
 | `client/net` | WebSocket + WebRTC plumbing | Interpret game content |
 | `client/game` | State + rules (pure) | DOM, network, Three.js, timers |
 | `client/input` | Keys → intent | Move anything |
 | `client/render` | Three.js drawing | Change state |
-| `client/ui` | HTML overlay | Network |
+| `client/ui` | HTML overlay | Decide anything; network |
+
+Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFlight` (the running flight), `appPeers` (which WebRTC links should exist), `urlFlags` (the address bar) and `localMemory` (what the browser remembers).
 
 ## 3. What happens, step by step (with the files involved)
 
-1. **Page loads** → `client/app/main.ts` → `appSession_start` mounts the 3D view (`renderWorld`), the overlay (`lobbyScreen`) and connects the WebSocket (`lobbySocket`).
-2. **Nickname** → `hello` → server (`lobbyServer`) answers with `roomList` → overlay shows rooms.
-3. **Create room** → `createRoom` → `lobbyRooms_create` gives a 4-letter code → `roomJoined` with `hostId` = you → `appSession_enterRoom` creates a `GameState` and starts the **host tick**.
-4. **Someone joins** → server sends the guest `roomJoined` and sends the host `peerJoined` → host calls `peerLink_connectTo` → offer/answer/ice travel as `signal` messages through the server → a WebRTC data channel opens. From here the server is out of the loop.
-5. **Every tick (20/s)**
-   - Guest: `inputKeys_read` → `input` message → host.
-   - Host: reads its own keys → `gameState_setInput` for everyone → `gameState_step` → `gameState_toSnapshot` → `state` message to all guests.
-6. **Every frame** → `renderWorld_draw(snapshot)` on every browser, smoothing between snapshots.
-7. **Leaving** → guest leaves: host removes them. Host leaves: server sends `roomClosed` to everyone and the room is gone.
+**Start screen** (`menuScreen_showStart`): nickname + **Flight solo** + **Wait for crew** (disabled without a nickname). The page reads the address first (`urlFlags_read`): `?solo` jumps to solo, `?room=<id>` joins that crew.
+
+**Solo** → `appSession_flySolo` → `appFlight_startAsHost` with one player. Address becomes `?solo`. No server.
+
+**Crew**
+1. **Wait for crew** → WebSocket opens (`lobbySocket_connect`) → `createRoom` → server `lobbyRooms_create` → `joined` (your member id, a rejoin token, the crew). Address becomes `?room=<id>`; "Copy crew link" copies it.
+2. **Friend opens the link** → `joinRoom` (+ rejoin token if this browser was in that crew) → listed with an empty slot until they confirm a nickname (`setName`).
+3. Every change → server sends `room` (the whole crew) → `appSession_applyRoom` updates the screen and `appPeers_sync` opens/closes WebRTC links (host ↔ each online member).
+4. Host's button: **Flight solo** when alone (closes the crew, then solo) or **Take off** (enabled when every slot has a name). Host can **Make host** someone else.
+5. **Take off** → server sets phase `flying` → everyone's `appSession_applyRoom` starts `appFlight` as host or guest. Nobody new can join now.
+6. **Every tick (20/s)**: guest sends `input` to host; host steps `gameState` and sends the `state` snapshot to all.
+7. **Every frame**: `renderWorld_draw(appFlight_players())`.
+8. **Someone leaves or drops** in flight → their character stays, idle (`appFlight_setIdle`). If it was the host, the server names the next online member host and that browser rebuilds the game from its last snapshot (`gameState_fromSnapshot`). Reopening the link rejoins the flight (not as host).
+9. **Abort mission** (host) or, later, game over → `endFlight` → phase `waiting` → everyone back in the waiting room, new friends can join.
 
 ## 4. Where do I change…
 
 | I want to… | Go to |
 |---|---|
-| Change speed, planet size, room size, tick rate | `src/shared/config.ts` |
-| Change how it is hosted online | `render.yaml`, `src/server/main.ts`, `src/server/staticFiles.ts` |
+| Change speed, planet size, crew size, tick rate, offline grace time | `src/shared/config.ts` |
 | Change how players move | `src/client/game/gameState.ts` (`gameState_step`) |
-| Add a new thing the host sends to guests | `src/shared/peerProtocol.ts`, then `gameState_toSnapshot`, then `appSession_onPeerMessage` |
-| Add a lobby feature (e.g. chat in lobby) | `src/shared/protocol.ts`, then `src/server/lobbyServer.ts`, then `appSession_onServerMessage` |
-| Change how things look | `src/client/render/renderWorld.ts` |
-| Change the menus | `src/client/ui/lobbyScreen.ts` + `src/client/app/style.css` |
+| Add something to the game state | `gameState.ts` + `peerProtocol.ts` snapshot (it must carry the whole state) + `gameState_fromSnapshot` |
+| Add a test flag (`?something`) | `src/client/app/urlFlags.ts` (instructions at the top) + `docs/TESTING.md` |
+| Change crew rules (joining, host, offline) | `src/server/lobbyRooms.ts` |
+| Add a crew/server message | `src/shared/protocol.ts`, `src/server/lobbyServer.ts`, `appSession_onServerMessage` |
+| Change the menus | `src/client/ui/menuScreen.ts` (looks) + `appSession_crewView` (what is shown) + `src/client/app/style.css` |
+| Change how things look in 3D | `src/client/render/renderWorld.ts` |
 | Add a control (key, touch) | `src/client/input/` |
+| Change how it is hosted online | `render.yaml`, `src/server/main.ts`, `src/server/staticFiles.ts` |
 
 ## 5. Conventions that make the code easy to navigate
 
@@ -95,9 +106,11 @@ The shape to remember: **`shared` at the bottom, `client/app` at the top, everyt
 
 All of these are checked by `npm run check`. Full rules and update checklist: [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-## 6. Known limits of this first version
+## 6. Known limits of this version
 
-- No client-side prediction: a guest's own movement shows after a round trip to the host (fine on good connections).
-- Browsers slow down timers in background tabs, so a host in a hidden tab ticks slowly.
-- Players behind very strict networks may fail to connect peer-to-peer (would need a TURN server).
-- The free hosting plan sleeps after ~15 minutes without visitors; the first visit after that takes about a minute to load.
+- No health yet, so no game over: only the host's **Abort mission** ends a flight. The `gameOver` reason already exists in the protocol.
+- No client-side prediction: a guest's own movement shows after a round trip to the host.
+- A background tab runs timers slowly, so a host in a hidden tab ticks slowly for everyone.
+- Players on very strict networks may fail to connect peer-to-peer (would need a TURN server).
+- Restarting the server forgets all crews (they live in memory).
+- The free hosting plan sleeps after ~15 minutes without visitors; the next visit takes about a minute.

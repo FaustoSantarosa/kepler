@@ -1,13 +1,13 @@
 # 0003 — Host page and lobby together on Render's free plan
 
-**Date:** 2026-12-19 · **Status:** accepted
+**Date:** 2026-12-19 · **Status:** accepted; development mode replaced by [0005](0005-local-equals-deployed.md)
 
 ## Context
 Friends need a link to play. The game needs two things online: the page (static files) and the lobby server (WebSocket).
 
 ## Decision
 - **One Node service serves both**: the built page from `dist/` and the lobby WebSocket at `/ws`, on the same address. The browser connects to `/ws` on whatever address served the page, so there is no server URL to configure.
-- In development, Vite plays the same role by forwarding `/ws` to the local lobby server.
+- Locally the very same server runs (0005).
 - Hosted on **Render** (free web service), configured by `render.yaml`. Every push to `main` redeploys.
 
 ## Consequences

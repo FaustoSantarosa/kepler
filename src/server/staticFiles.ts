@@ -18,10 +18,12 @@ const CONTENT_TYPES: Record<string, string> = {
 /** Returns an HTTP handler serving files from `folder`. Unknown paths get index.html. */
 export function staticFiles_createHandler(folder: string): (request: IncomingMessage, response: ServerResponse) => void {
   const root = resolve(folder);
-  if (!existsSync(join(root, 'index.html'))) {
-    throw new Error(`No built game page in ${root}. Run "npm run build" first.`);
-  }
   return (request, response) => {
+    if (!existsSync(join(root, 'index.html'))) {
+      // Happens for a few seconds after `npm run dev` starts, while the first build runs.
+      response.writeHead(503, { 'Content-Type': 'text/plain' }).end('The game is still building. Refresh in a moment.');
+      return;
+    }
     let urlPath: string;
     try {
       urlPath = decodeURIComponent(new URL(request.url ?? '/', 'http://x').pathname);

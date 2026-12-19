@@ -8,5 +8,7 @@
 **Rules**
 - Pure logic: no DOM, no network, no Three.js, no timers. Given a state and an input, return or change the state. This keeps it easy to test and reason about.
 - Only the **host** runs `gameState_step`. Guests never simulate; they draw what the host sends.
+- The snapshot (`gameState_toSnapshot`) must carry the whole state: a guest that becomes host rebuilds everything from it (`gameState_fromSnapshot`).
+- Players are never removed during a flight; absent players are just idle.
 
 **Start reading:** `gameState.ts`.

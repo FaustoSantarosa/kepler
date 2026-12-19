@@ -1,156 +1,196 @@
-// @file Glue: routes server messages, decides host vs guest, runs the tick and frame loops. The only client file that wires layers together.
+// @file Glue: reads the link, handles menu clicks and server messages, and decides what screen and flight to run.
 //
-// Host:  every tick -> read own keys -> gameState_step -> broadcast snapshot to guests -> draw it.
-// Guest: every tick -> send own keys to host.  On snapshot from host -> keep it -> draw it.
-import { config_TICK_RATE_HZ } from '../../shared/config';
-import { peerProtocol_decode, peerProtocol_encode } from '../../shared/peerProtocol';
-import type { PeerProtocolGuestMessage, PeerProtocolHostMessage, PeerProtocolPlayerState } from '../../shared/peerProtocol';
-import type { ProtocolServerMessage } from '../../shared/protocol';
-import type { GameState } from '../game/gameState';
-import { gameState_addPlayer, gameState_create, gameState_removePlayer, gameState_setInput, gameState_step, gameState_toSnapshot } from '../game/gameState';
-import { inputKeys_read, inputKeys_start } from '../input/inputKeys';
+// Modes:  start (first screen) -> solo (flying alone, no server at all)
+//                              -> crew (in a crew room: waiting room or flight; the server tells us which)
+// The crew's state always comes whole from the server (`room` message) and is applied by appSession_applyRoom.
+import { config_DEFAULT_NICKNAME } from '../../shared/config';
+import type { ProtocolRoomState, ProtocolServerMessage } from '../../shared/protocol';
+import { inputKeys_start } from '../input/inputKeys';
 import { lobbySocket_connect, lobbySocket_send, lobbySocket_subscribe } from '../net/lobbySocket';
-import { peerLink_broadcast, peerLink_closeAll, peerLink_close, peerLink_connectTo, peerLink_handleSignal, peerLink_send, peerLink_setEvents } from '../net/peerLink';
+import { peerLink_closeAll, peerLink_handleSignal, peerLink_setEvents } from '../net/peerLink';
 import { renderWorld_create, renderWorld_draw } from '../render/renderWorld';
-import { lobbyScreen_mount, lobbyScreen_setRooms, lobbyScreen_showError, lobbyScreen_showLobby, lobbyScreen_showNickname, lobbyScreen_showRoom } from '../ui/lobbyScreen';
+import type { MenuScreenCrewView } from '../ui/menuScreen';
+import { menuScreen_mount, menuScreen_showCrew, menuScreen_showFlight, menuScreen_showMessage, menuScreen_showStart } from '../ui/menuScreen';
+import {
+  appFlight_isRunning,
+  appFlight_onPeerClosed,
+  appFlight_onPeerMessage,
+  appFlight_players,
+  appFlight_setHost,
+  appFlight_setIdle,
+  appFlight_startAsGuest,
+  appFlight_startAsHost,
+  appFlight_stop,
+} from './appFlight';
+import { appPeers_acceptsSignal, appPeers_sync } from './appPeers';
+import { localMemory_getNickname, localMemory_getRejoinToken, localMemory_setNickname, localMemory_setRejoinToken } from './localMemory';
+import { urlFlags_read, urlFlags_roomLink, urlFlags_setPlace } from './urlFlags';
 
-type AppSessionScreen = 'nickname' | 'lobby' | 'room';
+const SOLO_PLAYER_ID = 'solo';
 
-let screen: AppSessionScreen = 'nickname';
+let mode: 'start' | 'solo' | 'crew' = 'start';
 let myId = '';
-let hostId = '';
-/** Only the host has a game state. Guests only have the latest snapshot. */
-let hostState: GameState | null = null;
-let snapshot: PeerProtocolPlayerState[] = [];
-let tickTimer = 0;
+let room: ProtocolRoomState | null = null;
 let lastFrameTime = 0;
 
-export async function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLElement): Promise<void> {
+export function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLElement): void {
   renderWorld_create(worldContainer);
   inputKeys_start();
-  lobbyScreen_mount(uiContainer, {
-    onNickname: (name) => lobbySocket_send({ t: 'hello', name }),
-    onCreateRoom: (roomName) => lobbySocket_send({ t: 'createRoom', roomName }),
-    onJoinRoom: (code) => lobbySocket_send({ t: 'joinRoom', code }),
-    onLeaveRoom: appSession_leaveRoom,
+  menuScreen_mount(uiContainer, {
+    onFlySolo: appSession_flySolo,
+    onWaitForCrew: appSession_waitForCrew,
+    onConfirmName: (name) => {
+      localMemory_setNickname(name);
+      lobbySocket_send({ t: 'setName', name });
+    },
+    onLaunch: appSession_launch,
+    onMakeHost: (memberId) => lobbySocket_send({ t: 'makeHost', memberId }),
+    onLeave: appSession_toStart,
+    onAbort: appSession_abort,
   });
-  peerLink_setEvents({ onOpen: () => {}, onMessage: appSession_onPeerMessage, onClose: appSession_onPeerClosed });
+  peerLink_setEvents({ onOpen: () => {}, onMessage: appFlight_onPeerMessage, onClose: appFlight_onPeerClosed });
   lobbySocket_subscribe(appSession_onServerMessage);
-  lobbyScreen_showNickname();
   requestAnimationFrame(appSession_frame);
 
-  try {
-    await lobbySocket_connect();
-  } catch (error) {
-    lobbyScreen_showError((error as Error).message);
-  }
+  const flags = urlFlags_read();
+  if (flags.solo) appSession_flySolo(localMemory_getNickname());
+  else if (flags.roomId) void appSession_joinRoom(flags.roomId);
+  else menuScreen_showStart(localMemory_getNickname());
+}
+
+/** Flying alone: no server involved. Leaves the crew first if in one. */
+function appSession_flySolo(name: string): void {
+  appSession_leaveCrew();
+  if (name) localMemory_setNickname(name);
+  mode = 'solo';
+  myId = SOLO_PLAYER_ID;
+  urlFlags_setPlace('solo');
+  appFlight_startAsHost(myId, [{ id: myId, name: name || config_DEFAULT_NICKNAME }]);
+  menuScreen_showFlight({ canAbort: true, canLeave: false });
+}
+
+async function appSession_waitForCrew(name: string): Promise<void> {
+  localMemory_setNickname(name);
+  if (await appSession_connect()) lobbySocket_send({ t: 'createRoom', name });
+}
+
+async function appSession_joinRoom(roomId: string): Promise<void> {
+  if (await appSession_connect()) lobbySocket_send({ t: 'joinRoom', roomId, rejoinToken: localMemory_getRejoinToken(roomId) });
+  else appSession_toStart();
 }
 
 function appSession_onServerMessage(message: ProtocolServerMessage): void {
   switch (message.t) {
-    case 'welcome':
-      myId = message.playerId;
+    case 'joined':
+      myId = message.you;
+      mode = 'crew';
+      localMemory_setRejoinToken(message.room.roomId, message.rejoinToken);
+      urlFlags_setPlace({ roomId: message.room.roomId });
+      appSession_applyRoom(message.room);
       break;
-    case 'roomList':
-      lobbyScreen_setRooms(message.rooms);
-      if (screen === 'nickname') appSession_setScreen('lobby');
+    case 'room':
+      if (mode === 'crew') appSession_applyRoom(message.room);
       break;
-    case 'roomJoined':
-      appSession_enterRoom(message.hostId, message.players);
-      lobbyScreen_showRoom(message.code, message.roomName, hostId === myId);
+    case 'joinFailed':
+      appSession_toStart();
+      menuScreen_showMessage(message.reason);
       break;
-    case 'peerJoined': // host only
-      if (!hostState) break;
-      gameState_addPlayer(hostState, message.player.id, message.player.name);
-      void peerLink_connectTo(message.player.id);
-      break;
-    case 'peerLeft': // host only
-      peerLink_close(message.playerId);
-      break;
-    case 'roomClosed':
-      appSession_exitRoom();
-      lobbyScreen_showError(message.reason);
+    case 'flightEnded':
+      menuScreen_showMessage(message.reason === 'abort' ? 'Mission aborted. Back to the waiting room.' : 'Game over. Back to the waiting room.');
       break;
     case 'signal':
-      peerLink_handleSignal(message.from, message.data);
+      if (room && appPeers_acceptsSignal(room, myId, message.from)) peerLink_handleSignal(message.from, message.data);
       break;
     case 'error':
-      lobbyScreen_showError(message.message);
+      menuScreen_showMessage(message.message);
       break;
   }
 }
 
-function appSession_enterRoom(roomHostId: string, players: { id: string; name: string }[]): void {
-  appSession_stopRoom();
-  hostId = roomHostId;
-  screen = 'room';
-  if (hostId === myId) {
-    hostState = gameState_create();
-    const me = players.find((p) => p.id === myId);
-    gameState_addPlayer(hostState, myId, me?.name ?? 'Host');
-    snapshot = gameState_toSnapshot(hostState).players;
-    tickTimer = window.setInterval(appSession_hostTick, 1000 / config_TICK_RATE_HZ);
-  } else {
-    tickTimer = window.setInterval(appSession_guestTick, 1000 / config_TICK_RATE_HZ);
+function appSession_applyRoom(next: ProtocolRoomState): void {
+  room = next;
+  appPeers_sync(next, myId);
+  const iAmHost = next.hostId === myId;
+
+  if (next.phase === 'flying') {
+    const players = next.members.map((m) => ({ id: m.id, name: m.name ?? '' }));
+    if (!appFlight_isRunning()) {
+      if (iAmHost) appFlight_startAsHost(myId, players);
+      else appFlight_startAsGuest(myId, next.hostId);
+    } else {
+      appFlight_setHost(next.hostId, players);
+    }
+    appFlight_setIdle(next.members.filter((m) => !m.online).map((m) => m.id));
+    menuScreen_showFlight({ canAbort: iAmHost, canLeave: true });
+    return;
   }
+
+  if (appFlight_isRunning()) appFlight_stop();
+  menuScreen_showCrew(appSession_crewView(next), localMemory_getNickname());
 }
 
-function appSession_hostTick(): void {
-  if (!hostState) return;
-  const intent = inputKeys_read();
-  gameState_setInput(hostState, myId, intent.move, intent.turn);
-  gameState_step(hostState, 1 / config_TICK_RATE_HZ);
-  const message = gameState_toSnapshot(hostState);
-  peerLink_broadcast(peerProtocol_encode(message));
-  snapshot = message.players;
+function appSession_crewView(crew: ProtocolRoomState): MenuScreenCrewView {
+  const iAmHost = crew.hostId === myId;
+  const alone = crew.members.length === 1;
+  const everyoneNamed = crew.members.every((m) => m.name !== null);
+  const hostName = crew.members.find((m) => m.id === crew.hostId)?.name ?? 'the host';
+  const me = crew.members.find((m) => m.id === myId);
+  return {
+    link: urlFlags_roomLink(crew.roomId),
+    myName: me?.name ?? null,
+    members: crew.members.map((m) => ({
+      id: m.id,
+      name: m.name,
+      isHost: m.id === crew.hostId,
+      isYou: m.id === myId,
+      online: m.online,
+      canMakeHost: iAmHost && m.id !== myId && m.online && m.name !== null,
+    })),
+    launch: iAmHost ? { label: alone ? 'Flight solo' : 'Take off', enabled: alone || everyoneNamed } : null,
+    waitingText: me?.name === null ? 'Confirm your nickname to join the crew.' : `Waiting for ${hostName} to take off.`,
+  };
 }
 
-function appSession_guestTick(): void {
-  const intent = inputKeys_read();
-  peerLink_send(hostId, peerProtocol_encode({ t: 'input', move: intent.move, turn: intent.turn }));
+/** The host's launch button: alone it means solo (the crew room closes), otherwise take off together. */
+function appSession_launch(): void {
+  if (!room) return;
+  if (room.members.length === 1) appSession_flySolo(room.members[0].name ?? '');
+  else lobbySocket_send({ t: 'takeOff' });
 }
 
-function appSession_onPeerMessage(peerId: string, text: string): void {
-  if (hostState) {
-    const message = peerProtocol_decode<PeerProtocolGuestMessage>(text);
-    if (message?.t === 'input') gameState_setInput(hostState, peerId, message.move, message.turn);
-  } else if (peerId === hostId) {
-    const message = peerProtocol_decode<PeerProtocolHostMessage>(text);
-    if (message?.t === 'state') snapshot = message.players;
-  }
+function appSession_abort(): void {
+  if (mode === 'solo') appSession_toStart();
+  else lobbySocket_send({ t: 'endFlight', reason: 'abort' });
 }
 
-function appSession_onPeerClosed(peerId: string): void {
-  if (hostState) gameState_removePlayer(hostState, peerId);
+function appSession_toStart(): void {
+  appSession_leaveCrew();
+  appFlight_stop();
+  mode = 'start';
+  urlFlags_setPlace('start');
+  menuScreen_showStart(localMemory_getNickname());
 }
 
-function appSession_leaveRoom(): void {
+function appSession_leaveCrew(): void {
+  if (mode !== 'crew') return;
   lobbySocket_send({ t: 'leaveRoom' });
-  appSession_exitRoom();
-}
-
-function appSession_exitRoom(): void {
-  appSession_stopRoom();
-  appSession_setScreen('lobby');
-}
-
-function appSession_stopRoom(): void {
-  window.clearInterval(tickTimer);
   peerLink_closeAll();
-  hostState = null;
-  hostId = '';
-  snapshot = [];
+  room = null;
 }
 
-function appSession_setScreen(next: AppSessionScreen): void {
-  screen = next;
-  if (next === 'lobby') lobbyScreen_showLobby();
-  if (next === 'nickname') lobbyScreen_showNickname();
+async function appSession_connect(): Promise<boolean> {
+  try {
+    await lobbySocket_connect();
+    return true;
+  } catch (error) {
+    menuScreen_showMessage((error as Error).message);
+    return false;
+  }
 }
 
 function appSession_frame(time: number): void {
   const dt = Math.min((time - lastFrameTime) / 1000, 0.1);
   lastFrameTime = time;
-  renderWorld_draw(snapshot, myId, dt);
+  renderWorld_draw(appFlight_players(), myId, dt);
   requestAnimationFrame(appSession_frame);
 }

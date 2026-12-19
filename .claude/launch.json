@@ -2,15 +2,9 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "kepler-dev",
+      "name": "kepler",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
-      "port": 5173
-    },
-    {
-      "name": "kepler-prod",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["start"],
       "port": 8787
     }
   ]

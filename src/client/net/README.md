@@ -1,8 +1,8 @@
 # client/net — talking to others
 
 **What lives here:**
-- `lobbySocket.ts` — the WebSocket to the lobby server.
-- `peerLink.ts` — WebRTC data channels to the other players in the room (opened using the server only as a messenger).
+- `lobbySocket.ts` — the WebSocket to the server, opened only when needed (never for solo).
+- `peerLink.ts` — WebRTC data channels to other crew members (opened using the server only as a messenger).
 
 **May import:** `shared`.
 **Used by:** `client/app`.

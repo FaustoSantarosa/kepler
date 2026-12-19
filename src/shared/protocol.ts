@@ -1,20 +1,32 @@
-// @file Messages between browser and lobby server over WebSocket: lobby actions and WebRTC signaling.
+// @file Messages between browser and lobby server over WebSocket: crew rooms, host handover and WebRTC signaling.
 //
 // Every message is a plain object with a `t` (type) field, sent as JSON.
+// The server keeps who is in a crew and who is host. It never runs the game.
+// Whenever a crew changes, every online member receives the whole crew again (`room`), so
+// clients never have to piece changes together.
 // To add a message: add it to the union below, then handle it in src/server/lobbyServer.ts
-// (client -> server) or src/client/app/appSession.ts (server -> client). TypeScript will
-// point at every switch that needs a new case.
+// (client -> server) or src/client/app/appSession.ts (server -> client).
 
-export interface ProtocolPlayerInfo {
+/** waiting = in the waiting room. flying = a game is running (no new members). */
+export type ProtocolPhase = 'waiting' | 'flying';
+
+export type ProtocolEndReason = 'abort' | 'gameOver';
+
+export interface ProtocolMember {
+  /** Stays the same when the member reconnects. */
   id: string;
-  name: string;
+  /** null until the member confirms a nickname. */
+  name: string | null;
+  /** false while disconnected. In flight their character stays, idle. */
+  online: boolean;
 }
 
-export interface ProtocolRoomSummary {
-  code: string;
-  name: string;
-  playerCount: number;
-  maxPlayers: number;
+export interface ProtocolRoomState {
+  roomId: string;
+  phase: ProtocolPhase;
+  hostId: string;
+  /** In order of arrival. */
+  members: ProtocolMember[];
 }
 
 /** WebRTC handshake pieces. The server only forwards these; it never reads them. */
@@ -25,20 +37,21 @@ export type ProtocolSignalData =
 
 /** Browser -> server. */
 export type ProtocolClientMessage =
-  | { t: 'hello'; name: string }
-  | { t: 'createRoom'; roomName: string }
-  | { t: 'joinRoom'; code: string }
+  | { t: 'createRoom'; name: string }
+  | { t: 'joinRoom'; roomId: string; rejoinToken: string | null }
+  | { t: 'setName'; name: string }
   | { t: 'leaveRoom' }
+  | { t: 'makeHost'; memberId: string }
+  | { t: 'takeOff' }
+  | { t: 'endFlight'; reason: ProtocolEndReason }
   | { t: 'signal'; to: string; data: ProtocolSignalData };
 
 /** Server -> browser. */
 export type ProtocolServerMessage =
-  | { t: 'welcome'; playerId: string }
-  | { t: 'roomList'; rooms: ProtocolRoomSummary[] }
-  | { t: 'roomJoined'; code: string; roomName: string; hostId: string; players: ProtocolPlayerInfo[] }
-  | { t: 'peerJoined'; player: ProtocolPlayerInfo }
-  | { t: 'peerLeft'; playerId: string }
-  | { t: 'roomClosed'; reason: string }
+  | { t: 'joined'; you: string; rejoinToken: string; room: ProtocolRoomState }
+  | { t: 'room'; room: ProtocolRoomState }
+  | { t: 'joinFailed'; reason: string }
+  | { t: 'flightEnded'; reason: ProtocolEndReason }
   | { t: 'signal'; from: string; data: ProtocolSignalData }
   | { t: 'error'; message: string };
 

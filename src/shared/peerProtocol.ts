@@ -18,7 +18,10 @@ export interface PeerProtocolPlayerState {
 /** Guest -> host. `move` and `turn` are each in [-1, 1]. */
 export type PeerProtocolGuestMessage = { t: 'input'; move: number; turn: number };
 
-/** Host -> guests. */
+/**
+ * Host -> guests. Must contain the WHOLE game state: if the host drops, a guest rebuilds the game
+ * from the last one it received (gameState_fromSnapshot) and carries on as the new host.
+ */
 export type PeerProtocolHostMessage = { t: 'state'; tick: number; players: PeerProtocolPlayerState[] };
 
 export function peerProtocol_encode(message: PeerProtocolGuestMessage | PeerProtocolHostMessage): string {

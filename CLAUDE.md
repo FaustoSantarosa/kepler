@@ -11,5 +11,10 @@ Must do on every change:
 - Update the folder `README.md`, `docs/CODEMAP.md` or `docs/decisions/` when the change affects them (see CONTRIBUTING checklists).
 
 Architecture facts that must not be broken without the user's decision:
-- The server never runs the game. The room host's browser is the single source of truth.
-- In-room traffic is WebRTC peer-to-peer; the server only forwards the handshake.
+- The server never runs the game. The crew host's browser is the single source of truth.
+- In-flight traffic is WebRTC peer-to-peer; the server only keeps crews and forwards the handshake.
+- The host snapshot carries the whole game state (needed for host handover).
+- Solo flight works with no server. Test flags (`?solo`, …) work locally and online alike.
+- The local game (`npm run dev`) is the deployed game; do not add development-only code paths.
+
+Git: commit locally when asked; never push unless the user asks (a push redeploys the online game).

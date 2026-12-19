@@ -12,7 +12,7 @@
     {
       "name": "server",
       "path": "src/server/",
-      "purpose": "Lobby server: rooms list, join/leave, WebRTC signal forwarding. Never runs the game.",
+      "purpose": "Serves the page and keeps crews (members, host, phase); forwards WebRTC handshakes. Never runs the game.",
       "mayImport": ["shared"],
       "packages": ["ws", "node:*"]
     },
@@ -33,7 +33,7 @@
     {
       "name": "client/net",
       "path": "src/client/net/",
-      "purpose": "WebSocket to the lobby server and WebRTC links between players.",
+      "purpose": "WebSocket to the server and WebRTC links between crew members.",
       "mayImport": ["shared"],
       "packages": []
     },
@@ -47,14 +47,14 @@
     {
       "name": "client/ui",
       "path": "src/client/ui/",
-      "purpose": "HTML overlay (lobby, room bar, errors). Reports clicks through callbacks.",
+      "purpose": "HTML overlay (start, crew waiting room, flight bar). Shows a given view, reports clicks.",
       "mayImport": ["shared"],
       "packages": []
     },
     {
       "name": "client/app",
       "path": "src/client/app/",
-      "purpose": "Entry point and glue. The only client layer that connects the others.",
+      "purpose": "Entry point and glue: link/flags, modes, screens, flight loop, peer links. The only client layer that connects the others.",
       "mayImport": ["shared", "client/game", "client/input", "client/net", "client/render", "client/ui"],
       "packages": []
     }

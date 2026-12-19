@@ -64,6 +64,11 @@ export function peerLink_close(peerId: string): void {
   events?.onClose(peerId);
 }
 
+/** Ids of every peer with a link (open or still connecting). */
+export function peerLink_peerIds(): string[] {
+  return [...peersById.keys()];
+}
+
 export function peerLink_closeAll(): void {
   for (const peerId of [...peersById.keys()]) peerLink_close(peerId);
 }

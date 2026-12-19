@@ -1,135 +1,136 @@
-// @file Handles each WebSocket client: lobby requests, room membership, and forwarding WebRTC signals.
+// @file Handles each WebSocket connection: crew requests, sending crew state to members, forwarding WebRTC signals.
 //
-// The server never runs the game. Once players in a room are connected peer-to-peer,
-// the only traffic left here is join/leave and the occasional room list.
+// The server never runs the game. It only knows who is in which crew, who is host, and the phase.
+// After any change it sends the whole crew (`room`) to every online member.
 import type { WebSocket } from 'ws';
-import { randomUUID } from 'node:crypto';
-import { config_NICKNAME_MAX_LENGTH, config_ROOM_NAME_MAX_LENGTH } from '../shared/config';
+import { config_NICKNAME_MAX_LENGTH, config_OFFLINE_GRACE_MS } from '../shared/config';
 import { protocol_decode, protocol_encode } from '../shared/protocol';
-import type { ProtocolClientMessage, ProtocolServerMessage } from '../shared/protocol';
-import { lobbyRooms_create, lobbyRooms_join, lobbyRooms_leave, lobbyRooms_list } from './lobbyRooms';
+import type { ProtocolClientMessage, ProtocolEndReason, ProtocolServerMessage } from '../shared/protocol';
+import type { LobbyRoomsRoom } from './lobbyRooms';
+import {
+  lobbyRooms_create,
+  lobbyRooms_disconnect,
+  lobbyRooms_endFlight,
+  lobbyRooms_get,
+  lobbyRooms_join,
+  lobbyRooms_leave,
+  lobbyRooms_makeHost,
+  lobbyRooms_setName,
+  lobbyRooms_sweep,
+  lobbyRooms_takeOff,
+  lobbyRooms_toProtocol,
+} from './lobbyRooms';
 
-interface LobbyServerClient {
-  id: string;
-  /** Empty until the client says hello. */
-  name: string;
+interface LobbyServerConnection {
   socket: WebSocket;
-  roomCode: string | null;
+  roomId: string | null;
+  memberId: string | null;
 }
 
-const clientsById = new Map<string, LobbyServerClient>();
+/** memberId -> the connection currently speaking for that member. */
+const connectionsByMember = new Map<string, LobbyServerConnection>();
 
 export function lobbyServer_handleConnection(socket: WebSocket): void {
-  const client: LobbyServerClient = { id: randomUUID().slice(0, 8), name: '', socket, roomCode: null };
-  clientsById.set(client.id, client);
-  lobbyServer_send(client, { t: 'welcome', playerId: client.id });
-
-  socket.on('message', (raw) => lobbyServer_onMessage(client, raw.toString()));
-  socket.on('close', () => {
-    lobbyServer_leaveRoom(client);
-    clientsById.delete(client.id);
-  });
+  const connection: LobbyServerConnection = { socket, roomId: null, memberId: null };
+  socket.on('message', (raw) => lobbyServer_onMessage(connection, raw.toString()));
+  socket.on('close', () => lobbyServer_detach(connection, 'disconnect'));
 }
 
-function lobbyServer_onMessage(client: LobbyServerClient, raw: string): void {
+/** Periodically frees seats of members who did not come back, and forgets empty rooms. */
+export function lobbyServer_startHousekeeping(): void {
+  setInterval(() => {
+    for (const room of lobbyRooms_sweep(Date.now())) lobbyServer_broadcastRoom(room);
+  }, config_OFFLINE_GRACE_MS / 4);
+}
+
+function lobbyServer_onMessage(connection: LobbyServerConnection, raw: string): void {
   const message = protocol_decode<ProtocolClientMessage>(raw);
   if (!message) return;
-
-  if (message.t !== 'hello' && !client.name) {
-    lobbyServer_send(client, { t: 'error', message: 'Say hello (pick a nickname) first.' });
-    return;
-  }
+  const room = connection.roomId ? lobbyRooms_get(connection.roomId) : undefined;
+  const me = connection.memberId ?? '';
 
   switch (message.t) {
-    case 'hello':
-      client.name = lobbyServer_cleanText(message.name, config_NICKNAME_MAX_LENGTH) || 'Player';
-      lobbyServer_send(client, { t: 'roomList', rooms: lobbyRooms_list() });
+    case 'createRoom': {
+      lobbyServer_detach(connection, 'leave');
+      const name = lobbyServer_cleanName(message.name);
+      if (!name) return lobbyServer_send(connection, { t: 'error', message: 'A nickname is needed to wait for a crew.' });
+      const created = lobbyRooms_create(name);
+      lobbyServer_attach(connection, created.room, created.member.id, created.member.rejoinToken);
       break;
-    case 'createRoom':
-      lobbyServer_createRoom(client, lobbyServer_cleanText(message.roomName, config_ROOM_NAME_MAX_LENGTH));
-      break;
-    case 'joinRoom':
-      lobbyServer_joinRoom(client, lobbyServer_cleanText(message.code, 8).toUpperCase());
-      break;
-    case 'leaveRoom':
-      lobbyServer_leaveRoom(client);
-      lobbyServer_send(client, { t: 'roomList', rooms: lobbyRooms_list() });
-      break;
-    case 'signal':
-      lobbyServer_forwardSignal(client, message.to, message.data);
-      break;
-  }
-}
-
-function lobbyServer_createRoom(client: LobbyServerClient, roomName: string): void {
-  lobbyServer_leaveRoom(client);
-  const me = { id: client.id, name: client.name };
-  const room = lobbyRooms_create(me, roomName || `${client.name}'s planet`);
-  client.roomCode = room.code;
-  lobbyServer_send(client, { t: 'roomJoined', code: room.code, roomName: room.name, hostId: room.hostId, players: room.players });
-  lobbyServer_broadcastRoomList();
-}
-
-function lobbyServer_joinRoom(client: LobbyServerClient, code: string): void {
-  if (client.roomCode === code) return;
-  lobbyServer_leaveRoom(client);
-  const me = { id: client.id, name: client.name };
-  const result = lobbyRooms_join(code, me);
-  if (!result.ok) {
-    lobbyServer_send(client, { t: 'error', message: result.reason });
-    return;
-  }
-  const room = result.room;
-  client.roomCode = room.code;
-  lobbyServer_send(client, { t: 'roomJoined', code: room.code, roomName: room.name, hostId: room.hostId, players: room.players });
-  // Only the host needs to know: it opens the WebRTC connection to the newcomer.
-  lobbyServer_sendTo(room.hostId, { t: 'peerJoined', player: me });
-  lobbyServer_broadcastRoomList();
-}
-
-function lobbyServer_leaveRoom(client: LobbyServerClient): void {
-  if (!client.roomCode) return;
-  const result = lobbyRooms_leave(client.roomCode, client.id);
-  client.roomCode = null;
-  if (!result) return;
-
-  if (result.closed) {
-    for (const player of result.room.players) {
-      const other = clientsById.get(player.id);
-      if (!other) continue;
-      other.roomCode = null;
-      lobbyServer_send(other, { t: 'roomClosed', reason: 'The host left, so the room closed.' });
     }
-  } else {
-    lobbyServer_sendTo(result.room.hostId, { t: 'peerLeft', playerId: client.id });
+    case 'joinRoom': {
+      lobbyServer_detach(connection, 'leave');
+      const result = lobbyRooms_join(String(message.roomId), typeof message.rejoinToken === 'string' ? message.rejoinToken : null);
+      if (!result.ok) return lobbyServer_send(connection, { t: 'joinFailed', reason: result.reason });
+      lobbyServer_attach(connection, result.room, result.member.id, result.member.rejoinToken);
+      break;
+    }
+    case 'setName': {
+      const name = lobbyServer_cleanName(message.name);
+      if (room && name && lobbyRooms_setName(room, me, name)) lobbyServer_broadcastRoom(room);
+      break;
+    }
+    case 'leaveRoom':
+      lobbyServer_detach(connection, 'leave');
+      break;
+    case 'makeHost':
+      if (room && lobbyRooms_makeHost(room, me, String(message.memberId))) lobbyServer_broadcastRoom(room);
+      break;
+    case 'takeOff':
+      if (room && lobbyRooms_takeOff(room, me)) lobbyServer_broadcastRoom(room);
+      break;
+    case 'endFlight':
+      if (room && lobbyRooms_endFlight(room, me, Date.now())) {
+        const reason: ProtocolEndReason = message.reason === 'gameOver' ? 'gameOver' : 'abort';
+        lobbyServer_broadcast(room, { t: 'flightEnded', reason });
+        lobbyServer_broadcastRoom(room);
+      }
+      break;
+    case 'signal': {
+      const target = connectionsByMember.get(String(message.to));
+      if (room && target && target.roomId === room.id) lobbyServer_send(target, { t: 'signal', from: me, data: message.data });
+      break;
+    }
   }
-  lobbyServer_broadcastRoomList();
 }
 
-/** Passes a WebRTC handshake piece to another player in the same room, unread. */
-function lobbyServer_forwardSignal(client: LobbyServerClient, to: string, data: unknown): void {
-  const target = clientsById.get(to);
-  if (!target || !client.roomCode || target.roomCode !== client.roomCode) return;
-  lobbyServer_send(target, { t: 'signal', from: client.id, data: data as never });
+function lobbyServer_attach(connection: LobbyServerConnection, room: LobbyRoomsRoom, memberId: string, rejoinToken: string): void {
+  connection.roomId = room.id;
+  connection.memberId = memberId;
+  connectionsByMember.set(memberId, connection);
+  lobbyServer_send(connection, { t: 'joined', you: memberId, rejoinToken, room: lobbyRooms_toProtocol(room) });
+  lobbyServer_broadcastRoom(room);
 }
 
-/** Sends the room list to everyone who is in the lobby (named, not in a room). */
-function lobbyServer_broadcastRoomList(): void {
-  const message: ProtocolServerMessage = { t: 'roomList', rooms: lobbyRooms_list() };
-  for (const client of clientsById.values()) {
-    if (client.name && !client.roomCode) lobbyServer_send(client, message);
+/** Takes the connection out of its crew, either on purpose ('leave') or because it dropped ('disconnect'). */
+function lobbyServer_detach(connection: LobbyServerConnection, how: 'leave' | 'disconnect'): void {
+  const { roomId, memberId } = connection;
+  connection.roomId = null;
+  connection.memberId = null;
+  if (!roomId || !memberId) return;
+  if (connectionsByMember.get(memberId) === connection) connectionsByMember.delete(memberId);
+  const room = lobbyRooms_get(roomId);
+  if (!room) return;
+  if (how === 'leave') lobbyRooms_leave(room, memberId, Date.now());
+  else lobbyRooms_disconnect(room, memberId, Date.now());
+  if (lobbyRooms_get(roomId)) lobbyServer_broadcastRoom(room);
+}
+
+function lobbyServer_broadcastRoom(room: LobbyRoomsRoom): void {
+  lobbyServer_broadcast(room, { t: 'room', room: lobbyRooms_toProtocol(room) });
+}
+
+function lobbyServer_broadcast(room: LobbyRoomsRoom, message: ProtocolServerMessage): void {
+  for (const member of room.members) {
+    const connection = connectionsByMember.get(member.id);
+    if (connection && member.online) lobbyServer_send(connection, message);
   }
 }
 
-function lobbyServer_sendTo(playerId: string, message: ProtocolServerMessage): void {
-  const client = clientsById.get(playerId);
-  if (client) lobbyServer_send(client, message);
+function lobbyServer_send(connection: LobbyServerConnection, message: ProtocolServerMessage): void {
+  if (connection.socket.readyState === connection.socket.OPEN) connection.socket.send(protocol_encode(message));
 }
 
-function lobbyServer_send(client: LobbyServerClient, message: ProtocolServerMessage): void {
-  if (client.socket.readyState === client.socket.OPEN) client.socket.send(protocol_encode(message));
-}
-
-function lobbyServer_cleanText(value: unknown, maxLength: number): string {
-  return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+function lobbyServer_cleanName(value: unknown): string {
+  return typeof value === 'string' ? value.trim().slice(0, config_NICKNAME_MAX_LENGTH) : '';
 }

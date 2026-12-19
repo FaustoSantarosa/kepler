@@ -3,11 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -n server,client -c blue,green \"npm:dev:server\" \"npm:dev:client\"",
-    "dev:server": "tsx watch src/server/main.ts",
-    "dev:client": "vite",
+    "dev": "concurrently -k -n build,server -c green,blue \"vite build --watch\" \"tsx watch --clear-screen=false src/server/main.ts\"",
     "build": "npm run check && vite build",
-    "start": "tsx src/server/main.ts --production",
+    "start": "tsx src/server/main.ts",
     "codemap": "node scripts/codemap.mjs --write",
     "check": "tsc --noEmit && node scripts/codemap.mjs --check",
     "prepare": "git config core.hooksPath .githooks || exit 0"
