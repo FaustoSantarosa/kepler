@@ -1,0 +1,12 @@
+# client/game — rules of the game
+
+**What lives here:** the game state (players, positions) and the rules that change it (`gameState.ts`), plus vector math for walking on a sphere (`planetMath.ts`).
+
+**May import:** `shared`.
+**Used by:** `client/app`.
+
+**Rules**
+- Pure logic: no DOM, no network, no Three.js, no timers. Given a state and an input, return or change the state. This keeps it easy to test and reason about.
+- Only the **host** runs `gameState_step`. Guests never simulate; they draw what the host sends.
+
+**Start reading:** `gameState.ts`.

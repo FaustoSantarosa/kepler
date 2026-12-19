@@ -1,0 +1,62 @@
+{
+  "$comment": "Who may import whom. Read by scripts/codemap.mjs, which fails `npm run check` on any import not allowed here. Files may always import files in their own layer. Change this file only together with docs/CODEMAP.md and a note in docs/decisions/.",
+  "maxLinesPerFile": 300,
+  "layers": [
+    {
+      "name": "shared",
+      "path": "src/shared/",
+      "purpose": "Constants and message formats used by both browser and server.",
+      "mayImport": [],
+      "packages": []
+    },
+    {
+      "name": "server",
+      "path": "src/server/",
+      "purpose": "Lobby server: rooms list, join/leave, WebRTC signal forwarding. Never runs the game.",
+      "mayImport": ["shared"],
+      "packages": ["ws", "node:*"]
+    },
+    {
+      "name": "client/game",
+      "path": "src/client/game/",
+      "purpose": "Game rules and state. Pure logic: no DOM, no network, no 3D.",
+      "mayImport": ["shared"],
+      "packages": []
+    },
+    {
+      "name": "client/input",
+      "path": "src/client/input/",
+      "purpose": "Reads keyboard into an intent (move, turn).",
+      "mayImport": ["shared"],
+      "packages": []
+    },
+    {
+      "name": "client/net",
+      "path": "src/client/net/",
+      "purpose": "WebSocket to the lobby server and WebRTC links between players.",
+      "mayImport": ["shared"],
+      "packages": []
+    },
+    {
+      "name": "client/render",
+      "path": "src/client/render/",
+      "purpose": "3D drawing with Three.js. Reads snapshots, changes nothing.",
+      "mayImport": ["shared"],
+      "packages": ["three"]
+    },
+    {
+      "name": "client/ui",
+      "path": "src/client/ui/",
+      "purpose": "HTML overlay (lobby, room bar, errors). Reports clicks through callbacks.",
+      "mayImport": ["shared"],
+      "packages": []
+    },
+    {
+      "name": "client/app",
+      "path": "src/client/app/",
+      "purpose": "Entry point and glue. The only client layer that connects the others.",
+      "mayImport": ["shared", "client/game", "client/input", "client/net", "client/render", "client/ui"],
+      "packages": []
+    }
+  ]
+}
