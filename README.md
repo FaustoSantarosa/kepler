@@ -40,6 +40,7 @@ Every folder in `src/` has a short README saying what it holds and what it may u
 |---|---|
 | `npm run dev` | Run the game locally on http://localhost:8787, rebuilding on every change |
 | `npm run check` | Type-check + verify all project rules + verify the code map is current |
+| `npm run status` | Refresh the local dev dashboard `dev/status.html` (live vs GitHub vs local, tasks, graphs). `dev/` is local only |
 | `npm run codemap` | Regenerate `docs/CODEMAP.generated.md` after changing files or imports |
 | `npm run build` / `npm start` | What the hosting service runs (build once, then serve) |
 

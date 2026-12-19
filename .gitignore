@@ -2,3 +2,5 @@ node_modules/
 dist/
 *.log
 .DS_Store
+# Local-only dev dashboard, tasks and settings (see dev/README.md, which is also local)
+dev/

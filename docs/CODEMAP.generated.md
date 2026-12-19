@@ -31,6 +31,7 @@ flowchart LR
     src_server_lobbyRooms_ts["lobbyRooms"]
     src_server_lobbyServer_ts["lobbyServer"]
     src_server_main_ts["main"]
+    src_server_serverVersion_ts["serverVersion"]
     src_server_staticFiles_ts["staticFiles"]
   end
   subgraph client_game["client/game"]
@@ -96,6 +97,7 @@ flowchart LR
   src_server_lobbyServer_ts --> src_server_lobbyRooms_ts
   src_server_main_ts --> src_shared_config_ts
   src_server_main_ts --> src_server_lobbyServer_ts
+  src_server_main_ts --> src_server_serverVersion_ts
   src_server_main_ts --> src_server_staticFiles_ts
 ```
 
@@ -202,7 +204,7 @@ WebSocket connection to the lobby server: connect on demand, send typed messages
 
 ### [src/client/net/peerLink.ts](../src/client/net/peerLink.ts)
 
-WebRTC links between players in a room: open data channels (via server signaling), send, receive, close.
+WebRTC links between crew members: open data channels (via server signaling), send, receive, close.
 
 - **Layer:** client/net
 - **Exports:** `peerLink_setEvents`, `peerLink_connectTo`, `peerLink_handleSignal`, `peerLink_send`, `peerLink_broadcast`, `peerLink_close`, `peerLink_peerIds`, `peerLink_closeAll`, `PeerLinkEvents`
@@ -247,12 +249,21 @@ Handles each WebSocket connection: crew requests, sending crew state to members,
 
 ### [src/server/main.ts](../src/server/main.ts)
 
-Server entry point: serves the game page (dist/) and the lobby WebSocket (/ws) on one port.
+Server entry point: serves the game page (dist/), /version.json and the lobby WebSocket (/ws) on one port.
 
 - **Layer:** server
 - **Exports:** —
-- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/server/lobbyServer.ts](../src/server/lobbyServer.ts), [src/server/staticFiles.ts](../src/server/staticFiles.ts), `node:http`, `ws`
+- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/server/lobbyServer.ts](../src/server/lobbyServer.ts), [src/server/serverVersion.ts](../src/server/serverVersion.ts), [src/server/staticFiles.ts](../src/server/staticFiles.ts), `node:http`, `ws`
 - **Imported by:** —
+
+### [src/server/serverVersion.ts](../src/server/serverVersion.ts)
+
+Which code version this server runs (git commit), served at /version.json so the dev status page can tell what is live.
+
+- **Layer:** server
+- **Exports:** `serverVersion_handle`, `ServerVersionInfo`
+- **Imports:** `node:child_process`, `node:http`
+- **Imported by:** [src/server/main.ts](../src/server/main.ts)
 
 ### [src/server/staticFiles.ts](../src/server/staticFiles.ts)
 

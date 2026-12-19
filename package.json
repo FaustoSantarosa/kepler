@@ -8,7 +8,8 @@
     "start": "tsx src/server/main.ts",
     "codemap": "node scripts/codemap.mjs --write",
     "check": "tsc --noEmit && node scripts/codemap.mjs --check",
-    "prepare": "git config core.hooksPath .githooks || exit 0"
+    "prepare": "git config core.hooksPath .githooks || exit 0",
+    "status": "node scripts/devStatus.mjs"
   },
   "dependencies": {
     "three": "^0.187.0",
@@ -20,6 +21,7 @@
     "@types/three": "^0.187.0",
     "@types/ws": "^8.18.2",
     "concurrently": "^10.1.0",
+    "mermaid": "^13.0.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
   },

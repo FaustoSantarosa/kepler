@@ -2,6 +2,7 @@
 //
 //   node scripts/codemap.mjs --write   regenerate the map (npm run codemap)
 //   node scripts/codemap.mjs --check   fail if the map is stale or a rule is broken (npm run check)
+//   node scripts/codemap.mjs --json    print the map as JSON (used by scripts/devStatus.mjs)
 //
 // Rules enforced (see CONTRIBUTING.md):
 //   1. Every .ts file starts with a `// @file <one-line purpose>` header.
@@ -25,6 +26,13 @@ function codemap_main() {
   const files = codemap_listFiles(SRC).map(codemap_readFile);
   const problems = [...codemap_checkLayers(files), ...files.flatMap(codemap_checkFile)];
   codemap_linkImportedBy(files);
+
+  if (process.argv.includes('--json')) {
+    // Machine-readable map for scripts/devStatus.mjs.
+    const plain = files.map((f) => ({ ...f, absolutePath: undefined, layer: f.layer?.name ?? null }));
+    console.log(JSON.stringify({ layers: RULES.layers, files: plain, problems }));
+    return;
+  }
   const markdown = codemap_render(files);
 
   if (mode === 'write') {

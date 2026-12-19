@@ -1,4 +1,4 @@
-// @file WebRTC links between players in a room: open data channels (via server signaling), send, receive, close.
+// @file WebRTC links between crew members: open data channels (via server signaling), send, receive, close.
 //
 // The host calls peerLink_connectTo() for each guest. Guests just wait: the host's offer
 // arrives through peerLink_handleSignal(). After the channel opens, the server is no longer involved.
