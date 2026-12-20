@@ -3,20 +3,19 @@
 // Modes:  start (first screen) -> solo (flying alone, no server at all)
 //                              -> crew (in a crew room: waiting room or flight; the server tells us which)
 // The crew's state always comes whole from the server (`room` message) and is applied by appSession_applyRoom.
-import { config_DEFAULT_NICKNAME, config_PLANET_RADIUS } from '../../shared/config';
+import { config_DEFAULT_NICKNAME } from '../../shared/config';
 import type { ProtocolRoomState, ProtocolServerMessage } from '../../shared/protocol';
-import { worldLayout_landmarks } from '../game/worldLayout';
 import { inputKeys_start } from '../input/inputKeys';
 import { lobbySocket_connect, lobbySocket_send, lobbySocket_subscribe } from '../net/lobbySocket';
 import { peerLink_closeAll, peerLink_handleSignal, peerLink_setEvents } from '../net/peerLink';
-import { renderWorld_create, renderWorld_draw } from '../render/renderWorld';
+import { renderWorld_create } from '../render/renderWorld';
 import type { MenuScreenCrewView } from '../ui/menuScreen';
 import { menuScreen_mount, menuScreen_showCrew, menuScreen_showFlight, menuScreen_showMessage, menuScreen_showStart } from '../ui/menuScreen';
 import {
   appFlight_isRunning,
   appFlight_onPeerClosed,
   appFlight_onPeerMessage,
-  appFlight_players,
+  appFlight_onPeerOpen,
   appFlight_setHost,
   appFlight_setIdle,
   appFlight_startAsGuest,
@@ -24,6 +23,7 @@ import {
   appFlight_stop,
 } from './appFlight';
 import { appPeers_acceptsSignal, appPeers_sync } from './appPeers';
+import { appView_frame } from './appView';
 import { localMemory_getNickname, localMemory_getRejoinToken, localMemory_setNickname, localMemory_setRejoinToken } from './localMemory';
 import { urlFlags_read, urlFlags_roomLink, urlFlags_setPlace } from './urlFlags';
 
@@ -35,7 +35,7 @@ let room: ProtocolRoomState | null = null;
 let lastFrameTime = 0;
 
 export function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLElement): void {
-  renderWorld_create(worldContainer, { planetRadius: config_PLANET_RADIUS, landmarks: worldLayout_landmarks() });
+  renderWorld_create(worldContainer);
   inputKeys_start();
   menuScreen_mount(uiContainer, {
     onFlySolo: appSession_flySolo,
@@ -49,7 +49,7 @@ export function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLE
     onLeave: appSession_toStart,
     onAbort: appSession_abort,
   });
-  peerLink_setEvents({ onOpen: () => {}, onMessage: appFlight_onPeerMessage, onClose: appFlight_onPeerClosed });
+  peerLink_setEvents({ onOpen: appFlight_onPeerOpen, onMessage: appFlight_onPeerMessage, onClose: appFlight_onPeerClosed });
   lobbySocket_subscribe(appSession_onServerMessage);
   requestAnimationFrame(appSession_frame);
 
@@ -66,7 +66,7 @@ function appSession_flySolo(name: string): void {
   mode = 'solo';
   myId = SOLO_PLAYER_ID;
   urlFlags_setPlace('solo');
-  appFlight_startAsHost(myId, [{ id: myId, name: name || config_DEFAULT_NICKNAME }]);
+  appFlight_startAsHost(myId, [{ id: myId, name: name || config_DEFAULT_NICKNAME }], { difficulty: 1, crewName: '' });
   menuScreen_showFlight({ canAbort: true, canLeave: false });
 }
 
@@ -116,7 +116,7 @@ function appSession_applyRoom(next: ProtocolRoomState): void {
   if (next.phase === 'flying') {
     const players = next.members.map((m) => ({ id: m.id, name: m.name ?? '' }));
     if (!appFlight_isRunning()) {
-      if (iAmHost) appFlight_startAsHost(myId, players);
+      if (iAmHost) appFlight_startAsHost(myId, players, { difficulty: 1, crewName: '' });
       else appFlight_startAsGuest(myId, next.hostId);
     } else {
       appFlight_setHost(next.hostId, players);
@@ -192,6 +192,6 @@ async function appSession_connect(): Promise<boolean> {
 function appSession_frame(time: number): void {
   const dt = Math.min((time - lastFrameTime) / 1000, 0.1);
   lastFrameTime = time;
-  renderWorld_draw(appFlight_players(), myId, dt);
+  appView_frame(dt);
   requestAnimationFrame(appSession_frame);
 }

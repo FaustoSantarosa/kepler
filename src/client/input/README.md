@@ -1,12 +1,12 @@
-# client/input — what the player wants to do
+# client/input — what the player presses
 
-**What lives here:** `inputKeys.ts` turns pressed keys into an *intent*: `{ move, turn }`, each from -1 to 1.
+**What lives here:** `inputKeys.ts` turns pressed keys into the `keys` bitmask (`peerProtocol_KEY`: forward, back, left, right, turnLeft, turnRight, jump, leftHand, rightHand, pause) through the player's **bindings** (editable, remembered by the browser).
 
 **May import:** `shared`.
 **Used by:** `client/app`.
 
 **Rules**
-- Produce intents, not movement. Deciding what an intent does is `client/game`'s job.
-- New input devices (touch, gamepad) go in new files here and return the same intent shape.
+- Produce key bits, not actions. Gestures (tap / throw / drop) are decided by `client/game` from how long a bit stays on, so they work the same for host and guests.
+- A tap shorter than a tick still counts once (keys are latched until read).
 
 **Start reading:** `inputKeys.ts`.

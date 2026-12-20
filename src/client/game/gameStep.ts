@@ -1,0 +1,46 @@
+// @file One game tick (host only): players' keys -> controls and walking, gravity, survival, then remember the keys.
+//
+// Fixed order, so every browser that replays the same keys gets the same state: players in seat order,
+// then things in id order.
+import { config_GRAVITY } from '../../shared/config';
+import type { GameState } from './gameState';
+import { gameControls_apply } from './gameControls';
+import { gameEvents_KIND } from './gameEvents';
+import { gameMove_fall, gameMove_walk } from './gameMove';
+import { gameRules_damage, gameRules_tryFusion } from './gameRules';
+import { gameState_event } from './gameState';
+import { gameSurvival_tick } from './gameSurvival';
+import { gamePause_tick } from './gamePause';
+
+/** Landing faster than this (z units per tick) hurts. */
+const FALL_HURT_SPEED = 22;
+
+export function gameStep_tick(state: GameState, gravity = config_GRAVITY): void {
+  state.header.tick++;
+  if (state.header.gameOver) return; // frozen: the end stays on screen
+  if (gamePause_tick(state)) return;
+  state.header.activeTicks++;
+
+  for (const player of state.players.values()) {
+    const thing = state.things.get(player.thingId);
+    if (thing && thing.health > 0) {
+      const suit = state.suits.get(thing.id);
+      const canAct = !suit || suit.immobile === 0;
+      gameControls_apply(state, player, thing, canAct);
+      gameMove_walk(state, thing, player.keys, canAct && (!suit || suit.ducking === 0));
+    }
+    player.prevKeys = player.keys;
+  }
+
+  for (const thing of [...state.things.values()]) {
+    if (thing.holder !== 0 || !state.things.has(thing.id)) continue;
+    const impact = gameMove_fall(state, thing, gravity);
+    if (impact > 0) {
+      gameState_event(state, gameEvents_KIND.land, thing.id, impact);
+      if (impact > FALL_HURT_SPEED) gameRules_damage(state, thing, Math.floor((impact - FALL_HURT_SPEED) / 4) + 1, 0);
+      if (state.things.has(thing.id)) gameRules_tryFusion(state, thing);
+    }
+  }
+
+  gameSurvival_tick(state);
+}

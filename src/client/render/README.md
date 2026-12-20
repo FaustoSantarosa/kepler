@@ -1,15 +1,14 @@
 # client/render — drawing
 
-**What lives here:** `renderWorld.ts` draws the planet, landmarks, players and the follow camera with Three.js.
+**What lives here:** `renderWorld.ts` (the contract: create, set scene, draw a frame; camera; sky), `renderTerrain.ts` (ground from the grid's triangles), `renderThings.ts` (one object per visible thing, smoothed between cells), `renderShapes.ts` (low-poly meshes per type and for generated species).
 
-**May import:** `shared`, package `three` (today it imports only `three`).
+**May import:** `shared`, package `three`.
 **Used by:** `client/app`.
 
 **Rules**
-- **The only folder allowed to use Three.js** (enforced by `scripts/layers.json`).
-- **Plain data in, pixels out.** `renderWorld_create(container, scene)` once, `renderWorld_draw(players, followId, dt)` each frame, using this folder's own types (`RenderWorldScene`, `RenderWorldPlayer`). Never import network or game types: `client/app` hands the data over. Never changes game state, never sends anything.
-- World content that the rules may care about (where landmarks stand) comes from `client/game`; only pure decoration may be invented here.
-- Swapping the drawing library (e.g. Three.js WebGPU renderer) = rewrite this folder, keep the contract. [decisions/0006](../../../docs/decisions/0006-renderer-behind-a-plain-data-contract.md)
-- Visual smoothing (lerp) is fine here: it changes what you see, not what is true.
+- **The only folder allowed to use Three.js** (enforced by `scripts/layers.json`), and the only place floats are allowed for positions (decision 0007).
+- **Plain data in, pixels out.** `renderWorld_create(container)`, `renderWorld_setScene(world)` per planet, `renderWorld_draw(frame, dt)` each frame, using this folder's own types. Never import network or game types: `client/app` hands the data over. Never changes game state.
+- Things arrive as integer cells, z and 24-step facings; this folder turns them into positions and slides them smoothly (hop for the state, offset for drawing).
+- Swapping the drawing library = rewrite this folder, keep the contract. [decisions/0006](../../../docs/decisions/0006-renderer-behind-a-plain-data-contract.md)
 
 **Start reading:** `renderWorld_draw` in `renderWorld.ts`.

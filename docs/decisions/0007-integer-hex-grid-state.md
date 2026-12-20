@@ -1,6 +1,6 @@
 # 0007 — Game state on an integer hex grid with stepped rotations
 
-**Date:** 2026-12-20 · **Status:** accepted (not built yet)
+**Date:** 2026-12-20 · **Status:** accepted, built 2026-12-21 (`src/client/game/hexGrid.ts`, `gameState.ts`)
 
 ## Context
 The game will hold a great many things (creatures, objects, dust, planets), all with state, all sent peer-to-peer and saved to files. Floating-point positions and rules are large to send, drift between browsers (`Math.sin` etc. may differ per browser), and make exact prediction and exact save/resume impossible.

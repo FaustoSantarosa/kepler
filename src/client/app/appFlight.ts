@@ -1,42 +1,70 @@
-// @file The running flight in this browser: the host simulates and broadcasts, a guest sends input; host handover mid-flight.
+// @file The running flight in this browser: the host simulates and broadcasts, a guest keeps a copy and sends keys; handover.
 //
-// Host:  every tick -> own keys + guests' latest input -> gameState_step -> snapshot to all guests.
-// Guest: every tick -> own keys to the host. Draws the latest snapshot from the host.
-// If the host drops, the server names a new host; that guest rebuilds the game from its last snapshot.
-import { config_TICK_RATE_HZ } from '../../shared/config';
+// Host:  every tick -> own keys + guests' latest keys -> gameStep -> motion (fast) + events (reliable) to all guests;
+//        a keyframe (reliable) every config_KEYFRAME_TICKS and to each guest whose link opens.
+// Guest: every tick -> own keys to the host. Keeps a full copy of the state from keyframes + motion + events.
+// If the host drops, the server names a new host; that guest carries on from its copy.
+import { config_KEYFRAME_TICKS, config_TICK_RATE_HZ } from '../../shared/config';
+import type { PeerProtocolEvent } from '../../shared/peerProtocol';
 import { peerProtocol_decode, peerProtocol_encode } from '../../shared/peerProtocol';
-import type { PeerProtocolGuestMessage, PeerProtocolHostMessage, PeerProtocolPlayerState } from '../../shared/peerProtocol';
+import { gameRandom_newSeed } from '../game/gameRandom';
+import type { GameSetupPlayer } from '../game/gameSetup';
+import { gameSetup_new } from '../game/gameSetup';
 import type { GameState } from '../game/gameState';
-import { gameState_addPlayer, gameState_create, gameState_fromSnapshot, gameState_setInput, gameState_step, gameState_toSnapshot } from '../game/gameState';
+import { gameStep_tick } from '../game/gameStep';
+import type { GameSyncReplica, GameSyncTracker } from '../game/gameSync';
+import { gameSync_applyEvents, gameSync_applyMotion, gameSync_fromKeyframe, gameSync_keyframe, gameSync_motion, gameSync_replica, gameSync_tracker } from '../game/gameSync';
 import { inputKeys_read } from '../input/inputKeys';
 import { peerLink_broadcast, peerLink_send } from '../net/peerLink';
 
-export interface AppFlightPlayer {
-  id: string;
-  name: string;
+export type AppFlightPlayer = GameSetupPlayer;
+
+export interface AppFlightOptions {
+  difficulty: number;
+  crewName: string;
+  /** A loaded game (time machine) instead of a new world. */
+  loaded?: GameState;
 }
 
 let role: 'host' | 'guest' | null = null;
 let myId = '';
 let hostId = '';
-/** Only while host. */
 let state: GameState | null = null;
-let lastSnapshot: PeerProtocolHostMessage | null = null;
-/** Players who left or disconnected: their character stays, but does nothing. */
+let tracker: GameSyncTracker = gameSync_tracker();
+let replica: GameSyncReplica = gameSync_replica();
 let idleIds = new Set<string>();
 let tickTimer = 0;
+/** Events since the UI last asked (for the log, sounds, game over). */
+let pendingEvents: PeerProtocolEvent[] = [];
+/** Set by the app (pause menu, keys screen) to stop this browser's keys reaching the game. */
+let keysBlocked = false;
 
 export function appFlight_isRunning(): boolean {
   return role !== null;
 }
 
-export function appFlight_startAsHost(me: string, players: AppFlightPlayer[]): void {
+export function appFlight_state(): GameState | null {
+  return state;
+}
+
+export function appFlight_myId(): string {
+  return myId;
+}
+
+export function appFlight_isHost(): boolean {
+  return role === 'host';
+}
+
+export function appFlight_blockKeys(blocked: boolean): void {
+  keysBlocked = blocked;
+}
+
+export function appFlight_startAsHost(me: string, players: AppFlightPlayer[], options: AppFlightOptions): void {
   appFlight_stop();
   myId = me;
-  state = gameState_create();
-  for (const player of players) gameState_addPlayer(state, player.id, player.name);
-  lastSnapshot = gameState_toSnapshot(state);
+  state = options.loaded ?? gameSetup_new(gameRandom_newSeed(), options.difficulty, players, options.crewName);
   appFlight_setRole('host', me);
+  peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);
 }
 
 export function appFlight_startAsGuest(me: string, host: string): void {
@@ -49,41 +77,54 @@ export function appFlight_startAsGuest(me: string, host: string): void {
 export function appFlight_setHost(newHostId: string, players: AppFlightPlayer[]): void {
   if (!role || newHostId === hostId) return;
   if (newHostId === myId) {
-    if (lastSnapshot) {
-      state = gameState_fromSnapshot(lastSnapshot);
-    } else {
-      state = gameState_create(); // never got a snapshot: start everyone fresh
-      for (const player of players) gameState_addPlayer(state, player.id, player.name);
-    }
+    if (!state) state = gameSetup_new(gameRandom_newSeed(), 1, players, ''); // never got a keyframe: start fresh
     appFlight_setRole('host', myId);
+    peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);
   } else {
-    state = null;
     appFlight_setRole('guest', newHostId);
   }
 }
 
-/** Members currently offline. Their characters keep existing but stop moving. */
+/** Members currently offline. Their characters keep existing but get no keys. */
 export function appFlight_setIdle(ids: string[]): void {
   idleIds = new Set(ids);
 }
 
-export function appFlight_onPeerMessage(peerId: string, text: string): void {
+/** A link to a guest just opened: it needs the whole state now. */
+export function appFlight_onPeerOpen(peerId: string): void {
+  if (role === 'host' && state) peerLink_send(peerId, peerProtocol_encode(gameSync_keyframe(state)), true);
+}
+
+export function appFlight_onPeerMessage(peerId: string, data: Uint8Array): void {
+  const message = peerProtocol_decode(data);
+  if (!message) return;
   if (role === 'host' && state) {
-    const message = peerProtocol_decode<PeerProtocolGuestMessage>(text);
-    if (message?.t === 'input' && !idleIds.has(peerId)) gameState_setInput(state, peerId, message.move, message.turn);
-  } else if (role === 'guest' && peerId === hostId) {
-    const message = peerProtocol_decode<PeerProtocolHostMessage>(text);
-    if (message?.t === 'state') lastSnapshot = message;
+    if (message.t !== 'input') return;
+    const player = state.players.get(peerId);
+    if (player && !idleIds.has(peerId)) player.keys = message.keys;
+    return;
+  }
+  if (role !== 'guest' || peerId !== hostId) return;
+  if (message.t === 'keyframe') {
+    if (!state || message.header.tick >= state.header.tick || message.header.seed !== state.header.seed) state = gameSync_fromKeyframe(message);
+  } else if (message.t === 'motion' && state) {
+    gameSync_applyMotion(state, replica, message);
+  } else if (message.t === 'events' && state) {
+    gameSync_applyEvents(state, replica, message);
+    pendingEvents.push(...message.events);
   }
 }
 
 export function appFlight_onPeerClosed(peerId: string): void {
-  if (state) gameState_setInput(state, peerId, 0, 0);
+  const player = state?.players.get(peerId);
+  if (player) player.keys = 0;
 }
 
-/** What to draw this frame (empty when no flight). */
-export function appFlight_players(): PeerProtocolPlayerState[] {
-  return lastSnapshot?.players ?? [];
+/** Events since the last call (both roles). */
+export function appFlight_takeEvents(): PeerProtocolEvent[] {
+  const list = pendingEvents;
+  pendingEvents = [];
+  return list;
 }
 
 export function appFlight_stop(): void {
@@ -91,8 +132,10 @@ export function appFlight_stop(): void {
   role = null;
   hostId = '';
   state = null;
-  lastSnapshot = null;
+  tracker = gameSync_tracker();
+  replica = gameSync_replica();
   idleIds = new Set();
+  pendingEvents = [];
 }
 
 function appFlight_setRole(next: 'host' | 'guest', host: string): void {
@@ -102,17 +145,28 @@ function appFlight_setRole(next: 'host' | 'guest', host: string): void {
   tickTimer = window.setInterval(next === 'host' ? appFlight_hostTick : appFlight_guestTick, 1000 / config_TICK_RATE_HZ);
 }
 
+function appFlight_myKeys(): number {
+  return keysBlocked ? 0 : inputKeys_read();
+}
+
 function appFlight_hostTick(): void {
   if (!state) return;
-  const intent = inputKeys_read();
-  gameState_setInput(state, myId, intent.move, intent.turn);
-  for (const id of idleIds) gameState_setInput(state, id, 0, 0);
-  gameState_step(state, 1 / config_TICK_RATE_HZ);
-  lastSnapshot = gameState_toSnapshot(state);
-  peerLink_broadcast(peerProtocol_encode(lastSnapshot));
+  const me = state.players.get(myId);
+  if (me) me.keys = appFlight_myKeys();
+  for (const id of idleIds) {
+    const player = state.players.get(id);
+    if (player) player.keys = 0;
+  }
+  gameStep_tick(state);
+  peerLink_broadcast(peerProtocol_encode(gameSync_motion(state, tracker)), false);
+  if (state.events.length > 0) {
+    peerLink_broadcast(peerProtocol_encode({ t: 'events', tick: state.header.tick, events: state.events }), true);
+    pendingEvents.push(...state.events);
+    state.events = [];
+  }
+  if (state.header.tick % config_KEYFRAME_TICKS === 0) peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);
 }
 
 function appFlight_guestTick(): void {
-  const intent = inputKeys_read();
-  peerLink_send(hostId, peerProtocol_encode({ t: 'input', move: intent.move, turn: intent.turn }));
+  peerLink_send(hostId, peerProtocol_encode({ t: 'input', keys: appFlight_myKeys() }), false);
 }

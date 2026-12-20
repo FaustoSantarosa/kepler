@@ -1,0 +1,85 @@
+// @file Fills a new flight's planet from the seed (landmarks, loose things, the ship) and places astronauts with their suits.
+//
+// Everything here follows from the seed, so a world can be rebuilt exactly. The world generator (worldGen.ts) decides
+// the planet; this file puts things on it.
+import { config_Z_UNITS_PER_LAYER } from '../../shared/config';
+import type { GameState, GameStateThing } from './gameState';
+import { gameState_SLOT, gameState_blocked, gameState_newSuit, gameState_remove, gameState_spawn } from './gameState';
+import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
+import { hexGrid_ring } from './hexGrid';
+import { thingTypes_get, thingTypes_id } from './thingTypes';
+
+/** Full meters. Oxygen 3000 ticks = 2.5 minutes of breathing from a full tank (tuned in gameSurvival.ts). */
+export const gameWorld_FULL = { oxygen: 3000, feeding: 6000, battery: 3000, fuel: 400 } as const;
+
+/** How many of each loose thing a planet gets (before difficulty scarcity). */
+const SCATTER: [string, number][] = [
+  ['tree', 90], ['menhir', 12], ['rock', 70], ['boulder', 25], ['dust', 160], ['fruit', 30], ['redBerry', 20],
+  ['healRoot', 8], ['copper', 15], ['oxygenBubble', 0], ['battery', 6], ['wood', 10], ['beam', 3],
+];
+
+/** Puts the ship and the scattered things on the planet. Returns the ship's cell. */
+export function gameWorld_populate(state: GameState, scarcityPercent = 100): number {
+  const seed = state.header.seed;
+  const grid = state.grid;
+  const shipCell = gameRandom_below(grid.cellCount, seed, 0, 0, gameRandom_PURPOSE.worldPlace);
+  const ship = gameState_spawn(state, thingTypes_id('ship'), shipCell, { facing: 0 });
+  const keepClear = new Set(hexGrid_ring(grid, shipCell, 5));
+
+  // Ship supplies on the ground next to it (fewer on harder flights, see crash in gameSurvival).
+  const supplies = ['tank', 'tank', 'ductTape', 'battery', 'fruit', 'fruit'];
+  const nearShip = hexGrid_ring(grid, shipCell, 4).filter((c) => !hexGrid_ring(grid, shipCell, 2).includes(c));
+  supplies.forEach((key, i) => {
+    const cell = nearShip[gameRandom_below(nearShip.length, seed, 0, 1000 + i, gameRandom_PURPOSE.worldPlace)];
+    const thing = gameState_spawn(state, thingTypes_id(key), cell);
+    if (key === 'tank') thing.value = gameWorld_FULL.oxygen;
+  });
+
+  let serial = 1;
+  for (const [key, baseCount] of SCATTER) {
+    const type = thingTypes_id(key);
+    const count = Math.floor((baseCount * (key === 'tree' || key === 'menhir' || key === 'boulder' ? 100 : scarcityPercent)) / 100);
+    for (let i = 0; i < count; i++) {
+      serial++;
+      const cell = gameRandom_below(grid.cellCount, seed, 0, serial, gameRandom_PURPOSE.worldPlace);
+      if (keepClear.has(cell) && !thingTypes_get(type).standable) continue;
+      if (state.ground[cell] < 0) continue; // under the sea: phase 4 places sea life there
+      if (gameState_blocked(state, 1, cell, 0)) continue;
+      const facing = gameRandom_below(12, seed, 0, serial, gameRandom_PURPOSE.worldKind) * 2;
+      const thing = gameState_spawn(state, type, cell, { facing });
+      if (thing.z > config_Z_UNITS_PER_LAYER - 64) gameState_remove(state, thing.id);
+    }
+  }
+  return ship.cell;
+}
+
+/** Adds an astronaut for a player next to the ship (first free cell), with a full suit and starting items. */
+export function gameWorld_addAstronaut(state: GameState, playerId: string, name: string): GameStateThing {
+  const ship = [...state.things.values()].find((t) => t.type === thingTypes_id('ship'));
+  const center = ship?.cell ?? 0;
+  const ring = hexGrid_ring(state.grid, center, 6).slice(19); // outside the ship's two rings
+  const cell = ring.find((c) => !gameState_blocked(state, 1, c, 0)) ?? center;
+  const astronaut = gameState_spawn(state, thingTypes_id('astronaut'), cell, { facing: 0 });
+  state.players.set(playerId, { id: playerId, name, thingId: astronaut.id, keys: 0, prevKeys: 0, ready: 0 });
+  gameWorld_equip(state, astronaut);
+  return astronaut;
+}
+
+/** A fresh suit and the starting kit: tank, helmet (comm device), jetpack, storage backpack with 2 duct tapes. */
+export function gameWorld_equip(state: GameState, astronaut: GameStateThing): void {
+  const suit = gameState_newSuit(astronaut.id);
+  suit.feeding = gameWorld_FULL.feeding;
+  suit.battery = gameWorld_FULL.battery;
+  suit.temperature = 20;
+  suit.helmetOn = 1;
+  state.suits.set(astronaut.id, suit);
+  const gameWorld_held = (key: string, slot: number, value = 0) =>
+    gameState_spawn(state, thingTypes_id(key), astronaut.cell, { holder: astronaut.id, slot, value });
+  gameWorld_held('tank', gameState_SLOT.tank, gameWorld_FULL.oxygen);
+  // helmet value: comm device health, emit (low 4 bits) and receive (next 4 bits), 15 = perfect.
+  gameWorld_held('helmet', gameState_SLOT.helmet, 15 + 15 * 16);
+  gameWorld_held('jetpack', gameState_SLOT.jetpack, gameWorld_FULL.fuel);
+  gameWorld_held('backpack', gameState_SLOT.backpack);
+  gameWorld_held('ductTape', gameState_SLOT.storage);
+  gameWorld_held('ductTape', gameState_SLOT.storage);
+}

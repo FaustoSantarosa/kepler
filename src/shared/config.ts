@@ -19,10 +19,30 @@ export const config_OFFLINE_GRACE_MS = 60_000;
 export const config_TICK_RATE_HZ = 20;
 
 export const config_PLANET_RADIUS = 10;
-/** World units per second, measured along the planet surface. */
-export const config_WALK_SPEED = 5;
-/** Radians per second. */
-export const config_TURN_SPEED = 2.5;
+/** Icosphere subdivision of a radius-10 planet: 10*n*n+2 hex cells. 20 -> 4002 cells of ~0.55 units (a bit smaller than an astronaut). */
+export const config_GRID_SUBDIVISION = 20;
+/** Height inside a layer is counted in z units: 32 per Z step, 8 Z steps (3 bits) per layer = 256. */
+export const config_Z_UNITS_PER_STEP = 32;
+export const config_Z_UNITS_PER_LAYER = 256;
+/** World units per z unit, for drawing only (a layer is 4 units tall). */
+export const config_Z_UNIT_SIZE = 1 / 64;
+
+/** Ticks between hops while walking forward (20 ticks/s, cell ~0.55 -> ~5.5 units/s). */
+export const config_HOP_TICKS = 2;
+/** Ticks between hops walking back or sideways. */
+export const config_HOP_TICKS_SLOW = 3;
+/** Ticks between rotation steps while Q/E are held (24 steps -> a full turn in 2.4 s). */
+export const config_TURN_TICKS = 2;
+/** Highest step (z units) an astronaut walks up without jumping. A rock (16) yes, a boulder (48) no. */
+export const config_STEP_UP = 20;
+/** Upward speed of a jump, z units per tick. Apex = v(v+1)/2 / gravity. */
+export const config_JUMP_SPEED = 12;
+/** Default gravity: z units per tick per tick (each planet sets its own). */
+export const config_GRAVITY = 1;
+/** The host sends a full keyframe this often (ticks), so guests never drift for long. */
+export const config_KEYFRAME_TICKS = 60;
+/** Motion packets repeat things changed in the last few ticks, so a lost packet costs nothing. */
+export const config_MOTION_REPEAT_TICKS = 3;
 
 /** Public STUN server: lets WebRTC find each player's public address so browsers can talk directly. */
 export const config_ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];

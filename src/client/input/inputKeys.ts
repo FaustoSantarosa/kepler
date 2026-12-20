@@ -1,27 +1,66 @@
-// @file Keyboard input: tracks pressed keys and turns them into a move/turn intent.
+// @file Keyboard input: tracks pressed keys and turns them into the `keys` bitmask through the player's bindings.
+import type { PeerProtocolKeyName } from '../../shared/peerProtocol';
+import { peerProtocol_KEY } from '../../shared/peerProtocol';
 
-export interface InputKeysIntent {
-  /** 1 = forward, -1 = back. */
-  move: number;
-  /** 1 = left, -1 = right. */
-  turn: number;
-}
+/** Physical key codes (KeyboardEvent.code) for each game key. Several codes may share one game key. */
+export type InputKeysBindings = Record<PeerProtocolKeyName, string[]>;
+
+export const inputKeys_DEFAULT_BINDINGS: InputKeysBindings = {
+  forward: ['KeyW', 'ArrowUp'],
+  back: ['KeyS', 'ArrowDown'],
+  left: ['KeyA'],
+  right: ['KeyD'],
+  turnLeft: ['KeyQ', 'ArrowLeft'],
+  turnRight: ['KeyE', 'ArrowRight'],
+  jump: ['KeyL', 'Space'],
+  leftHand: ['KeyJ'],
+  rightHand: ['KeyK'],
+  pause: ['KeyP', 'Escape'],
+};
 
 const pressed = new Set<string>();
+/** Keys pressed since the last read: a tap shorter than a tick still counts once. */
+const tapped = new Set<string>();
+let bindings: InputKeysBindings = inputKeys_DEFAULT_BINDINGS;
+/** While set, the next key press is reported here instead of playing (rebinding a key). */
+let capture: ((code: string) => void) | null = null;
 
 export function inputKeys_start(): void {
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof HTMLInputElement) return; // typing a nickname is not walking
+    if (capture) {
+      event.preventDefault();
+      const report = capture;
+      capture = null;
+      report(event.code);
+      return;
+    }
     pressed.add(event.code);
+    tapped.add(event.code);
   });
   window.addEventListener('keyup', (event) => pressed.delete(event.code));
   window.addEventListener('blur', () => pressed.clear());
 }
 
-export function inputKeys_read(): InputKeysIntent {
-  const forward = pressed.has('KeyW') || pressed.has('ArrowUp');
-  const back = pressed.has('KeyS') || pressed.has('ArrowDown');
-  const left = pressed.has('KeyA') || pressed.has('ArrowLeft');
-  const right = pressed.has('KeyD') || pressed.has('ArrowRight');
-  return { move: Number(forward) - Number(back), turn: Number(left) - Number(right) };
+export function inputKeys_setBindings(next: InputKeysBindings): void {
+  bindings = { ...inputKeys_DEFAULT_BINDINGS, ...next };
+}
+
+export function inputKeys_bindings(): InputKeysBindings {
+  return bindings;
+}
+
+/** The next physical key pressed goes to `onKey` (for the controls screen). */
+export function inputKeys_captureNext(onKey: (code: string) => void): void {
+  capture = onKey;
+}
+
+/** The current game keys as a bitmask (peerProtocol_KEY). */
+export function inputKeys_read(): number {
+  let keys = 0;
+  for (const name of Object.keys(peerProtocol_KEY) as PeerProtocolKeyName[]) {
+    if (bindings[name].some((code) => pressed.has(code) || tapped.has(code))) keys |= peerProtocol_KEY[name];
+  }
+  tapped.clear();
+  return keys;
 }

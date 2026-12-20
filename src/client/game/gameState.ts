@@ -1,87 +1,188 @@
-// @file The flight's game state and the rules that change it. Only the host calls gameState_step.
+// @file The flight's game state (integers only) and the basic operations every rule uses: spawn, remove, move, stack.
 //
-// Players are never removed during a flight: someone who leaves or disconnects stays as an idle character.
-import { config_PLANET_RADIUS, config_TURN_SPEED, config_WALK_SPEED } from '../../shared/config';
-import type { PeerProtocolHostMessage } from '../../shared/peerProtocol';
-import type { PlanetMathVec3 } from './planetMath';
-import {
-  planetMath_cross,
-  planetMath_flatten,
-  planetMath_normalize,
-  planetMath_randomDirection,
-  planetMath_rotate,
-} from './planetMath';
+// Records are the protocol's records (shared/peerProtocol.ts), so the keyframe IS the state: nothing extra to copy.
+// Things are kept in id order (Map insertion order); rules visit them in that order, so every browser agrees.
+// `byCell` and `ground` are derived (rebuilt from the records), never sent.
+import { config_GRID_SUBDIVISION, config_Z_UNITS_PER_LAYER } from '../../shared/config';
+import type { PeerProtocolEvent, PeerProtocolHeader, PeerProtocolPlayer, PeerProtocolSuit, PeerProtocolThing } from '../../shared/peerProtocol';
+import { peerProtocol_HEADER_FIELDS, peerProtocol_SUIT_FIELDS, peerProtocol_THING_FIELDS, peerProtocol_blank } from '../../shared/peerProtocol';
+import type { HexGrid } from './hexGrid';
+import { hexGrid_get, hexGrid_ring } from './hexGrid';
+import { thingTypes_get } from './thingTypes';
 
-export interface GameStatePlayer {
-  id: string;
-  name: string;
-  /** Unit vector from the planet center to the player's feet. */
-  position: PlanetMathVec3;
-  /** Unit vector along the surface, the way the player faces. */
-  forward: PlanetMathVec3;
-  /** Latest intent from the player, each in [-1, 1]. Positive turn = left. */
-  move: number;
-  turn: number;
-}
+export type GameStateThing = PeerProtocolThing;
+export type GameStateSuit = PeerProtocolSuit;
+export type GameStatePlayer = PeerProtocolPlayer;
 
 export interface GameState {
-  tick: number;
+  header: PeerProtocolHeader;
+  crewName: string;
+  grid: HexGrid;
   players: Map<string, GameStatePlayer>;
+  things: Map<number, GameStateThing>;
+  /** By astronaut thing id. */
+  suits: Map<number, GameStateSuit>;
+  /** Derived: ids of things lying in the world (holder 0) per cell, in id order. Key = layer * 65536 + cell. */
+  byCell: Map<number, number[]>;
+  /** Derived from the seed: ground height of each cell (z units) on the surface layer. */
+  ground: Int16Array;
+  /** What happened this tick (sent reliably, then cleared). */
+  events: PeerProtocolEvent[];
 }
 
-export function gameState_create(): GameState {
-  return { tick: 0, players: new Map() };
+/** Where a held thing is on its holder. */
+export const gameState_SLOT = { world: 0, left: 1, right: 2, tank: 3, helmet: 4, jetpack: 5, backpack: 6, storage: 7 } as const;
+
+export function gameState_create(seed: number, difficulty: number): GameState {
+  const header = peerProtocol_blank(peerProtocol_HEADER_FIELDS);
+  header.seed = seed;
+  header.difficulty = difficulty;
+  header.nextId = 1;
+  const grid = hexGrid_get(config_GRID_SUBDIVISION);
+  return {
+    header, crewName: '', grid, players: new Map(), things: new Map(), suits: new Map(), byCell: new Map(),
+    ground: new Int16Array(grid.cellCount), events: [],
+  };
 }
 
-export function gameState_addPlayer(state: GameState, id: string, name: string): void {
-  const position = planetMath_randomDirection();
-  const forward = planetMath_flatten(planetMath_randomDirection(), position);
-  state.players.set(id, { id, name, position, forward, move: 0, turn: 0 });
+export function gameState_cellKey(layer: number, cell: number): number {
+  return layer * 65536 + cell;
+}
+
+/** A new thing lying in the world. Returns it (already indexed). */
+export function gameState_spawn(state: GameState, type: number, cell: number, fields: Partial<GameStateThing> = {}): GameStateThing {
+  const thing = peerProtocol_blank(peerProtocol_THING_FIELDS);
+  thing.id = state.header.nextId++;
+  thing.type = type;
+  thing.cell = cell;
+  thing.layer = 1;
+  thing.health = thingTypes_get(type).maxHealth;
+  Object.assign(thing, fields);
+  if (!fields.z && thing.holder === 0) thing.z = gameState_groundAt(state, thing.layer, cell, 0);
+  state.things.set(thing.id, thing);
+  if (thing.holder === 0) gameState_index(state, thing);
+  return thing;
+}
+
+export function gameState_newSuit(thingId: number): GameStateSuit {
+  return { ...peerProtocol_blank(peerProtocol_SUIT_FIELDS), thingId };
+}
+
+export function gameState_remove(state: GameState, id: number): void {
+  const thing = state.things.get(id);
+  if (!thing) return;
+  if (thing.holder === 0) gameState_unindex(state, thing);
+  for (const held of gameState_heldBy(state, id)) gameState_remove(state, held.id);
+  state.things.delete(id);
+  state.suits.delete(id);
+}
+
+/** Moves a lying thing to another cell (keeps the index right). */
+export function gameState_moveTo(state: GameState, thing: GameStateThing, cell: number): void {
+  if (thing.holder === 0) gameState_unindex(state, thing);
+  thing.cell = cell;
+  if (thing.holder === 0) gameState_index(state, thing);
+}
+
+/** Puts a thing in someone's hand/slot (holder != 0) or back in the world (holder 0, at cell). */
+export function gameState_setHolder(state: GameState, thing: GameStateThing, holder: number, slot: number, cell: number): void {
+  if (thing.holder === 0) gameState_unindex(state, thing);
+  thing.holder = holder;
+  thing.slot = slot;
+  thing.cell = cell;
+  thing.vz = 0;
+  if (holder === 0) {
+    thing.z = gameState_groundAt(state, thing.layer, cell, thing.id);
+    gameState_index(state, thing);
+  }
+}
+
+/** Ids of things lying on a cell. */
+export function gameState_at(state: GameState, layer: number, cell: number): number[] {
+  return state.byCell.get(gameState_cellKey(layer, cell)) ?? [];
+}
+
+/** Things held or carried by a holder. */
+export function gameState_heldBy(state: GameState, holder: number): GameStateThing[] {
+  const list: GameStateThing[] = [];
+  for (const thing of state.things.values()) if (thing.holder === holder) list.push(thing);
+  return list;
+}
+
+export function gameState_inSlot(state: GameState, holder: number, slot: number): GameStateThing | undefined {
+  for (const thing of state.things.values()) if (thing.holder === holder && thing.slot === slot) return thing;
+  return undefined;
 }
 
 /**
- * Rebuilds the full state from the last snapshot a guest received. Used when this guest becomes host
- * in mid-flight. Anything not in the snapshot is lost, so the snapshot must carry the whole truth.
+ * Height (z units) a thing on this cell stands at: ground + the top of standable things there.
+ * `belowZ` limits it to things lying lower than that (what is under a thing, not what was put on top of it).
  */
-export function gameState_fromSnapshot(snapshot: PeerProtocolHostMessage): GameState {
-  const players = new Map<string, GameStatePlayer>();
-  for (const p of snapshot.players) {
-    players.set(p.id, { id: p.id, name: p.name, position: p.position, forward: p.forward, move: 0, turn: 0 });
+export function gameState_groundAt(state: GameState, layer: number, cell: number, exceptId: number, belowZ = Infinity): number {
+  let top = layer === 1 ? state.ground[cell] : 0;
+  for (const id of gameState_at(state, layer, cell)) {
+    if (id === exceptId) continue;
+    const other = state.things.get(id);
+    if (!other) continue;
+    const type = thingTypes_get(other.type);
+    if (type.standable && other.vz === 0 && other.z < belowZ) top = Math.max(top, other.z + type.height);
   }
-  return { tick: snapshot.tick, players };
+  return Math.min(top, config_Z_UNITS_PER_LAYER - 1);
 }
 
-export function gameState_setInput(state: GameState, id: string, move: number, turn: number): void {
-  const player = state.players.get(id);
-  if (!player) return;
-  player.move = gameState_clamp(move);
-  player.turn = gameState_clamp(turn);
+/** True when something on the cell blocks entry (a tree, a menhir, another astronaut, a big thing's footprint). */
+export function gameState_blocked(state: GameState, layer: number, cell: number, exceptId: number): boolean {
+  for (const id of gameState_at(state, layer, cell)) {
+    if (id === exceptId) continue;
+    const other = state.things.get(id);
+    if (other && !thingTypes_get(other.type).standable) return true;
+  }
+  return false;
 }
 
-/** Advances the world by dt seconds. */
-export function gameState_step(state: GameState, dt: number): void {
-  state.tick++;
-  for (const player of state.players.values()) {
-    if (player.turn !== 0) {
-      player.forward = planetMath_rotate(player.forward, player.position, player.turn * config_TURN_SPEED * dt);
+export function gameState_event(state: GameState, kind: number, a = 0, b = 0, c = 0): void {
+  state.events.push({ kind, a, b, c });
+}
+
+/** Rebuilds the derived index after loading a keyframe. */
+export function gameState_reindex(state: GameState): void {
+  state.byCell.clear();
+  const sorted = [...state.things.values()].sort((a, b) => a.id - b.id);
+  state.things = new Map(sorted.map((t) => [t.id, t]));
+  for (const thing of sorted) if (thing.holder === 0) gameState_index(state, thing);
+}
+
+/** The astronaut thing of a player (undefined if removed). */
+export function gameState_playerThing(state: GameState, playerId: string): GameStateThing | undefined {
+  const player = state.players.get(playerId);
+  return player ? state.things.get(player.thingId) : undefined;
+}
+
+function gameState_index(state: GameState, thing: GameStateThing): void {
+  for (const cell of gameState_cells(state, thing)) {
+    const key = gameState_cellKey(thing.layer, cell);
+    const list = state.byCell.get(key);
+    if (!list) state.byCell.set(key, [thing.id]);
+    else {
+      list.push(thing.id);
+      list.sort((a, b) => a - b);
     }
-    if (player.move !== 0) {
-      // Walking = rotating both vectors around the axis perpendicular to them, through the planet center.
-      const axis = planetMath_normalize(planetMath_cross(player.position, player.forward));
-      const angle = (player.move * config_WALK_SPEED * dt) / config_PLANET_RADIUS;
-      player.position = planetMath_normalize(planetMath_rotate(player.position, axis, angle));
-      player.forward = planetMath_rotate(player.forward, axis, angle);
-    }
-    player.forward = planetMath_flatten(player.forward, player.position); // undo rounding drift
   }
 }
 
-/** What the host sends to guests (and draws itself). */
-export function gameState_toSnapshot(state: GameState): PeerProtocolHostMessage {
-  const players = [...state.players.values()].map((p) => ({ id: p.id, name: p.name, position: p.position, forward: p.forward }));
-  return { t: 'state', tick: state.tick, players };
+/** Cells a lying thing covers: its own, plus `footprint` rings around it for big things. */
+function gameState_cells(state: GameState, thing: GameStateThing): number[] {
+  const footprint = thingTypes_get(thing.type).footprint;
+  return footprint > 0 ? hexGrid_ring(state.grid, thing.cell, footprint) : [thing.cell];
 }
 
-function gameState_clamp(value: number): number {
-  return Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
+function gameState_unindex(state: GameState, thing: GameStateThing): void {
+  for (const cell of gameState_cells(state, thing)) {
+    const key = gameState_cellKey(thing.layer, cell);
+    const list = state.byCell.get(key);
+    if (!list) continue;
+    const i = list.indexOf(thing.id);
+    if (i >= 0) list.splice(i, 1);
+    if (list.length === 0) state.byCell.delete(key);
+  }
 }

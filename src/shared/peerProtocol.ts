@@ -1,42 +1,204 @@
-// @file Messages between room host and guests over WebRTC data channels. The host is the source of truth.
+// @file Binary messages between the crew host and guests over WebRTC. The host is the source of truth.
 //
-// Guests send only their intent (input). The host runs the game and sends back the full state.
-// To add a message: add it to the unions below, then handle it in src/client/app/appSession.ts.
+// Guests send only their keys (input). The host simulates and sends:
+//   keyframe (reliable) - the WHOLE game state: on join, on handover, and every config_KEYFRAME_TICKS. A guest that
+//                         becomes host rebuilds the game from its copy, so everything in the state must be in here.
+//   motion   (fast)     - things and suits that changed in the last few ticks (repeated, so a lost packet costs nothing).
+//   events   (reliable) - things removed, hits, eats… everything that happens once.
+// Records are lists of integers (decision 0007: integer-only state); each is written as a variable-length integer.
+// To add a field: append it to the matching *_FIELDS list (old saves fill it with 0). To add a message: extend the unions.
+import type { ByteBufferReader, ByteBufferWriter } from './byteBuffer';
+import {
+  byteBuffer_done,
+  byteBuffer_readInt,
+  byteBuffer_reader,
+  byteBuffer_readString,
+  byteBuffer_readUint,
+  byteBuffer_writeInt,
+  byteBuffer_writer,
+  byteBuffer_writeString,
+  byteBuffer_writeUint,
+} from './byteBuffer';
 
-/** [x, y, z] */
-export type PeerProtocolVec3 = [number, number, number];
+/** Bits of the `keys` integer a player sends. Bindings decide which physical key sets which bit. */
+export const peerProtocol_KEY = {
+  forward: 1, back: 2, left: 4, right: 8, turnLeft: 16, turnRight: 32, jump: 64, leftHand: 128, rightHand: 256, pause: 512,
+} as const;
+export type PeerProtocolKeyName = keyof typeof peerProtocol_KEY;
 
-export interface PeerProtocolPlayerState {
+export const peerProtocol_THING_FIELDS = [
+  'id', 'type', 'body', 'layer', 'cell', 'z', 'vz', 'facing', 'health', 'holder', 'slot', 'prevOwner', 'value', 'cooldown', 'turnCooldown', 'parity',
+] as const;
+/** A thing: anything in the world. `holder` = id of the thing holding it (0 = lying in the world). */
+export type PeerProtocolThing = Record<(typeof peerProtocol_THING_FIELDS)[number], number>;
+
+export const peerProtocol_SUIT_FIELDS = [
+  'thingId', 'oxygen', 'feeding', 'battery', 'fuel', 'temperature', 'radiation', 'suitBroken', 'helmetOn', 'instruments',
+  'immobile', 'jetting', 'leftHold', 'rightHold', 'bothHold', 'ducking', 'airTicks',
+] as const;
+/** The suit and body meters of an astronaut (player or NPC). */
+export type PeerProtocolSuit = Record<(typeof peerProtocol_SUIT_FIELDS)[number], number>;
+
+export const peerProtocol_HEADER_FIELDS = [
+  'tick', 'seed', 'nextId', 'difficulty', 'paused', 'gameOver', 'deadThingId', 'activeTicks', 'crashSeverity',
+] as const;
+/** Flight-wide numbers. activeTicks = ticks not paused (the score). */
+export type PeerProtocolHeader = Record<(typeof peerProtocol_HEADER_FIELDS)[number], number>;
+
+export interface PeerProtocolPlayer {
   id: string;
   name: string;
-  /** Unit vector from the planet center to the player's feet. */
-  position: PeerProtocolVec3;
-  /** Unit vector along the surface, the way the player faces. */
-  forward: PeerProtocolVec3;
+  thingId: number;
+  keys: number;
+  prevKeys: number;
+  /** 1 = ready to continue from pause. */
+  ready: number;
 }
 
-/** Guest -> host. `move` and `turn` are each in [-1, 1]. */
-export type PeerProtocolGuestMessage = { t: 'input'; move: number; turn: number };
-
-/**
- * Host -> guests. Must contain the WHOLE game state: if the host drops, a guest rebuilds the game
- * from the last one it received (gameState_fromSnapshot) and carries on as the new host.
- */
-export type PeerProtocolHostMessage = { t: 'state'; tick: number; players: PeerProtocolPlayerState[] };
-
-export function peerProtocol_encode(message: PeerProtocolGuestMessage | PeerProtocolHostMessage): string {
-  return JSON.stringify(message);
+/** Something that happened once. `a`, `b`, `c` meaning depends on kind (see gameEvents.ts). */
+export interface PeerProtocolEvent {
+  kind: number;
+  a: number;
+  b: number;
+  c: number;
 }
 
-/** Parses JSON; returns null if it is not an object with a string `t`. Fields are NOT validated. */
-export function peerProtocol_decode<T extends { t: string }>(raw: string): T | null {
+export interface PeerProtocolKeyframe {
+  t: 'keyframe';
+  header: PeerProtocolHeader;
+  crewName: string;
+  players: PeerProtocolPlayer[];
+  things: PeerProtocolThing[];
+  suits: PeerProtocolSuit[];
+}
+
+export interface PeerProtocolMotion {
+  t: 'motion';
+  header: PeerProtocolHeader;
+  things: PeerProtocolThing[];
+  suits: PeerProtocolSuit[];
+}
+
+export interface PeerProtocolEvents {
+  t: 'events';
+  tick: number;
+  events: PeerProtocolEvent[];
+}
+
+export type PeerProtocolHostMessage = PeerProtocolKeyframe | PeerProtocolMotion | PeerProtocolEvents;
+export type PeerProtocolGuestMessage = { t: 'input'; keys: number };
+
+const KIND = { input: 1, keyframe: 2, motion: 3, events: 4 } as const;
+
+export function peerProtocol_encode(message: PeerProtocolHostMessage | PeerProtocolGuestMessage): Uint8Array {
+  const w = byteBuffer_writer();
+  byteBuffer_writeUint(w, KIND[message.t]);
+  switch (message.t) {
+    case 'input':
+      byteBuffer_writeUint(w, message.keys);
+      break;
+    case 'keyframe':
+      peerProtocol_writeList(w, [message.header], peerProtocol_HEADER_FIELDS);
+      byteBuffer_writeString(w, message.crewName);
+      byteBuffer_writeUint(w, message.players.length);
+      for (const p of message.players) {
+        byteBuffer_writeString(w, p.id);
+        byteBuffer_writeString(w, p.name);
+        for (const n of [p.thingId, p.keys, p.prevKeys, p.ready]) byteBuffer_writeUint(w, n);
+      }
+      peerProtocol_writeList(w, message.things, peerProtocol_THING_FIELDS);
+      peerProtocol_writeList(w, message.suits, peerProtocol_SUIT_FIELDS);
+      break;
+    case 'motion':
+      peerProtocol_writeList(w, [message.header], peerProtocol_HEADER_FIELDS);
+      peerProtocol_writeList(w, message.things, peerProtocol_THING_FIELDS);
+      peerProtocol_writeList(w, message.suits, peerProtocol_SUIT_FIELDS);
+      break;
+    case 'events':
+      byteBuffer_writeUint(w, message.tick);
+      byteBuffer_writeUint(w, message.events.length);
+      for (const e of message.events) for (const n of [e.kind, e.a, e.b, e.c]) byteBuffer_writeInt(w, n);
+      break;
+  }
+  return byteBuffer_done(w);
+}
+
+/** Returns null for anything malformed (never throws). */
+export function peerProtocol_decode(bytes: Uint8Array): PeerProtocolHostMessage | PeerProtocolGuestMessage | null {
   try {
-    const value: unknown = JSON.parse(raw);
-    if (typeof value === 'object' && value !== null && typeof (value as { t?: unknown }).t === 'string') {
-      return value as T;
+    const r = byteBuffer_reader(bytes);
+    const kind = byteBuffer_readUint(r);
+    if (kind === KIND.input) return { t: 'input', keys: byteBuffer_readUint(r) };
+    if (kind === KIND.keyframe) {
+      const header = peerProtocol_readList(r, peerProtocol_HEADER_FIELDS)[0] ?? peerProtocol_blank(peerProtocol_HEADER_FIELDS);
+      const crewName = byteBuffer_readString(r);
+      const players: PeerProtocolPlayer[] = [];
+      const count = byteBuffer_readUint(r);
+      for (let i = 0; i < count; i++) {
+        const id = byteBuffer_readString(r);
+        const name = byteBuffer_readString(r);
+        const [thingId, keys, prevKeys, ready] = [0, 0, 0, 0].map(() => byteBuffer_readUint(r));
+        players.push({ id, name, thingId, keys, prevKeys, ready });
+      }
+      const things = peerProtocol_readList(r, peerProtocol_THING_FIELDS);
+      const suits = peerProtocol_readList(r, peerProtocol_SUIT_FIELDS);
+      return { t: 'keyframe', header, crewName, players, things, suits };
+    }
+    if (kind === KIND.motion) {
+      const header = peerProtocol_readList(r, peerProtocol_HEADER_FIELDS)[0] ?? peerProtocol_blank(peerProtocol_HEADER_FIELDS);
+      return { t: 'motion', header, things: peerProtocol_readList(r, peerProtocol_THING_FIELDS), suits: peerProtocol_readList(r, peerProtocol_SUIT_FIELDS) };
+    }
+    if (kind === KIND.events) {
+      const tick = byteBuffer_readUint(r);
+      const count = byteBuffer_readUint(r);
+      const events: PeerProtocolEvent[] = [];
+      for (let i = 0; i < count; i++) {
+        const [k, a, b, c] = [0, 0, 0, 0].map(() => byteBuffer_readInt(r));
+        events.push({ kind: k, a, b, c });
+      }
+      return { t: 'events', tick, events };
     }
   } catch {
     // fall through
   }
   return null;
+}
+
+/** An all-zero record of the given fields. */
+export function peerProtocol_blank<F extends readonly string[]>(fields: F): Record<F[number], number> {
+  const record = {} as Record<F[number], number>;
+  for (const field of fields) record[field as F[number]] = 0;
+  return record;
+}
+
+export function peerProtocol_writeRecord<F extends readonly string[]>(w: ByteBufferWriter, record: Record<F[number], number>, fields: F): void {
+  for (const field of fields) byteBuffer_writeInt(w, record[field as F[number]] ?? 0);
+}
+
+export function peerProtocol_readRecord<F extends readonly string[]>(r: ByteBufferReader, fields: F): Record<F[number], number> {
+  const record = peerProtocol_blank(fields);
+  for (const field of fields) record[field as F[number]] = byteBuffer_readInt(r);
+  return record;
+}
+
+/** Lists carry their field count, so a newer sender's extra fields are skipped and an older sender's missing ones are 0. */
+export function peerProtocol_writeList<F extends readonly string[]>(w: ByteBufferWriter, list: Record<F[number], number>[], fields: F): void {
+  byteBuffer_writeUint(w, fields.length);
+  byteBuffer_writeUint(w, list.length);
+  for (const record of list) peerProtocol_writeRecord(w, record, fields);
+}
+
+export function peerProtocol_readList<F extends readonly string[]>(r: ByteBufferReader, fields: F): Record<F[number], number>[] {
+  const fieldCount = byteBuffer_readUint(r);
+  const count = byteBuffer_readUint(r);
+  const list: Record<F[number], number>[] = [];
+  for (let i = 0; i < count; i++) {
+    const record = peerProtocol_blank(fields);
+    for (let f = 0; f < fieldCount; f++) {
+      const value = byteBuffer_readInt(r);
+      if (f < fields.length) record[fields[f] as F[number]] = value;
+    }
+    list.push(record);
+  }
+  return list;
 }

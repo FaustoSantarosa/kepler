@@ -1,14 +1,24 @@
 # client/game — rules of the game
 
-**What lives here:** the game state (players, positions) and the rules that change it (`gameState.ts`), vector math for walking on a sphere (`planetMath.ts`), and fixed world content such as where landmarks stand (`worldLayout.ts`, same seed in every browser).
+**What lives here:** the integer game state and every rule that changes it (decision 0007).
+- `hexGrid.ts` — the icosphere hex grid: cells, neighbors (counter-clockwise), 24-step directions, hops.
+- `gameState.ts` — the state (header, players, things, suits) and basic operations (spawn, remove, move, stack, ground height).
+- `gameStep.ts` — one host tick, in a fixed order. Calls `gameControls`, `gameMove`, `gameSurvival`, `gamePause`.
+- `gameMove.ts` — turning, hopping, jumping, falling. `gameControls.ts` — hand keys and gestures. `gameSurvival.ts` — meters. `gamePause.ts` — pause/ready.
+- `gameRules.ts` — damage, death results, fusion, crafting. `gameRecipes.ts` — fusion/crafting data. `thingTypes.ts` — the type table.
+- `gameRandom.ts` — `random(seed, tick, thingId, purpose)`. `gameEvents.ts` — one-time event kinds.
+- `gameSetup.ts` / `gameWorld.ts` — a new flight from the seed: world base, things, astronauts with suits.
+- `gameSync.ts` — keyframe / motion / events for the network; a guest's copy. `gameView.ts` — plain data for drawing.
 
 **May import:** `shared`.
 **Used by:** `client/app`.
 
 **Rules**
-- Pure logic: no DOM, no network, no Three.js, no timers. Given a state and an input, return or change the state. This keeps it easy to test and reason about.
-- Only the **host** runs `gameState_step`. Guests never simulate; they draw what the host sends.
-- The snapshot (`gameState_toSnapshot`) must carry the whole state: a guest that becomes host rebuilds everything from it (`gameState_fromSnapshot`).
-- Players are never removed during a flight; absent players are just idle.
+- Pure logic: no DOM, no network, no Three.js, no timers.
+- **Integers only** in the state and rules. No `Math.random()` (use `gameRandom`), no `Math.sin`/`cos` (use the 24-step tables). The grid is built once with + − × ÷ √ only (exact in every browser) and stored as integers.
+- **Fixed order:** players in seat order, things in id order (Map insertion order; `gameState_reindex` re-sorts).
+- Only the **host** runs `gameStep_tick`. Guests keep a copy from keyframes + motion + events.
+- The keyframe (`gameSync_keyframe`) must carry the whole state: a guest that becomes host carries on from its copy. Add a field = append it to the `*_FIELDS` lists in `shared/peerProtocol.ts`.
+- Every rule must accept pentagon cells (5 neighbors).
 
-**Start reading:** `gameState.ts`.
+**Start reading:** `gameStep.ts`, then `gameState.ts`.

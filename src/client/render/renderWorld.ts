@@ -1,161 +1,153 @@
-// @file Draws the planet, the players and the follow camera with Three.js. Reads plain data; never changes game state.
+// @file The renderer's whole contract: set up, set the planet scene, draw a frame (things, follow camera, sky). Plain data in.
 //
-// This file is the whole contract with the drawing library: the types and the three exported functions below.
-// Nothing else in the project sees Three.js, so a different renderer only has to replace this folder.
+// Nothing outside this folder sees Three.js (decision 0006), so a different renderer only has to replace this folder.
 import * as THREE from 'three';
+import type { RenderShapesLook } from './renderShapes';
+import type { RenderTerrainInput } from './renderTerrain';
+import { renderTerrain_build } from './renderTerrain';
+import type { RenderThingsThing } from './renderThings';
+import { renderThings_get, renderThings_init, renderThings_setFirstNeighbors, renderThings_setLooks, renderThings_update } from './renderThings';
 
 /** [x, y, z] */
 export type RenderWorldVec3 = [number, number, number];
 
-/** What the world is made of. Given once, at start. */
-export interface RenderWorldScene {
-  planetRadius: number;
-  landmarks: { kind: 'tree' | 'rock'; position: RenderWorldVec3; size: number }[];
+/** The planet: given when a flight starts (or the crew lands somewhere else). */
+export interface RenderWorldScene extends RenderTerrainInput {
+  firstNeighbor: Int32Array;
+  /** Sky color at full day (from the atmosphere). */
+  skyColor: number;
+  looks: Map<string, RenderShapesLook>;
 }
 
-/** One character to draw this frame. Positions are unit vectors from the planet center. */
-export interface RenderWorldPlayer {
-  id: string;
-  position: RenderWorldVec3;
-  forward: RenderWorldVec3;
+/** Other bodies and the star, in the planet's frame (world units). */
+export interface RenderWorldSky {
+  sunDirection: RenderWorldVec3;
+  bodies: { position: RenderWorldVec3; radius: number; color: number }[];
 }
 
-const PLAYER_HEIGHT = 1.6;
-const PLAYER_RADIUS = 0.4;
-/** Higher = displayed objects catch up with the latest snapshot faster. */
-const SMOOTHING = 12;
+export interface RenderWorldFrame {
+  things: readonly RenderThingsThing[];
+  /** Thing id the camera follows (0 = show the whole planet). */
+  followId: number;
+  sky: RenderWorldSky | null;
+}
+
+export type RenderWorldThing = RenderThingsThing;
 
 let renderer: THREE.WebGLRenderer;
 let scene: THREE.Scene;
 let camera: THREE.PerspectiveCamera;
-let planetRadius = 1;
-const meshesById = new Map<string, THREE.Group>();
+let sun: THREE.DirectionalLight;
+let ambient: THREE.HemisphereLight;
+let planetGroup: THREE.Group | null = null;
+let thingsGroup: THREE.Group;
+let bodiesGroup: THREE.Group;
+let stars: THREE.Points;
+let radius = 10;
+let skyColor = new THREE.Color(0x6fa8dc);
+const nightColor = new THREE.Color(0x05070f);
 
-export function renderWorld_create(container: HTMLElement, world: RenderWorldScene): void {
-  planetRadius = world.planetRadius;
+export function renderWorld_create(container: HTMLElement): void {
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   container.appendChild(renderer.domElement);
-
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b1026);
-  camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
-  camera.position.set(0, 0, planetRadius * 4);
-  camera.lookAt(0, 0, 0);
-
-  scene.add(new THREE.HemisphereLight(0xbfd8ff, 0x203040, 1.2));
-  const sun = new THREE.DirectionalLight(0xffffff, 2);
+  camera = new THREE.PerspectiveCamera(60, 1, 0.05, 4000);
+  camera.position.set(0, 0, 40);
+  ambient = new THREE.HemisphereLight(0xbfd8ff, 0x203040, 0.9);
+  sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
   sun.position.set(30, 40, 20);
-  scene.add(sun);
-
-  const planet = new THREE.Mesh(
-    new THREE.SphereGeometry(planetRadius, 48, 32),
-    new THREE.MeshStandardMaterial({ color: 0x4f9a5a, flatShading: true }),
-  );
-  scene.add(planet);
-  renderWorld_addLandmarks(world.landmarks);
-
+  scene.add(ambient, sun);
+  thingsGroup = new THREE.Group();
+  bodiesGroup = new THREE.Group();
+  stars = renderWorld_stars();
+  scene.add(thingsGroup, bodiesGroup, stars);
   renderWorld_resize();
   window.addEventListener('resize', renderWorld_resize);
 }
 
-/** Draws one frame. `localId` is the player the camera follows ('' = none, show the whole planet). */
-export function renderWorld_draw(players: readonly RenderWorldPlayer[], localId: string, dt: number): void {
-  const blend = 1 - Math.exp(-SMOOTHING * dt);
-  const seen = new Set<string>();
+/** Replaces the planet being shown. */
+export function renderWorld_setScene(world: RenderWorldScene): void {
+  if (planetGroup) scene.remove(planetGroup);
+  radius = world.radius;
+  skyColor = new THREE.Color(world.skyColor);
+  planetGroup = renderTerrain_build(world);
+  scene.add(planetGroup);
+  renderThings_init(thingsGroup, world);
+  renderThings_setFirstNeighbors(world.firstNeighbor);
+  renderThings_setLooks(world.looks);
+}
 
-  for (const player of players) {
-    seen.add(player.id);
-    let mesh = meshesById.get(player.id);
-    const target = renderWorld_playerTransform(player);
-    if (!mesh) {
-      mesh = renderWorld_createPlayerMesh(player.id);
-      mesh.position.copy(target.position);
-      mesh.quaternion.copy(target.quaternion);
-      meshesById.set(player.id, mesh);
-      scene.add(mesh);
-    }
-    mesh.position.lerp(target.position, blend);
-    mesh.quaternion.slerp(target.quaternion, blend);
-  }
-
-  for (const [id, mesh] of meshesById) {
-    if (seen.has(id)) continue;
-    scene.remove(mesh);
-    meshesById.delete(id);
-  }
-
-  renderWorld_updateCamera(meshesById.get(localId), blend);
+export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
+  renderThings_update(frame.things, dt);
+  const followed = frame.followId ? renderThings_get(frame.followId) : undefined;
+  renderWorld_updateCamera(followed, 1 - Math.exp(-8 * dt));
+  renderWorld_updateSky(frame.sky, followed);
   renderer.render(scene, camera);
 }
 
-function renderWorld_playerTransform(player: RenderWorldPlayer): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
-  const up = new THREE.Vector3(...player.position);
-  const forward = new THREE.Vector3(...player.forward);
-  const right = new THREE.Vector3().crossVectors(up, forward);
-  const rotation = new THREE.Matrix4().makeBasis(right, up, forward); // local +Z = facing direction
-  return {
-    position: up.clone().multiplyScalar(planetRadius),
-    quaternion: new THREE.Quaternion().setFromRotationMatrix(rotation),
-  };
-}
-
-function renderWorld_createPlayerMesh(id: string): THREE.Group {
-  const color = new THREE.Color().setHSL(renderWorld_hash(id), 0.7, 0.55);
-  const group = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.CapsuleGeometry(PLAYER_RADIUS, PLAYER_HEIGHT - PLAYER_RADIUS * 2, 4, 12),
-    new THREE.MeshStandardMaterial({ color }),
-  );
-  body.position.y = PLAYER_HEIGHT / 2;
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 0.4), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-  nose.position.set(0, PLAYER_HEIGHT * 0.75, PLAYER_RADIUS); // shows which way the player faces
-  group.add(body, nose);
-  return group;
-}
-
-/** Third-person camera behind and above the local player, with "up" pointing away from the planet. */
-function renderWorld_updateCamera(target: THREE.Group | undefined, blend: number): void {
+/** Third-person camera behind and above the followed thing, "up" away from the planet. */
+function renderWorld_updateCamera(target: THREE.Object3D | undefined, blend: number): void {
   if (!target) {
     camera.up.set(0, 1, 0);
-    camera.position.lerp(new THREE.Vector3(0, 0, planetRadius * 4), blend);
+    camera.position.lerp(new THREE.Vector3(0, 0, radius * 4), blend);
     camera.lookAt(0, 0, 0);
     return;
   }
   const up = target.position.clone().normalize();
   const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(target.quaternion);
-  const desired = target.position.clone().addScaledVector(up, 5).addScaledVector(forward, -8);
+  const desired = target.position.clone().addScaledVector(up, 3.2).addScaledVector(forward, -5.5);
   camera.position.lerp(desired, blend);
   camera.up.lerp(up, blend).normalize();
-  camera.lookAt(target.position.clone().addScaledVector(forward, 3));
+  camera.lookAt(target.position.clone().addScaledVector(up, 0.8).addScaledVector(forward, 3));
 }
 
-function renderWorld_addLandmarks(landmarks: RenderWorldScene['landmarks']): void {
-  const treeMaterial = new THREE.MeshStandardMaterial({ color: 0x2e6b3a, flatShading: true });
-  const rockMaterial = new THREE.MeshStandardMaterial({ color: 0x8a8378, flatShading: true });
-  for (const { kind, position, size } of landmarks) {
-    const up = new THREE.Vector3(...position);
-    const isTree = kind === 'tree';
-    const mesh = isTree
-      ? new THREE.Mesh(new THREE.ConeGeometry(0.6 * size, 2.2 * size, 6), treeMaterial)
-      : new THREE.Mesh(new THREE.DodecahedronGeometry(0.5 * size), rockMaterial);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
-    mesh.position.copy(up).multiplyScalar(planetRadius + (isTree ? 1.1 * size : 0.2));
-    scene.add(mesh);
+/** Sun light, day/night sky color at the viewer's spot, other bodies far away. */
+function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Object3D | undefined): void {
+  const sunDir = sky ? new THREE.Vector3(...sky.sunDirection).normalize() : new THREE.Vector3(0.5, 0.7, 0.4).normalize();
+  sun.position.copy(sunDir).multiplyScalar(100);
+  const up = viewer ? viewer.position.clone().normalize() : camera.position.clone().normalize();
+  const daylight = THREE.MathUtils.clamp(up.dot(sunDir) * 3 + 0.3, 0, 1);
+  (scene.background as THREE.Color).copy(nightColor).lerp(skyColor, daylight);
+  sun.intensity = 0.2 + 2.2 * daylight;
+  ambient.intensity = 0.35 + 0.6 * daylight;
+  (stars.material as THREE.PointsMaterial).opacity = 1 - daylight;
+
+  const bodies = sky?.bodies ?? [];
+  while (bodiesGroup.children.length > bodies.length) bodiesGroup.remove(bodiesGroup.children[bodiesGroup.children.length - 1]);
+  bodies.forEach((body, i) => {
+    let mesh = bodiesGroup.children[i] as THREE.Mesh | undefined;
+    if (!mesh || mesh.userData.key !== `${body.radius}|${body.color}`) {
+      if (mesh) bodiesGroup.remove(mesh);
+      mesh = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(body.radius, 1),
+        new THREE.MeshStandardMaterial({ color: body.color, flatShading: true, emissive: body.radius > 50 ? body.color : 0 }),
+      );
+      mesh.userData.key = `${body.radius}|${body.color}`;
+      bodiesGroup.children.splice(i, 0, mesh);
+      mesh.parent = bodiesGroup;
+    }
+    mesh.position.set(...body.position);
+  });
+}
+
+function renderWorld_stars(): THREE.Points {
+  const count = 1500;
+  const positions = new Float32Array(count * 3);
+  let s = 12345;
+  const renderWorld_next = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  for (let i = 0; i < count; i++) {
+    const v = new THREE.Vector3(renderWorld_next(), renderWorld_next(), renderWorld_next()).normalize().multiplyScalar(1800);
+    positions.set([v.x, v.y, v.z], i * 3);
   }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  return new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true }));
 }
 
 function renderWorld_resize(): void {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
-  renderer.setSize(width, height);
-  camera.aspect = width / height;
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-}
-
-/** Same id -> same number in [0, 1), used to give each player a stable color. */
-function renderWorld_hash(text: string): number {
-  let h = 0;
-  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
-  return (h % 360) / 360;
 }
