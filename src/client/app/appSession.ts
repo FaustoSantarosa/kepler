@@ -3,8 +3,9 @@
 // Modes:  start (first screen) -> solo (flying alone, no server at all)
 //                              -> crew (in a crew room: waiting room or flight; the server tells us which)
 // The crew's state always comes whole from the server (`room` message) and is applied by appSession_applyRoom.
-import { config_DEFAULT_NICKNAME } from '../../shared/config';
+import { config_DEFAULT_NICKNAME, config_PLANET_RADIUS } from '../../shared/config';
 import type { ProtocolRoomState, ProtocolServerMessage } from '../../shared/protocol';
+import { worldLayout_landmarks } from '../game/worldLayout';
 import { inputKeys_start } from '../input/inputKeys';
 import { lobbySocket_connect, lobbySocket_send, lobbySocket_subscribe } from '../net/lobbySocket';
 import { peerLink_closeAll, peerLink_handleSignal, peerLink_setEvents } from '../net/peerLink';
@@ -34,7 +35,7 @@ let room: ProtocolRoomState | null = null;
 let lastFrameTime = 0;
 
 export function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLElement): void {
-  renderWorld_create(worldContainer);
+  renderWorld_create(worldContainer, { planetRadius: config_PLANET_RADIUS, landmarks: worldLayout_landmarks() });
   inputKeys_start();
   menuScreen_mount(uiContainer, {
     onFlySolo: appSession_flySolo,

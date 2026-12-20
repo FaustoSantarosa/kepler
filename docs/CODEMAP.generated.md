@@ -37,6 +37,7 @@ flowchart LR
   subgraph client_game["client/game"]
     src_client_game_gameState_ts["gameState"]
     src_client_game_planetMath_ts["planetMath"]
+    src_client_game_worldLayout_ts["worldLayout"]
   end
   subgraph client_input["client/input"]
     src_client_input_inputKeys_ts["inputKeys"]
@@ -68,6 +69,7 @@ flowchart LR
   src_client_app_appPeers_ts --> src_client_net_peerLink_ts
   src_client_app_appSession_ts --> src_shared_config_ts
   src_client_app_appSession_ts --> src_shared_protocol_ts
+  src_client_app_appSession_ts --> src_client_game_worldLayout_ts
   src_client_app_appSession_ts --> src_client_input_inputKeys_ts
   src_client_app_appSession_ts --> src_client_net_lobbySocket_ts
   src_client_app_appSession_ts --> src_client_net_peerLink_ts
@@ -82,13 +84,12 @@ flowchart LR
   src_client_game_gameState_ts --> src_shared_peerProtocol_ts
   src_client_game_gameState_ts --> src_client_game_planetMath_ts
   src_client_game_planetMath_ts --> src_shared_peerProtocol_ts
+  src_client_game_worldLayout_ts --> src_client_game_planetMath_ts
   src_client_net_lobbySocket_ts --> src_shared_config_ts
   src_client_net_lobbySocket_ts --> src_shared_protocol_ts
   src_client_net_peerLink_ts --> src_shared_config_ts
   src_client_net_peerLink_ts --> src_shared_protocol_ts
   src_client_net_peerLink_ts --> src_client_net_lobbySocket_ts
-  src_client_render_renderWorld_ts --> src_shared_config_ts
-  src_client_render_renderWorld_ts --> src_shared_peerProtocol_ts
   src_client_ui_menuScreen_ts --> src_shared_config_ts
   src_server_lobbyRooms_ts --> src_shared_config_ts
   src_server_lobbyRooms_ts --> src_shared_protocol_ts
@@ -127,7 +128,7 @@ Glue: reads the link, handles menu clicks and server messages, and decides what 
 
 - **Layer:** client/app
 - **Exports:** `appSession_start`
-- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/protocol.ts](../src/shared/protocol.ts), [src/client/input/inputKeys.ts](../src/client/input/inputKeys.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts), [src/client/ui/menuScreen.ts](../src/client/ui/menuScreen.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appPeers.ts](../src/client/app/appPeers.ts), [src/client/app/localMemory.ts](../src/client/app/localMemory.ts), [src/client/app/urlFlags.ts](../src/client/app/urlFlags.ts)
+- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/protocol.ts](../src/shared/protocol.ts), [src/client/game/worldLayout.ts](../src/client/game/worldLayout.ts), [src/client/input/inputKeys.ts](../src/client/input/inputKeys.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts), [src/client/ui/menuScreen.ts](../src/client/ui/menuScreen.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appPeers.ts](../src/client/app/appPeers.ts), [src/client/app/localMemory.ts](../src/client/app/localMemory.ts), [src/client/app/urlFlags.ts](../src/client/app/urlFlags.ts)
 - **Imported by:** [src/client/app/main.ts](../src/client/app/main.ts)
 
 ### [src/client/app/localMemory.ts](../src/client/app/localMemory.ts)
@@ -182,7 +183,16 @@ Small vector math for moving on a sphere. Pure functions, no state, no libraries
 - **Layer:** client/game
 - **Exports:** `planetMath_add`, `planetMath_scale`, `planetMath_dot`, `planetMath_cross`, `planetMath_normalize`, `planetMath_rotate`, `planetMath_flatten`, `planetMath_randomDirection`, `PlanetMathVec3`
 - **Imports:** [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts)
-- **Imported by:** [src/client/game/gameState.ts](../src/client/game/gameState.ts)
+- **Imported by:** [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/worldLayout.ts](../src/client/game/worldLayout.ts)
+
+### [src/client/game/worldLayout.ts](../src/client/game/worldLayout.ts)
+
+Fixed world content (landmarks on the planet), the same for every browser. Data only: how it looks is render's job.
+
+- **Layer:** client/game
+- **Exports:** `worldLayout_landmarks`, `WorldLayoutLandmark`
+- **Imports:** [src/client/game/planetMath.ts](../src/client/game/planetMath.ts)
+- **Imported by:** [src/client/app/appSession.ts](../src/client/app/appSession.ts)
 
 ### [src/client/input/inputKeys.ts](../src/client/input/inputKeys.ts)
 
@@ -213,11 +223,11 @@ WebRTC links between crew members: open data channels (via server signaling), se
 
 ### [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 
-Draws the planet, the players and the follow camera with Three.js. Reads snapshots; never changes game state.
+Draws the planet, the players and the follow camera with Three.js. Reads plain data; never changes game state.
 
 - **Layer:** client/render
-- **Exports:** `renderWorld_create`, `renderWorld_draw`
-- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts), `three`
+- **Exports:** `renderWorld_create`, `renderWorld_draw`, `RenderWorldVec3`, `RenderWorldScene`, `RenderWorldPlayer`
+- **Imports:** `three`
 - **Imported by:** [src/client/app/appSession.ts](../src/client/app/appSession.ts)
 
 ### [src/client/ui/menuScreen.ts](../src/client/ui/menuScreen.ts)
@@ -281,7 +291,7 @@ Tunable numbers shared by client and server: ports, room size, planet size, spee
 - **Layer:** shared
 - **Exports:** `config_SERVER_PORT`, `config_LOBBY_PATH`, `config_MAX_PLAYERS_PER_ROOM`, `config_ROOM_ID_LENGTH`, `config_NICKNAME_MAX_LENGTH`, `config_DEFAULT_NICKNAME`, `config_OFFLINE_GRACE_MS`, `config_TICK_RATE_HZ`, `config_PLANET_RADIUS`, `config_WALK_SPEED`, `config_TURN_SPEED`, `config_ICE_SERVERS`
 - **Imports:** —
-- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts), [src/client/ui/menuScreen.ts](../src/client/ui/menuScreen.ts), [src/server/lobbyRooms.ts](../src/server/lobbyRooms.ts), [src/server/lobbyServer.ts](../src/server/lobbyServer.ts), [src/server/main.ts](../src/server/main.ts)
+- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/ui/menuScreen.ts](../src/client/ui/menuScreen.ts), [src/server/lobbyRooms.ts](../src/server/lobbyRooms.ts), [src/server/lobbyServer.ts](../src/server/lobbyServer.ts), [src/server/main.ts](../src/server/main.ts)
 
 ### [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts)
 
@@ -290,7 +300,7 @@ Messages between room host and guests over WebRTC data channels. The host is the
 - **Layer:** shared
 - **Exports:** `peerProtocol_encode`, `peerProtocol_decode`, `PeerProtocolVec3`, `PeerProtocolPlayerState`, `PeerProtocolGuestMessage`, `PeerProtocolHostMessage`
 - **Imports:** —
-- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/planetMath.ts](../src/client/game/planetMath.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
+- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/planetMath.ts](../src/client/game/planetMath.ts)
 
 ### [src/shared/protocol.ts](../src/shared/protocol.ts)
 

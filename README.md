@@ -1,5 +1,7 @@
 # Kepler
 
+> **Development stage: ~2% — early prototype.** Only the foundations exist (crews, networking, one tiny planet to walk on). Expect almost everything to change.
+
 A small online multiplayer browser game: walk around a tiny 3D planet, alone (**flight solo**) or with a **crew** of up to 4 friends who join through a link.
 
 The server only keeps track of crews. During a flight one player's browser (the **host**) runs the game and the browsers talk to each other directly (WebRTC), so the server does almost no work. If the host drops, another member takes over and the flight continues.

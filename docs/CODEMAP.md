@@ -60,7 +60,7 @@ The shape to remember: **`shared` at the bottom, `client/app` at the top, everyt
 | `client/net` | WebSocket + WebRTC plumbing | Interpret game content |
 | `client/game` | State + rules (pure) | DOM, network, Three.js, timers |
 | `client/input` | Keys → intent | Move anything |
-| `client/render` | Three.js drawing | Change state |
+| `client/render` | Three.js drawing from plain data ([0006](decisions/0006-renderer-behind-a-plain-data-contract.md)) | Change state; know network or game types |
 | `client/ui` | HTML overlay | Decide anything; network |
 
 Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFlight` (the running flight), `appPeers` (which WebRTC links should exist), `urlFlags` (the address bar) and `localMemory` (what the browser remembers).
@@ -78,7 +78,7 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 4. Host's button: **Flight solo** when alone (closes the crew, then solo) or **Take off** (enabled when every slot has a name). Host can **Make host** someone else.
 5. **Take off** → server sets phase `flying` → everyone's `appSession_applyRoom` starts `appFlight` as host or guest. Nobody new can join now.
 6. **Every tick (20/s)**: guest sends `input` to host; host steps `gameState` and sends the `state` snapshot to all.
-7. **Every frame**: `renderWorld_draw(appFlight_players())`.
+7. **Every frame**: `renderWorld_draw(appFlight_players())`. Drawing runs on animation frames, the game on its own timer: a slow frame never slows the game.
 8. **Someone leaves or drops** in flight → their character stays, idle (`appFlight_setIdle`). If it was the host, the server names the next online member host and that browser rebuilds the game from its last snapshot (`gameState_fromSnapshot`). Reopening the link rejoins the flight (not as host).
 9. **Abort mission** (host) or, later, game over → `endFlight` → phase `waiting` → everyone back in the waiting room, new friends can join.
 
@@ -94,6 +94,8 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | Add a crew/server message | `src/shared/protocol.ts`, `src/server/lobbyServer.ts`, `appSession_onServerMessage` |
 | Change the menus | `src/client/ui/menuScreen.ts` (looks) + `appSession_crewView` (what is shown) + `src/client/app/style.css` |
 | Change how things look in 3D | `src/client/render/renderWorld.ts` |
+| Add or move fixed world content (trees, rocks) | `src/client/game/worldLayout.ts` (where), `renderWorld.ts` (how it looks) |
+| Swap the drawing library | `src/client/render/` only; keep `renderWorld_create`/`renderWorld_draw` and their types |
 | Add a control (key, touch) | `src/client/input/` |
 | Change how it is hosted online | `render.yaml`, `src/server/main.ts`, `src/server/staticFiles.ts` |
 

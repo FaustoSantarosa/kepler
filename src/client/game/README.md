@@ -1,6 +1,6 @@
 # client/game — rules of the game
 
-**What lives here:** the game state (players, positions) and the rules that change it (`gameState.ts`), plus vector math for walking on a sphere (`planetMath.ts`).
+**What lives here:** the game state (players, positions) and the rules that change it (`gameState.ts`), vector math for walking on a sphere (`planetMath.ts`), and fixed world content such as where landmarks stand (`worldLayout.ts`, same seed in every browser).
 
 **May import:** `shared`.
 **Used by:** `client/app`.

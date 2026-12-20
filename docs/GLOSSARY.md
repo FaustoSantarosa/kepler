@@ -24,4 +24,8 @@
 | **Peer link** | A direct WebRTC data channel between the host and one member. |
 | **Layer** | A folder in `src/` with one job and a fixed list of what it may import (`scripts/layers.json`). |
 | **File prefix** | The `<fileName>_` every function name starts with. |
+| **Seed** | (Coming) The random number a flight is generated from. Same seed = same solar system, planets and life on every browser. |
+| **Surface state / ship state** | (Coming) On foot on a planet (gravity toward its center) / flying the ship through space (orbital physics, far bodies drawn very simple). |
+| **On rails** | (Coming) A celestial body whose position is a fixed function of time: no simulation, nothing sent over the network. |
+| **LOD** | Level of detail: far things are drawn with fewer polygons. |
 | **Position / forward** | Unit vectors: from the planet center to the player's feet / the direction the player faces along the surface. |
