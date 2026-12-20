@@ -6,6 +6,7 @@
 //   ?solo        start a solo flight immediately (same as ?room=solo)
 //   &seed=<n>    the world seed of a new flight (solo or as host), to revisit a planet: ?solo&seed=3
 //   &seat=<token> with ?room: take that named seat of a saved game (the time machine's seat links)
+//   &inmortal    crew astronauts cannot die (also &immortal); the host's flag counts for the whole crew
 //   &fps         show frames per second, the slowest frame and the render scale in a corner
 //
 // To add a flag: add a field to UrlFlags, read it in urlFlags_read, list it here and in
@@ -20,6 +21,8 @@ export interface UrlFlags {
   seat: string | null;
   /** World seed for new flights, or null for a random one. */
   seed: number | null;
+  /** Crew astronauts cannot die (new flights started here as host). */
+  immortal: boolean;
   /** Show the frame-rate meter. */
   fps: boolean;
 }
@@ -28,7 +31,7 @@ export function urlFlags_read(): UrlFlags {
   const params = new URLSearchParams(location.search);
   const room = params.get('room');
   const solo = params.has('solo') || room === 'solo';
-  return { roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), seed: params.has('seed') ? Number(params.get('seed')) >>> 0 : null, fps: params.has('fps') };
+  return { roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), seed: params.has('seed') ? Number(params.get('seed')) >>> 0 : null, immortal: params.has('inmortal') || params.has('immortal'), fps: params.has('fps') };
 }
 
 /** The link a crew member shares so friends land directly in the crew. */

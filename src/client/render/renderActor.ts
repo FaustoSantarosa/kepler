@@ -3,31 +3,38 @@
 // Sizes: a caricature. The helmet's top stays at HELMET_TOP (the astronaut's height); the helmet and head are big and
 // everything below them (torso, arms, gloves, legs, boots) is the first version shrunk by BODY_SCALE. Gloves are as
 // thick as the arms. L held crouches (renderActor_update's crouch): the push-off before a jump, or the duck.
-// Crew astronauts carry a helmet lamp (a spot light casting shadows): the main light at night (renderActor_setNight).
+// Crew astronauts carry a chest lamp (renderActorLamp, a spot light casting shadows): the main light at night (renderActor_setNight).
 import * as THREE from 'three';
+import { renderActorLamp_build, renderActorLamp_update } from './renderActorLamp';
 import { renderActorAir_amount, renderActorAir_update } from './renderActorAir';
 import type { RenderActorPoseRig } from './renderActorPose';
-import { renderActorPose_action, renderActorPose_ARM_REST as ARM_REST, renderActorPose_BODY_SCALE as BODY_SCALE, renderActorPose_crouch, renderActorPose_HIP_Y as HIP_Y } from './renderActorPose';
-import { renderShapes_material, renderShapes_smooth } from './renderShapes';
+import {
+  renderActorPose_action, renderActorPose_apply, renderActorPose_BODY_SCALE as BODY_SCALE, renderActorPose_crouch, renderActorPose_duration,
+  renderActorPose_HIP_Y as HIP_Y, renderActorPose_motion, renderActorPose_rest,
+} from './renderActorPose';
+import { renderActorShape_clip, renderActorShape_flatCapsule, renderActorShape_hexPrism, renderActorShape_pieces, renderActorShape_split } from './renderActorShape';
+import { renderModel_colorMaterial, renderModel_data, renderModel_pose, renderModel_smooth } from './renderModel';
+import { renderModelPaint_paint } from './renderModelPaint';
 
 /** One-shot animations, one per action (the app turns game events into these). */
 export type RenderActorAction = 'punch' | 'grab' | 'drop' | 'throw' | 'eat' | 'jump' | 'land' | 'give' | 'store' | 'helmet' | 'use' | 'bump';
 
 
-/** Seconds per action. */
-const DURATION: Record<RenderActorAction, number> = {
-  punch: 0.35, grab: 0.45, drop: 0.4, throw: 0.5, eat: 0.7, jump: 0.5, land: 0.3, give: 0.55, store: 0.5, helmet: 0.7, use: 0.6, bump: 0.3,
-};
-
 /** Where the helmet sits on the head (its origin is its bottom). */
 export const renderActor_HELMET_RADIUS = 0.34;
 const HEAD_RADIUS = 0.24;
-/** Top of the helmet: the astronaut's height. */
-const HELMET_TOP = 1.205;
-const HEAD_Y = HELMET_TOP - renderActor_HELMET_RADIUS;
-const SHOULDER_Y = 0.74 * BODY_SCALE;
-/** Helmet lamp brightness at full night. */
-const LAMP_INTENSITY = 45;
+/** The plane between leg and boot: its height above the ground under the leg's axis (× BODY_SCALE), and its rise per
+ * unit forward (the heel side lower). */
+const BOOT_CUT_Y = 0.075;
+const BOOT_CUT_SLOPE = 0.4;
+/** Half the width of the torso's light middle band (× BODY_SCALE; the torso's radius is 0.2). */
+const TORSO_BAND = 0.1;
+/** The wrist, down the arm from the shoulder (× BODY_SCALE): where the hand hangs from. */
+const WRIST = 0.3;
+/** How far each eye's side point reaches past its flat top and bottom edges. */
+const EYE_POINT = 0.004;
+/** How far the worn helmet sits above the head's centre. */
+const HELMET_LIFT = 0.03;
 /** 0 day … 1 night, set by renderWorld each frame. */
 let night = 0;
 
@@ -36,86 +43,138 @@ export function renderActor_build(hue: number, withLamp = true): THREE.Object3D 
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const suit = renderShapes_material(new THREE.Color().setHSL(hue, 0.55, 0.55).getHex());
-  const glove = renderShapes_material(0x3b3f46);
-  const boot = renderShapes_material(0x2a2622);
-  const skin = renderShapes_material(new THREE.Color().setHSL(0.07 + (hue % 0.05), 0.35, 0.62).getHex());
-  const eye = renderShapes_material(0x111111);
-
+  // Colors, rest pose (places) and face colors come from renderModels.config.json ("astronaut"); shapes from here.
+  // Limbs in two tones, split by a vertical plane along each limb: the inner side of arms and the outer side of legs
+  // and hands darker; boot soles darker than the boots. The torso in three upright bands, the side ones darker.
+  const model = renderModel_data().astronaut;
+  const renderActor_color = (name: string) => renderModel_colorMaterial(model?.colors[name], hue);
+  // Each mesh's color groups (one per piece the code cuts it into) are in the data (`base`), so they can be renamed;
+  // the names given here are only the fallback.
+  const renderActor_mesh = (geometry: THREE.BufferGeometry, fallback: string[], path: string): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geometry);
+    renderModelPaint_paint(mesh, model?.base?.[path] ?? fallback, model?.faces[path], renderActor_color, model?.triangles?.[path]);
+    mesh.userData.edit = { model: 'astronaut', path };
+    return mesh;
+  };
   const S = BODY_SCALE;
   // Top at 0.83 * S; the bottom reaches below the hips so the legs' tops sit hidden inside.
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2 * S, 0.25 * S, 4, 10), suit);
-  torso.position.y = 0.505 * S;
+  const band = TORSO_BAND * S;
+  const torsoGeometry = renderActorShape_pieces(new THREE.CapsuleGeometry(0.2 * S, 0.25 * S, 4, 10), [
+    [new THREE.Plane(new THREE.Vector3(1, 0, 0), -band)],
+    [new THREE.Plane(new THREE.Vector3(1, 0, 0), band), new THREE.Plane(new THREE.Vector3(-1, 0, 0), band)],
+    [new THREE.Plane(new THREE.Vector3(-1, 0, 0), -band)],
+  ]);
+  const torso = renderActor_mesh(torsoGeometry, ['suitInner', 'suit', 'suitInner'], 'torso');
   body.add(torso);
 
   const head = new THREE.Group();
-  head.position.y = HEAD_Y;
-  head.add(new THREE.Mesh(renderShapes_smooth(new THREE.DodecahedronGeometry(HEAD_RADIUS)), skin));
-  for (const side of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.066, 0.024), eye);
-    e.position.set(side * 0.09, 0.036, HEAD_RADIUS * 0.88);
+  head.add(renderActor_mesh(renderActor_headGeometry(), ['skin', 'facePink'], 'head/face'));
+  const eyes = [-1, 1].map((side) => {
+    // A hexagonal prism: flat top and bottom edges 0.04 wide, 0.066 apart, a small point on each side (0.048 wide in
+    // all), so the eye reads a little rounder than a box. Pieces: sides and back, then the front (dark). Placed on the
+    // front pentagon (its plane is at 0.795 × the radius), half sunk in, inside its outline.
+    const e = renderActor_mesh(renderActorShape_hexPrism(0.02, 0.033, EYE_POINT, 0.024), ['eyeSide', 'eye'], side > 0 ? 'head/eyeL' : 'head/eyeR');
     head.add(e);
-  }
+    return e;
+  });
   body.add(head);
-  let lamp: THREE.SpotLight | null = null;
-  if (withLamp) {
-    // On the helmet's front, just outside the glass, so the astronaut's own head never shadows it.
-    lamp = new THREE.SpotLight(0xfff2dc, 0, 18, 0.8, 0.6, 1.2);
-    lamp.position.set(0, 0.1, renderActor_HELMET_RADIUS + 0.04);
-    lamp.target.position.set(0, -1.6, 3);
-    lamp.castShadow = true;
-    lamp.shadow.mapSize.set(512, 512);
-    lamp.shadow.camera.near = 0.1;
-    lamp.shadow.bias = -0.0006;
-    lamp.shadow.normalBias = 0.02;
-    lamp.visible = false;
-    head.add(lamp, lamp.target);
-  }
+  // The chest medallion carries the lamp (crew only) and its glowing disc; placed by the rest pose ("medallion").
+  const { medallion, lamp } = renderActorLamp_build(renderActor_mesh, renderActor_color, withLamp);
+  torso.add(medallion);
 
-  const renderActor_limb = (x: number, y: number, mesh: THREE.Object3D, end: THREE.Object3D): THREE.Group => {
+  const renderActor_limb = (mesh: THREE.Object3D, end: THREE.Object3D): THREE.Group => {
     const pivot = new THREE.Group();
-    pivot.position.set(x, y, 0);
     pivot.add(mesh, end);
     body.add(pivot);
     return pivot;
   };
   // Arms: thick, a bit deeper front-to-back (Z) than side-to-side (X). Gloves: the same section as the arms.
-  const armGeometry = new THREE.CapsuleGeometry(0.065, 0.2, 3, 8).translate(0, -0.17, 0).scale(1.15 * S, S, 1.4 * S);
-  const gloveGeometry = new THREE.CapsuleGeometry(0.065, 0.05, 3, 8).translate(0, -0.36, 0).scale(1.15 * S, S, 1.4 * S);
+  const armGeometry = new THREE.CapsuleGeometry(0.065, 0.2, 3, 8).translate(0, -0.17, 0).scale(1.15 * S, S, 1.4 * S).toNonIndexed();
+  // Hands hang from the wrist (inside both sleeve end and glove) and turn and scale with their arm; the hand anchor
+  // (held things) carries all of it.
+  const gloveGeometry = new THREE.CapsuleGeometry(0.065, 0.05, 3, 8).translate(0, -0.36 + WRIST, 0).scale(1.15 * S, S, 1.4 * S).toNonIndexed();
+  // Group 0 is the side away from the body (outer), group 1 the side towards it.
+  const renderActor_outward = (side: number) => new THREE.Plane(new THREE.Vector3(side, 0, 0), 0);
   const anchors: Record<number, THREE.Object3D> = {};
+  const hands: THREE.Group[] = [];
   const arms = [1, -1].map((side) => {
-    const g = new THREE.Mesh(gloveGeometry, glove);
+    const arm = side > 0 ? 'armL' : 'armR';
+    const hand = new THREE.Group();
+    hands.push(hand);
+    hand.add(renderActor_mesh(renderActorShape_split(gloveGeometry, renderActor_outward(side)), ['gloveOuter', 'glove'], `${arm}/hand/glove`));
     const anchor = new THREE.Object3D();
-    anchor.position.set(0, -0.38 * S, 0.08 * S);
-    g.add(anchor);
+    anchor.position.set(0, (-0.38 + WRIST) * S, 0.08 * S);
+    hand.add(anchor);
     anchors[side > 0 ? 1 : 2] = anchor; // slot 1 left hand (+X), 2 right hand
-    const pivot = renderActor_limb(side * 0.19 * S, SHOULDER_Y, new THREE.Mesh(armGeometry, suit), g);
-    pivot.rotation.z = side * ARM_REST;
+    const pivot = renderActor_limb(renderActor_mesh(renderActorShape_split(armGeometry, renderActor_outward(side)), ['suit', 'suitInner'], `${arm}/sleeve`), hand);
+    pivot.userData.hand = hand;
     return pivot;
   });
-  const legGeometry = renderActor_flatCapsule(0.085 * S, HIP_Y + 0.04 * S).translate(0, -HIP_Y, 0);
-  const bootGeometry = renderActor_flatCapsule(0.1 * S, 0.13 * S).translate(0, -HIP_Y, 0.025 * S);
-  const legs = [1, -1].map((side) => renderActor_limb(side * 0.11 * S, HIP_Y, new THREE.Mesh(legGeometry, suit), new THREE.Mesh(bootGeometry, boot)));
+  // Leg and boot (a flat capsule each, the boot pushed forward) cut apart by one diagonal plane, low at the heel and
+  // high at the toe: the leg keeps what is above it, the boot what is below, each closed by a flat cap on the plane.
+  const cut = new THREE.Plane().setFromNormalAndCoplanarPoint(
+    new THREE.Vector3(0, 1, -BOOT_CUT_SLOPE).normalize(), new THREE.Vector3(0, BOOT_CUT_Y * S - HIP_Y, 0));
+  const legGeometry = renderActorShape_clip(renderActorShape_flatCapsule(0.085 * S, HIP_Y + 0.04 * S).translate(0, -HIP_Y, 0), cut);
+  const bootGeometry = renderActorShape_clip(renderActorShape_flatCapsule(0.1 * S, 0.13 * S).translate(0, -HIP_Y, 0.025 * S), cut.clone().negate());
+  // The sole: the boot's straight part below its dome (0.03 high).
+  const soleGeometry = renderActorShape_split(bootGeometry, new THREE.Plane(new THREE.Vector3(0, 1, 0), HIP_Y - 0.03 * S));
+  const legs = [1, -1].map((side) => {
+    const leg = side > 0 ? 'legL' : 'legR';
+    return renderActor_limb(renderActor_mesh(renderActorShape_split(legGeometry, renderActor_outward(side)), ['suitInner', 'suit'], `${leg}/leg`),
+      renderActor_mesh(soleGeometry.clone(), ['boot', 'sole'], `${leg}/boot`));
+  });
 
   const helmetAnchor = new THREE.Object3D();
-  helmetAnchor.position.y = -renderActor_HELMET_RADIUS;
+  // A little above the head's centre: the glass sits higher on the head.
+  helmetAnchor.position.y = -renderActor_HELMET_RADIUS + HELMET_LIFT;
   head.add(helmetAnchor);
   anchors[4] = helmetAnchor;
+  const nodes: Record<string, THREE.Object3D> = {
+    body, torso, medallion, head, eyeR: eyes[0], eyeL: eyes[1], armL: arms[0], armR: arms[1], handL: hands[0], handR: hands[1], legL: legs[0], legR: legs[1],
+  };
   const rig: RenderActorPoseRig = {
-    body, torso, head, lamp, armL: arms[0], armR: arms[1], legL: legs[0], legR: legs[1],
+    nodes, body, torso, head, lamp, medallion, armL: arms[0], armR: arms[1], legL: legs[0], legR: legs[1],
     action: null, actionTime: 0, actionAngle: 0, walkPhase: 0, walkAmount: 0, crouch: 0, last: null,
   };
   root.userData.rig = rig;
   root.userData.anchors = anchors;
   renderActor_name(rig);
+  renderModel_pose('astronaut', nodes);
   return root;
+}
+
+/**
+ * The head: a dodecahedron turned so one pentagon faces the front (+z), its symmetry axis vertical (two pairs of
+ * vertices at the same height, one vertex at the bottom like a chin). Group 0 is the rest, group 1 that front face.
+ */
+function renderActor_headGeometry(): THREE.BufferGeometry {
+  const raw = new THREE.DodecahedronGeometry(HEAD_RADIUS);
+  // Three's dodecahedron has a face centred on (0, φ, 1): turning about x by atan(φ) brings it to +z.
+  raw.rotateX(Math.atan((1 + Math.sqrt(5)) / 2));
+  const geometry = renderModel_smooth(raw);
+  const index = geometry.getIndex() as THREE.BufferAttribute;
+  const pos = geometry.getAttribute('position');
+  const rest: number[] = [];
+  const front: number[] = [];
+  const v = new THREE.Vector3();
+  for (let t = 0; t < index.count; t += 3) {
+    const tri = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+    // Every vertex of the front face is well forward; no vertex of another face reaches as far on all three.
+    const isFront = tri.every((i) => v.fromBufferAttribute(pos, i).z > HEAD_RADIUS * 0.7);
+    (isFront ? front : rest).push(...tri);
+  }
+  geometry.setIndex([...rest, ...front]);
+  geometry.clearGroups();
+  geometry.addGroup(0, rest.length, 0);
+  geometry.addGroup(rest.length, front.length, 1);
+  return geometry;
 }
 
 /** Names the volumes and marks the parts the labs can hide (hover text, part toggles). */
 function renderActor_name(rig: RenderActorPoseRig): void {
   const parts: [THREE.Object3D | null, string, string[]][] = [
-    [rig.torso, 'torso', []], [rig.head, 'head', ['face', 'eyeR', 'eyeL']], [rig.lamp, 'lamp', []],
-    [rig.armL, 'armL', ['sleeve', 'glove']], [rig.armR, 'armR', ['sleeve', 'glove']],
+    [rig.torso, 'torso', []], [rig.head, 'head', ['face', 'eyeR', 'eyeL']], [rig.medallion ?? null, 'medallion', ['body', 'disc']],
+    [rig.armL, 'armL', ['sleeve', 'hand']], [rig.armR, 'armR', ['sleeve', 'hand']],
     [rig.legL, 'legL', ['leg', 'boot']], [rig.legR, 'legR', ['leg', 'boot']],
   ];
   for (const [part, name, children] of parts) {
@@ -128,15 +187,24 @@ function renderActor_name(rig: RenderActorPoseRig): void {
   }
 }
 
-/** The one-shot actions, in a fixed order (model lab). */
-export const renderActor_ACTIONS = Object.keys(DURATION) as RenderActorAction[];
+/** The one-shot actions, in the data's order (model lab). */
+export const renderActor_ACTIONS = Object.keys(renderActorPose_motion().actions) as RenderActorAction[];
 
 /** How long an action lasts (seconds). */
 export function renderActor_duration(action: RenderActorAction): number {
-  return DURATION[action];
+  return renderActorPose_duration(action);
 }
 
-/** How dark it is where the viewer stands (0 day … 1 night): helmet lamps follow it. */
+/** Suit hue (0..1): a player's from their id; another human's from their group (colony ochre, other crews violet /
+ * magenta, a newly landed crew teal). */
+export function renderActor_hue(playerId: string, team: number): number {
+  if (!playerId) return [0.1, 0.1, 0.75, 0.88, 0.62, 0.47][team] ?? 0.1;
+  let h = 0;
+  for (let i = 0; i < playerId.length; i++) h = (h * 31 + playerId.charCodeAt(i)) >>> 0;
+  return (h % 360) / 360;
+}
+
+/** How dark it is where the viewer stands (0 day … 1 night): chest lamps follow it. */
 export function renderActor_setNight(level: number): void {
   night = level;
 }
@@ -154,51 +222,47 @@ export function renderActor_play(object: THREE.Object3D, action: RenderActorActi
 export function renderActor_update(object: THREE.Object3D, dt: number, crouch = 0): void {
   const rig = object.userData.rig as RenderActorPoseRig | undefined;
   if (!rig || dt <= 0) return;
-  if (rig.lamp) {
-    rig.lamp.visible = night > 0.02; // off by day: no shadow map rendered for it
-    rig.lamp.intensity = night * LAMP_INTENSITY;
-  }
+  renderActor_pose(rig, object, dt, crouch);
+}
+
+
+function renderActor_pose(rig: RenderActorPoseRig, object: THREE.Object3D, dt: number, crouch: number): void {
+  renderActorLamp_update(rig.medallion, night);
+  const motion = renderActorPose_motion();
   const moved = rig.last ? rig.last.distanceTo(object.position) : 0;
   rig.last = (rig.last ?? new THREE.Vector3()).copy(object.position);
   const speed = moved > 1 ? 0 : moved / dt; // a jump in position (respawn, teleport) is not walking
-  rig.walkAmount += (Math.min(1, speed / 1.5) * (1 - renderActorAir_amount(rig)) - rig.walkAmount) * Math.min(1, dt * 10);
-  rig.walkPhase += speed * dt * 7 * (1 - renderActorAir_amount(rig)); // in the air the legs stop walking
-  const swing = Math.sin(rig.walkPhase) * rig.walkAmount;
-
-  // Rest pose + walk: legs and arms swing front-back, each arm against its leg; the shoulders (torso) turn with the
-  // arms, against the hips. The body bobs up as the legs pass, rolls a little and leans forward.
-  const pass = Math.abs(Math.cos(rig.walkPhase)) * rig.walkAmount;
-  rig.legL.rotation.set(swing * 0.85, 0, 0);
-  rig.legR.rotation.set(-swing * 0.85, 0, 0);
-  rig.armL.rotation.set(-swing * 1.0, 0, ARM_REST);
-  rig.armR.rotation.set(swing * 1.0, 0, -ARM_REST);
-  rig.torso.rotation.set(0, -swing * 0.15, 0);
-  rig.body.rotation.set(0.1 * rig.walkAmount, 0, Math.cos(rig.walkPhase) * 0.04 * rig.walkAmount);
-  rig.head.rotation.set(-0.06 * rig.walkAmount, 0, 0);
-  rig.body.position.set(0, pass * 0.08, 0);
-  rig.body.scale.set(1, 1, 1);
-  rig.legL.scale.y = rig.legR.scale.y = 1;
+  const ground = 1 - renderActorAir_amount(rig); // in the air the legs stop walking
+  rig.walkAmount += (Math.min(1, speed / (motion.walk.fullSpeed ?? 1.5)) * ground - rig.walkAmount) * Math.min(1, dt * 10);
+  rig.walkPhase += speed * dt * (motion.walk.rate ?? 7) * ground;
   // Going down eases in; springing back up (the jump's push-off) is fast.
-  rig.crouch += (crouch - rig.crouch) * Math.min(1, dt * (crouch > rig.crouch ? 14 : 30));
-  if (rig.crouch > 0.005) renderActorPose_crouch(rig, rig.crouch);
+  rig.crouch += (crouch - rig.crouch) * Math.min(1, dt * (crouch > rig.crouch ? (motion.crouch.down ?? 14) : (motion.crouch.up ?? 30)));
+  renderActor_layers(rig, rig.walkPhase, rig.walkAmount, rig.crouch);
   renderActorAir_update(rig, object, dt); // off the ground: lean toward the movement, limbs trail
   if (!rig.action) return;
-  rig.actionTime += dt / DURATION[rig.action];
+  rig.actionTime += dt / renderActorPose_duration(rig.action);
   if (rig.actionTime >= 1) {
     rig.action = null;
     return;
   }
-  renderActorPose_action(rig, rig.action, rig.actionTime);
+  renderActorPose_action(rig, rig.action, rig.actionTime, rig.actionAngle);
+}
+
+/** Rest pose, then the walk (legs and arms swing, each arm against its leg; the body bobs, rolls, leans), then the crouch. */
+function renderActor_layers(rig: RenderActorPoseRig, phase: number, amount: number, crouch: number): void {
+  const motion = renderActorPose_motion();
+  const input = { t: 0, phase, amount, crouch, angle: 0 };
+  renderActorPose_rest(rig);
+  if (amount > 0.001) renderActorPose_apply(rig, motion.walk, input, false);
+  if (crouch > 0.005) renderActorPose_crouch(rig, input);
+}
+
+/** A still frame for the model lab: walk at a phase and amount, a crouch, an action at t (0..1) aimed at angle. */
+export function renderActor_preview(object: THREE.Object3D, frame: { phase: number; amount: number; crouch: number; action: string; t: number; angle: number }): void {
+  const rig = object.userData.rig as RenderActorPoseRig | undefined;
+  if (!rig) return;
+  renderActor_layers(rig, frame.phase, frame.amount, frame.crouch);
+  if (frame.action) renderActorPose_action(rig, frame.action, frame.t, frame.angle);
 }
 
 /** A capsule with a flat bottom (feet stand flat): origin at the flat end, rounded top at `height`. */
-function renderActor_flatCapsule(radius: number, height: number): THREE.BufferGeometry {
-  const points = [new THREE.Vector2(0, 0), new THREE.Vector2(radius, 0)];
-  const straight = Math.max(0, height - radius);
-  points.push(new THREE.Vector2(radius, straight));
-  for (let i = 1; i <= 4; i++) {
-    const a = (i / 4) * (Math.PI / 2);
-    points.push(new THREE.Vector2(Math.cos(a) * radius, straight + Math.sin(a) * radius));
-  }
-  return new THREE.LatheGeometry(points, 8);
-}

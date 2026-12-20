@@ -43,26 +43,27 @@ export type PeerProtocolThing = Record<(typeof peerProtocol_THING_FIELDS)[number
 export const peerProtocol_SUIT_FIELDS = [
   'thingId', 'oxygen', 'feeding', 'battery', 'fuel', 'temperature', 'radiation', 'suitBroken', 'helmetOn', 'instruments',
   'immobile', 'jetting', 'leftHold', 'rightHold', 'bothHold', 'ducking', 'airTicks',
-  'walkKeys', 'walkOffset', 'driftX', 'driftY', 'driftTurn', 'walkLatch',
+  'walkKeys', 'walkOffset', 'driftX', 'driftY', 'view', 'hops',
 ] as const;
 /**
  * The suit and body meters of an astronaut (player or NPC).
- * Heading follow (gameMove): walkKeys = W/A/S/D bits held, walkLatch = gameMove_LATCH (free / turning / ahead),
- * walkOffset = the walk held during a turn (24 steps, + = left, from the facing), driftX/driftY = recent walk directions
- * averaged (x forward, y left, 16384 = 1), driftTurn = while turning, 1 + the walk kind that started it (1 ahead, 2 side, 3 back; 0 = not turning).
+ * Heading follow (gameMove; angles in 1/64 of a 15° step, + = left, from the facing): walkKeys = W/A/S/D bits held,
+ * walkOffset = the walk latched when they changed, view = the camera's heading (the body faces it), driftX/driftY =
+ * recent walk directions averaged (x forward, y left, 16384 = 1), hops = hops walked (picks the next hop's ticks).
  */
 export type PeerProtocolSuit = Record<(typeof peerProtocol_SUIT_FIELDS)[number], number>;
 
 export const peerProtocol_HEADER_FIELDS = [
   'tick', 'seed', 'nextId', 'difficulty', 'paused', 'gameOver', 'deadThingId', 'activeTicks', 'crashSeverity',
   'planetBody', 'visited', 'shipMode', 'shipX', 'shipY', 'shipZ', 'shipVX', 'shipVY', 'shipVZ', 'shipYaw', 'shipFuel',
-  'storm', 'destroyed', 'newCrew', 'doomBody', 'doomTick',
+  'storm', 'destroyed', 'newCrew', 'doomBody', 'doomTick', 'immortal',
 ] as const;
 /**
  * Flight-wide numbers. activeTicks = ticks not paused (the score).
  * planetBody = index + 1 of the body the ship is on (or took off from; 0 = the landing planet); visited = bit per body index populated.
  * Ship: shipMode 0 landed / 1 flying; position and speed in z units (1/64 world unit) in the system frame; yaw 1/4096 turn.
  * storm = ticks of interference storm left; destroyed = bit per body index that exploded.
+ * immortal = 1: crew astronauts cannot die (test flag ?inmortal); they stay at 1 health instead.
  * newCrew = minute a new human crew landed (0 = not yet); doomBody = index + 1 of the body whose core explodes at activeTicks doomTick (0 = none).
  * Every thing has body = index + 1 of the body it is on (old saves: 0 = the ship's planet). A planet is simulated
  * only while a crew member is on it (the crew may be split); elsewhere its things wait unchanged.

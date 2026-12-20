@@ -5,10 +5,14 @@ import * as THREE from 'three';
 const SLOT_OFFSET: Record<number, [number, number, number]> = {
   1: [0.38, 0.75, 0.25], // left hand
   2: [-0.38, 0.75, 0.25], // right hand
-  3: [0.085, 0.425, -0.215], // tank
+  // Backpack (0.266 wide once scaled) and tank (0.14) side by side with a 0.01 gap, the pair centred on the back,
+  // same bottom (0.36), same height and depth centre; their fronts on the jetpack's plate (back at -0.198).
+  3: [0.138, 0.36, -0.268], // tank
   4: [0, 0.755, 0], // helmet
-  5: [0, 0.27, -0.215], // jetpack
-  6: [-0.07, 0.36, -0.23], // backpack
+  // The plate between the torso's back (-0.17) and the backpack + tank, as tall as the torso's straight part and a
+  // little lower (0.303 to 0.516); the thrusters below the backpack + tank, their tops just under them (0.355).
+  5: [0, 0.243, -0.184], // jetpack
+  6: [-0.075, 0.36, -0.268], // backpack
 };
 
 /** Puts a worn or held thing on its holder (hidden while the holder is not drawn). */
@@ -23,6 +27,11 @@ export function renderHeld_place(object: THREE.Object3D, holder: THREE.Object3D 
     holder.updateMatrixWorld(true);
     anchor.getWorldPosition(object.position);
     anchor.getWorldQuaternion(object.quaternion);
+    // The anchor's turn and size too (a hand swinging with its arm, a scaled head), times the slot's size.
+    anchor.getWorldScale(object.scale);
+    const holderScale = holder.getWorldScale(new THREE.Vector3());
+    object.scale.divide(holderScale).multiplyScalar(renderHeld_size(slot)); // relative to the holder: unscaled parts give the slot's size
+    return;
   } else {
     // On an astronaut, relative to its animated body (not the root), so the tank, jetpack and backpack move with
     // bumps, leans and squashes instead of staying behind.
@@ -32,6 +41,10 @@ export function renderHeld_place(object: THREE.Object3D, holder: THREE.Object3D 
     object.position.copy(frame.localToWorld(new THREE.Vector3(...offset)));
     frame.getWorldQuaternion(object.quaternion);
   }
-  // Hands 0.8; the tank, jetpack and backpack a bit smaller (the astronaut's body is small next to its helmet).
-  object.scale.setScalar(slot === 4 ? 1 : slot === 1 || slot === 2 ? 0.8 : 0.7);
+  object.scale.setScalar(renderHeld_size(slot));
+}
+
+/** Hands 0.8; the tank, jetpack and backpack a bit smaller (the astronaut's body is small next to its helmet). */
+function renderHeld_size(slot: number): number {
+  return slot === 4 ? 1 : slot === 1 || slot === 2 ? 0.8 : 0.7;
 }

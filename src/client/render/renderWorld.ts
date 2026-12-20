@@ -9,6 +9,7 @@ import type { RenderBubblesBubble } from './renderBubbles';
 import { renderBubbles_init, renderBubbles_update } from './renderBubbles';
 import type { RenderCloudsLook } from './renderClouds';
 import { renderClouds_build, renderClouds_setLight, renderClouds_update } from './renderClouds';
+import { renderGas_init, renderGas_update } from './renderGas';
 import type { RenderGrassField } from './renderGrass';
 import { renderGrass_field, renderGrass_groundTint, renderGrass_setWind, renderGrass_tick } from './renderGrass';
 import type { RenderShapesLook } from './renderShapes';
@@ -119,6 +120,7 @@ export function renderWorld_create(container: HTMLElement): void {
   frameGroup = new THREE.Group();
   thingsGroup = new THREE.Group();
   frameGroup.add(thingsGroup);
+  renderGas_init(thingsGroup);
   bodiesGroup = new THREE.Group();
   stars = renderWorld_stars();
   scene.add(frameGroup, bodiesGroup, stars);
@@ -155,6 +157,7 @@ export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   renderCells_setThings(frame.things);
   renderThings_update(frame.things, dt, orbits ? (system, nose) => renderOrbits_ship(orbits, t, system, nose) : null);
   for (const a of frame.actions ?? []) renderThings_play(a.thingId, a.action, a.angle);
+  renderGas_update(dt);
   renderGrass_tick(dt);
   renderClouds_update(dt);
   const followed = frame.followId ? renderThings_get(frame.followId) : undefined;
@@ -194,7 +197,7 @@ function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Vector3
   } else {
     const up = viewer ? viewer.clone().normalize() : camera.position.clone().normalize();
     const daylight = renderLight_daylight(up, sunDir);
-    // At night the crew's helmet lamps are the main lights (renderActor); sky and sun stay faint.
+    // At night the crew's chest lamps are the main lights (renderActorLamp); sky and sun stay faint.
     renderLight_surface({ sun, ambient }, daylight, scene.background as THREE.Color, skyColor, nightColor);
     (stars.material as THREE.PointsMaterial).opacity = 1 - daylight;
   }

@@ -27,6 +27,8 @@ export interface AppFlightOptions {
   crewName: string;
   /** World seed (test flag ?seed); random when missing. */
   seed?: number | null;
+  /** Test flag ?inmortal: crew astronauts cannot die. */
+  immortal?: boolean;
   /** A loaded game (time machine) instead of a new world. */
   loaded?: GameState;
 }
@@ -70,6 +72,7 @@ export function appFlight_startAsHost(me: string, players: AppFlightPlayer[], op
   appFlight_stop();
   myId = me;
   state = options.loaded ?? gameSetup_new(options.seed ?? gameRandom_newSeed(), options.difficulty, players, options.crewName);
+  if (options.immortal) state.header.immortal = 1;
   gamePlanets_focus(state, me);
   appFlight_setRole('host', me);
   peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);

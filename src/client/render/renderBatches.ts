@@ -9,7 +9,7 @@ import { renderShapes_build } from './renderShapes';
 
 interface RenderBatchesPart {
   geometry: THREE.BufferGeometry;
-  material: THREE.Material;
+  material: THREE.Material | THREE.Material[];
   /** The part's place inside the thing (origin at its feet). */
   matrix: THREE.Matrix4;
   castShadow: boolean;
@@ -107,8 +107,9 @@ function renderBatches_parts(typeKey: string): RenderBatchesPart[] {
   template.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
-    const material = mesh.material as THREE.Material;
-    parts.push({ geometry: mesh.geometry, material, matrix: mesh.matrixWorld.clone(), castShadow: !material.transparent && !mesh.userData.noShadowCast });
+    const material = mesh.material;
+    const solid = (Array.isArray(material) ? material : [material]).every((m) => !m.transparent);
+    parts.push({ geometry: mesh.geometry, material, matrix: mesh.matrixWorld.clone(), castShadow: solid && !mesh.userData.noShadowCast });
   });
   return parts;
 }

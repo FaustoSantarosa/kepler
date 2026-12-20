@@ -1,0 +1,589 @@
+{
+  "walk": {
+    "rate": 7,
+    "fullSpeed": 1.5,
+    "channels": [
+      {
+        "part": "legL",
+        "prop": "rotation.x",
+        "curve": "swing",
+        "amount": 48.701
+      },
+      {
+        "part": "legR",
+        "prop": "rotation.x",
+        "curve": "swing",
+        "amount": -48.701
+      },
+      {
+        "part": "armL",
+        "prop": "rotation.x",
+        "curve": "swing",
+        "amount": -75
+      },
+      {
+        "part": "armR",
+        "prop": "rotation.x",
+        "curve": "swing",
+        "amount": 75
+      },
+      {
+        "part": "torso",
+        "prop": "rotation.y",
+        "curve": "swing",
+        "amount": -8.594
+      },
+      {
+        "part": "body",
+        "prop": "rotation.x",
+        "curve": "walk",
+        "amount": 5.73
+      },
+      {
+        "part": "body",
+        "prop": "rotation.z",
+        "curve": "sway",
+        "amount": 2.292
+      },
+      {
+        "part": "head",
+        "prop": "rotation.x",
+        "curve": "walk",
+        "amount": -3.438
+      },
+      {
+        "part": "body",
+        "prop": "position.y",
+        "curve": "pass",
+        "amount": 0.08
+      },
+      {
+        "part": "armL",
+        "prop": "rotation.z",
+        "curve": "swing",
+        "amount": -15
+      },
+      {
+        "part": "armR",
+        "prop": "rotation.z",
+        "curve": "swing",
+        "amount": -15
+      }
+    ]
+  },
+  "crouch": {
+    "drop": 0.1,
+    "down": 14,
+    "up": 30,
+    "channels": [
+      {
+        "part": "legL",
+        "prop": "rotation.z",
+        "curve": "crouch",
+        "amount": 6.875
+      },
+      {
+        "part": "legR",
+        "prop": "rotation.z",
+        "curve": "crouch",
+        "amount": -6.875
+      },
+      {
+        "part": "torso",
+        "prop": "rotation.x",
+        "curve": "crouch",
+        "amount": 17.189,
+        "set": true
+      },
+      {
+        "part": "head",
+        "prop": "rotation.x",
+        "curve": "crouch",
+        "amount": -11.459,
+        "set": true
+      },
+      {
+        "part": "armL",
+        "prop": "rotation.x",
+        "curve": "crouch",
+        "amount": 40.107
+      },
+      {
+        "part": "armR",
+        "prop": "rotation.x",
+        "curve": "crouch",
+        "amount": 40.107
+      },
+      {
+        "part": "armL",
+        "prop": "rotation.z",
+        "curve": "crouch",
+        "amount": 8.594
+      },
+      {
+        "part": "armR",
+        "prop": "rotation.z",
+        "curve": "crouch",
+        "amount": -8.594
+      }
+    ]
+  },
+  "actions": {
+    "punch": {
+      "duration": 0.45,
+      "channels": [
+        {
+          "part": "armR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -89
+        },
+        {
+          "part": "body",
+          "prop": "rotation.y",
+          "curve": "hump",
+          "amount": 20
+        },
+        {
+          "part": "legL",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": 32.35
+        },
+        {
+          "part": "body",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": 5
+        },
+        {
+          "part": "armL",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": 25.65
+        },
+        {
+          "part": "armL",
+          "prop": "rotation.z",
+          "curve": "hump",
+          "amount": 3.65
+        },
+        {
+          "part": "legR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -10
+        }
+      ]
+    },
+    "grab": {
+      "duration": 0.45,
+      "channels": [
+        {
+          "part": "body",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": 25.783
+        },
+        {
+          "part": "armL",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -63.025
+        },
+        {
+          "part": "armR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -63.025
+        },
+        {
+          "part": "legL",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -14.324
+        },
+        {
+          "part": "legR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -14.324
+        }
+      ]
+    },
+    "drop": {
+      "duration": 0.4,
+      "channels": [
+        {
+          "part": "body",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": 18.048
+        },
+        {
+          "part": "armL",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -44.118
+        },
+        {
+          "part": "armR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -44.118
+        },
+        {
+          "part": "legL",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -10.027
+        },
+        {
+          "part": "legR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -10.027
+        }
+      ]
+    },
+    "throw": {
+      "duration": 0.5,
+      "channels": [
+        {
+          "part": "armR",
+          "prop": "rotation.x",
+          "curve": "wave",
+          "amount": 91.673,
+          "late": 1.5
+        },
+        {
+          "part": "body",
+          "prop": "rotation.y",
+          "curve": "wave",
+          "amount": -22.918
+        }
+      ]
+    },
+    "eat": {
+      "duration": 0.7,
+      "channels": [
+        {
+          "part": "armR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -131.78
+        },
+        {
+          "part": "armR",
+          "prop": "rotation.z",
+          "curve": "hump",
+          "amount": 28.648
+        },
+        {
+          "part": "head",
+          "prop": "rotation.x",
+          "curve": "shake",
+          "amount": 14.324,
+          "cycles": 2
+        }
+      ]
+    },
+    "jump": {
+      "duration": 0.5,
+      "channels": [
+        {
+          "part": "armL",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -148.969
+        },
+        {
+          "part": "armR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -148.969
+        },
+        {
+          "part": "legL",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -28.648
+        },
+        {
+          "part": "legR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": 17.189
+        }
+      ]
+    },
+    "land": {
+      "duration": 0.3,
+      "channels": [
+        {
+          "part": "body",
+          "prop": "scale.x",
+          "curve": "hump",
+          "amount": 0.08
+        },
+        {
+          "part": "body",
+          "prop": "scale.y",
+          "curve": "hump",
+          "amount": -0.16
+        },
+        {
+          "part": "body",
+          "prop": "scale.z",
+          "curve": "hump",
+          "amount": 0.08
+        },
+        {
+          "part": "armL",
+          "prop": "rotation.z",
+          "curve": "hump",
+          "amount": 28.648
+        },
+        {
+          "part": "armR",
+          "prop": "rotation.z",
+          "curve": "hump",
+          "amount": -28.648
+        }
+      ]
+    },
+    "give": {
+      "duration": 0.55,
+      "channels": [
+        {
+          "part": "armL",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -80.214
+        },
+        {
+          "part": "armR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -80.214
+        },
+        {
+          "part": "body",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": 8.594
+        }
+      ]
+    },
+    "store": {
+      "duration": 0.5,
+      "channels": [
+        {
+          "part": "armR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": 126.051
+        },
+        {
+          "part": "armR",
+          "prop": "rotation.z",
+          "curve": "hump",
+          "amount": -22.918
+        },
+        {
+          "part": "head",
+          "prop": "rotation.y",
+          "curve": "hump",
+          "amount": -22.918
+        }
+      ]
+    },
+    "helmet": {
+      "duration": 0.7,
+      "channels": [
+        {
+          "part": "armL",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -154.699
+        },
+        {
+          "part": "armR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -154.699
+        },
+        {
+          "part": "armL",
+          "prop": "rotation.z",
+          "curve": "hump",
+          "amount": -20.054
+        },
+        {
+          "part": "armR",
+          "prop": "rotation.z",
+          "curve": "hump",
+          "amount": 20.054
+        },
+        {
+          "part": "head",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -8.594
+        }
+      ]
+    },
+    "use": {
+      "duration": 0.6,
+      "channels": [
+        {
+          "part": "armL",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -51.566
+        },
+        {
+          "part": "armL",
+          "prop": "rotation.x",
+          "curve": "shake",
+          "amount": 11.459,
+          "cycles": 3
+        },
+        {
+          "part": "armR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -51.566
+        },
+        {
+          "part": "armR",
+          "prop": "rotation.x",
+          "curve": "shake",
+          "amount": -11.459,
+          "cycles": 3
+        },
+        {
+          "part": "head",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": 17.189
+        }
+      ]
+    },
+    "bump": {
+      "duration": 0.3,
+      "channels": [
+        {
+          "part": "body",
+          "prop": "position.x",
+          "curve": "hump",
+          "amount": 0.3,
+          "by": [
+            "side",
+            "shortBack"
+          ]
+        },
+        {
+          "part": "body",
+          "prop": "position.z",
+          "curve": "hump",
+          "amount": 0.3,
+          "by": [
+            "fwd",
+            "shortBack"
+          ]
+        },
+        {
+          "part": "body",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": 6.875,
+          "by": [
+            "fwd"
+          ]
+        },
+        {
+          "part": "body",
+          "prop": "rotation.z",
+          "curve": "hump",
+          "amount": -6.875,
+          "by": [
+            "side"
+          ]
+        },
+        {
+          "part": "legL",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -28.648,
+          "by": [
+            "fwd"
+          ]
+        },
+        {
+          "part": "legR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": 17.189,
+          "by": [
+            "fwd"
+          ]
+        },
+        {
+          "part": "legL",
+          "prop": "rotation.z",
+          "curve": "hump",
+          "amount": 20.054,
+          "by": [
+            "left"
+          ]
+        },
+        {
+          "part": "legR",
+          "prop": "rotation.z",
+          "curve": "hump",
+          "amount": -20.054,
+          "by": [
+            "right"
+          ]
+        },
+        {
+          "part": "armL",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -40.107,
+          "by": [
+            "fwd"
+          ]
+        },
+        {
+          "part": "armR",
+          "prop": "rotation.x",
+          "curve": "hump",
+          "amount": -40.107,
+          "by": [
+            "fwd"
+          ]
+        },
+        {
+          "part": "armL",
+          "prop": "rotation.z",
+          "curve": "hump",
+          "amount": 34.377,
+          "by": [
+            "left"
+          ]
+        },
+        {
+          "part": "armR",
+          "prop": "rotation.z",
+          "curve": "hump",
+          "amount": -34.377,
+          "by": [
+            "right"
+          ]
+        }
+      ]
+    }
+  }
+}

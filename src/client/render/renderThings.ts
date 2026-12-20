@@ -4,9 +4,10 @@
 // gliding move, and only types with a moved thing rewrite their instance matrices.
 import * as THREE from 'three';
 import type { RenderActorAction } from './renderActor';
-import { renderActor_build, renderActor_play, renderActor_update } from './renderActor';
+import { renderActor_build, renderActor_hue, renderActor_play, renderActor_update } from './renderActor';
 import { renderBatches_draw, renderBatches_init } from './renderBatches';
 import { renderHeld_place } from './renderHeld';
+import { renderLights_has, renderLights_set } from './renderLights';
 import type { RenderMotion } from './renderMotion';
 import { renderMotion_create, renderMotion_moveTo, renderMotion_snap, renderMotion_step, renderMotion_turnTo } from './renderMotion';
 import type { RenderShapesLook } from './renderShapes';
@@ -36,6 +37,10 @@ export interface RenderThingsThing {
   crouch?: number;
   /** Astronauts: off the ground (the camera's jump pose). */
   airborne?: boolean;
+  /** Disc lights: tank level 0..100, helmet comms damaged, jetpack firing (renderLights). */
+  level?: number;
+  broken?: boolean;
+  firing?: boolean;
 }
 
 interface RenderThingsEntry {
@@ -117,8 +122,8 @@ function renderThings_shadows(object: THREE.Object3D): void {
   object.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
-    const material = mesh.material as THREE.Material;
-    mesh.castShadow = !material.transparent && !mesh.userData.noShadowCast;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    mesh.castShadow = materials.every((m) => !m.transparent) && !mesh.userData.noShadowCast;
     mesh.receiveShadow = true;
   });
 }
@@ -168,8 +173,8 @@ function renderThings_retarget(things: readonly RenderThingsThing[], place: Rend
   for (const entry of entries.values()) entry.seen = false;
   for (const thing of things) {
     let entry = entries.get(thing.id);
-    // Lying in the world: instanced. Held (it follows a hand) or an astronaut (animated body): its own object.
-    const instanced = thing.holder === 0 && thing.typeKey !== 'astronaut';
+    // Lying in the world: instanced. Held (it follows a hand), an astronaut (animated body) or with lights: its own object.
+    const instanced = thing.holder === 0 && thing.typeKey !== 'astronaut' && !renderLights_has(thing.typeKey);
     if (entry && (entry.typeKey !== thing.typeKey || entry.instanced !== instanced)) {
       parent.remove(entry.object);
       entries.delete(thing.id);
@@ -183,7 +188,7 @@ function renderThings_retarget(things: readonly RenderThingsThing[], place: Rend
       let object: THREE.Object3D;
       if (instanced) object = new THREE.Object3D();
       else {
-        object = thing.typeKey === 'astronaut' ? renderActor_build(thing.playerId ? renderThings_hue(thing.playerId) : renderThings_teamHue(thing.team ?? 0), thing.playerId !== '') : renderShapes_build(thing.typeKey, looks.get(thing.typeKey));
+        object = thing.typeKey === 'astronaut' ? renderActor_build(renderActor_hue(thing.playerId, thing.team ?? 0), thing.playerId !== '') : renderShapes_build(thing.typeKey, looks.get(thing.typeKey));
         renderThings_shadows(object);
         parent.add(object);
       }
@@ -205,6 +210,7 @@ function renderThings_retarget(things: readonly RenderThingsThing[], place: Rend
       }
     }
     entry.seen = true;
+    if (!instanced) renderLights_set(entry.object, thing);
     entry.thing = thing;
     entry.key = key;
     entry.flying = flying;
@@ -285,15 +291,4 @@ export function renderThings_setFirstNeighbors(list: Int32Array): void {
 
 function renderThings_firstNeighbor(cell: number): number {
   return firstNeighbors ? firstNeighbors[cell] : cell;
-}
-
-/** Suit hue of another human's group: colony ochre, other crews violet / magenta, a newly landed crew teal. */
-function renderThings_teamHue(team: number): number {
-  return [0.1, 0.1, 0.75, 0.88, 0.62, 0.47][team] ?? 0.1;
-}
-
-function renderThings_hue(playerId: string): number {
-  let h = 0;
-  for (let i = 0; i < playerId.length; i++) h = (h * 31 + playerId.charCodeAt(i)) >>> 0;
-  return (h % 360) / 360;
 }

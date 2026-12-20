@@ -32,9 +32,10 @@ const HEAD = 1.2;
 /**
  * The follow camera: what it follows, its heading (unit, along the ground) and the spring's speed, pull 0..1 (how far
  * out it stands, 1 = the pose's distance), settle 1 → 0 after a switch, ground = smoothed ground height under the
- * astronaut and height = the camera's own smoothed height (distances from the planet's center).
+ * astronaut and height = the camera's own smoothed height (distances from the planet's center); sight 0..1 = how far
+ * out the drawn camera may stand on its real (springing) line, so a swing never passes behind a tree (renderCamera_clear).
  */
-const follow = { target: null as THREE.Object3D | null, heading: new THREE.Vector3(0, 0, 1), velocity: new THREE.Vector3(), pull: 1, settle: 0, ground: 0, height: 0 };
+const follow = { target: null as THREE.Object3D | null, heading: new THREE.Vector3(0, 0, 1), velocity: new THREE.Vector3(), pull: 1, settle: 0, ground: 0, height: 0, sight: 1 };
 /** Springs (value, velocity): the point everything hangs from, the camera's offset from it and the look point's offset. */
 const base = { value: new THREE.Vector3(), velocity: new THREE.Vector3() };
 const offset = { value: new THREE.Vector3(), velocity: new THREE.Vector3() };
@@ -184,13 +185,43 @@ export function renderCamera_follow(
     renderCamera_spring(offset.value, offset.velocity, wantedOffset, c.offsetRate, dt);
     renderCamera_spring(look.value, look.velocity, wantedLook, c.lookRate, dt);
   }
-  const desired = anchor.clone().add(offset.value);
+  const desired = renderCamera_clear(anchor, up, offset.value, headHeight, fresh, dt, frame);
   if (desired.length() < top) desired.setLength(top); // never inside the ground
   const ease = follow.settle > 0 ? blend : 1;
   follow.settle = Math.max(0, follow.settle - dt * 1.5);
   camera.position.lerp(desired, ease);
   camera.up.lerp(up, ease).normalize();
   camera.lookAt(anchor.add(look.value));
+}
+
+/**
+ * The drawn camera trails its target through springs: in a turn it swings along an arc the walk-out above never
+ * looked at. Walk out again along where it really is (anchor + offset): when a cell pokes above the line of sight
+ * from the head, pull in at once to just before it; ease back out (pullOutRate) once it is gone.
+ */
+function renderCamera_clear(anchor: THREE.Vector3, up: THREE.Vector3, offsetNow: THREE.Vector3, headHeight: number, fresh: boolean, dt: number, frame: THREE.Object3D): THREE.Vector3 {
+  const c = config_CAMERA;
+  const rise = offsetNow.dot(up);
+  const out = offsetNow.clone().addScaledVector(up, -rise);
+  const reach = out.length();
+  let free = 1;
+  if (reach > c.minDistance) {
+    out.divideScalar(reach);
+    const cameraHeight = anchor.clone().addScaledVector(up, rise).length();
+    let distance = c.minDistance;
+    for (let d = distance + CELL_STEP; d < reach + CELL_STEP; d += CELL_STEP) {
+      const at = Math.min(d, reach);
+      const probe = anchor.clone().addScaledVector(out, at);
+      const line = headHeight + (cameraHeight - headHeight) * (at / reach);
+      if (renderCells_top(renderCells_at(frame.worldToLocal(cellPoint.copy(probe)))) > line + c.slack) break;
+      distance = at;
+    }
+    free = distance / reach;
+    out.multiplyScalar(reach);
+  }
+  if (fresh || free < follow.sight) follow.sight = free;
+  else follow.sight += (free - follow.sight) * (1 - Math.exp(-c.pullOutRate * dt));
+  return anchor.clone().addScaledVector(up, rise).addScaledVector(out, follow.sight);
 }
 
 /** Puts a spring at rest on `at`. */

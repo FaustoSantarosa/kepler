@@ -9,7 +9,7 @@
 // - The pushed thing keeps its height and vertical speed; it only changes cell (it falls off a ledge, never rises more
 //   than a step: a pusher cannot lift). Things standing on it stay behind and fall.
 // Only the host runs this: the network carries nothing new (the pushed thing's cell goes out with the usual motion).
-import { config_HOP_TICKS_SLOW, config_STEP_UP } from '../../shared/config';
+import { config_BUMP_TICKS, config_STEP_UP } from '../../shared/config';
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_at, gameState_event, gameState_groundAt, gameState_inSlot, gameState_moveTo } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
@@ -76,7 +76,7 @@ export function gamePush_tick(state: GameState): void {
 /** One pushed thing goes one cell toward `dir`, or collides with what is there (resolved next tick). */
 function gamePush_move(state: GameState, thing: GameStateThing, dir: number): void {
   const grid = state.grid;
-  thing.cooldown = Math.max(thing.cooldown, config_HOP_TICKS_SLOW * 2); // like a bump: no walking for a while
+  thing.cooldown = Math.max(thing.cooldown, config_BUMP_TICKS); // like a bump: no walking for a while
   const slot = hexGrid_closestSlot(grid, thing.cell, dir, thing.parity);
   const next = grid.neighbors[thing.cell * 6 + slot];
   if (next < 0) return;

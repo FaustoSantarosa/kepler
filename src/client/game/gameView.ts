@@ -8,6 +8,7 @@ import type { GameHandsVerb } from './gameHands';
 import { gameHands_preview, gameHands_target } from './gameHands';
 import { gameSurvival_benign } from './gameSurvival';
 import { gameWorld_FULL } from './gameWorld';
+import { gameMove_FINE } from './gameMove';
 import type { GameGrassField } from './gameGrass';
 import { gameGrass_field } from './gameGrass';
 import { worldSystem_position } from './worldSystem';
@@ -34,7 +35,7 @@ export interface GameViewThing {
   cell: number;
   layer: number;
   z: number;
-  /** 0..23, relative to the cell's neighbor 0. */
+  /** 0..23, relative to the cell's neighbor 0; players: with a fraction, the view heading (gameMove, the camera follows it). */
   facing: number;
   /** 0 = lying in the world; else the holder's id (drawn attached to it). */
   holder: number;
@@ -53,6 +54,12 @@ export interface GameViewThing {
   crouch: number;
   /** Astronauts: off the ground (jumping, falling, jetting): the camera's jump pose. */
   airborne: boolean;
+  /** Disc lights (renderLights). Tanks: oxygen left, 0..100. */
+  level: number;
+  /** Helmets: the comm device is damaged (emit or receive below perfect, or its wearer's translator broken). */
+  broken: boolean;
+  /** Jetpacks: worn and firing this tick. */
+  firing: boolean;
 }
 
 export function gameView_world(state: GameState): GameViewWorld {
@@ -86,13 +93,16 @@ export function gameView_things(state: GameState): GameViewThing[] {
     if (t.holder !== 0 && !VISIBLE_SLOTS.has(t.slot)) continue;
     const type = thingTypes_get(t.type);
     list.push({
-      id: t.id, typeKey: type.key, cell: t.cell, layer: t.layer, z: t.z, facing: t.facing, holder: t.holder, slot: t.slot,
+      id: t.id, typeKey: type.key, cell: t.cell, layer: t.layer, z: t.z, facing: t.facing + (playerByThing.has(t.id) ? (state.suits.get(t.id)?.view ?? 0) / gameMove_FINE : 0), holder: t.holder, slot: t.slot,
       health: t.health, maxHealth: type.maxHealth, playerId: playerByThing.get(t.id) ?? '',
       team: type.key === 'astronaut' && !playerByThing.has(t.id) ? t.species : 0,
       spaceSystem: space && type.key === 'ship' ? space : null,
       spaceYaw: space && type.key === 'ship' ? h.shipYaw : 0,
       crouch: gameView_crouch(state, t.id),
       airborne: type.key === 'astronaut' && t.holder === 0 && t.z > gameState_groundAt(state, t.layer, t.cell, t.id),
+      level: type.key === 'tank' ? Math.round((t.value * 100) / gameWorld_FULL.oxygen) : 0,
+      broken: type.key === 'helmet' && ((t.value & 15) < 15 || (t.value >> 4) < 15 || ((state.suits.get(t.holder)?.instruments ?? 0) & gameView_TRANSLATOR) !== 0),
+      firing: type.key === 'jetpack' && t.slot === gameState_SLOT.jetpack && state.suits.get(t.holder)?.jetting === 1,
     });
   }
   return list;

@@ -58,6 +58,8 @@ const uniforms = {
   uNightColor: { value: new THREE.Color(0x0a0e1e) },
   /** 1 inside the air, 0 in the space view (no sky light, only the star). */
   uAir: { value: 1 },
+  /** See-through gas (renderGas); clouds are solid. */
+  uOpacity: { value: 1 },
 };
 
 const vertexShader = /* glsl */ `
@@ -80,6 +82,7 @@ uniform vec3 uSunsetColor;
 uniform vec3 uSkyColor;
 uniform vec3 uNightColor;
 uniform float uAir;
+uniform float uOpacity;
 varying vec3 vNormal;
 varying vec3 vUp;
 void main() {
@@ -95,7 +98,7 @@ void main() {
   vec3 sky = mix(uNightColor * 2.5, uSkyColor, daylight) * uAir + vec3(0.12) * (1.0 - uAir);
   vec3 ambient = sky * (0.3 + 0.65 * daylight) * skyward * 1.6;
   vec3 light = sun * wrap + ambient;
-  gl_FragColor = vec4(uColor * light * 0.42, 1.0);
+  gl_FragColor = vec4(uColor * light * 0.42, uOpacity);
   #include <colorspace_fragment>
 }
 `;
@@ -196,6 +199,29 @@ function renderClouds_mesh(clouds: RenderCloudsCloud[], c: RenderCloudsConfig): 
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader }));
   mesh.castShadow = true;
   return mesh;
+}
+
+/** Gas puffs of an instanced mesh (renderGas) shaded like clouds: each puff's normals point away from `center` (an
+ * instanced attribute: the middle of its plume, in the mesh's frame, whose origin is the planet's center). */
+const gasVertexShader = /* glsl */ `
+attribute vec3 center;
+varying vec3 vNormal;
+varying vec3 vUp;
+void main() {
+  vec3 local = (instanceMatrix * vec4(position, 1.0)).xyz;
+  vNormal = normalize(mat3(modelMatrix) * (local - center));
+  vec3 planet = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  vUp = normalize((modelMatrix * vec4(center, 1.0)).xyz - planet);
+  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(local, 1.0);
+}
+`;
+
+/** The cloud look for gas (same light, own color and see-through). */
+export function renderClouds_gasMaterial(color: number, opacity: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, uColor: { value: new THREE.Color(color) }, uOpacity: { value: opacity } },
+    vertexShader: gasVertexShader, fragmentShader, transparent: true, depthWrite: false,
+  });
 }
 
 /** Each frame: the clouds drift around the planet. */

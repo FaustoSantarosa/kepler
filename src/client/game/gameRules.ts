@@ -22,6 +22,10 @@ export function gameRules_damage(state: GameState, thing: GameStateThing, amount
  */
 export function gameRules_kill(state: GameState, thing: GameStateThing): void {
   const type = thingTypes_get(thing.type);
+  if (state.header.immortal && type.key === 'astronaut' && lifeRelations_isCrew(state, thing.id)) {
+    thing.health = 1; // test flag ?inmortal: a crew member lives on at 1 health
+    return;
+  }
   thing.health = 0;
   gameState_event(state, gameEvents_KIND.death, thing.id, thing.type);
   if (type.key === 'astronaut') {

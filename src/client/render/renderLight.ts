@@ -43,7 +43,7 @@ export function renderLight_daylight(up: THREE.Vector3, sunDir: THREE.Vector3): 
   return THREE.MathUtils.clamp(up.dot(sunDir) * 3 + 0.3, 0, 1);
 }
 
-/** Inside the air: sky color, sun and fill by daylight; at night the helmet lamps take over (renderActor). */
+/** Inside the air: sky color, sun and fill by daylight; at night the chest lamps take over (renderActorLamp). */
 export function renderLight_surface(rig: RenderLightRig, daylight: number, background: THREE.Color, skyColor: THREE.Color, nightColor: THREE.Color): void {
   background.copy(nightColor).lerp(skyColor, daylight);
   rig.sun.intensity = 0.05 + 2.3 * daylight;

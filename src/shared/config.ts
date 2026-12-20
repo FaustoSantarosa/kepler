@@ -33,28 +33,33 @@ export const config_Z_UNITS_PER_LAYER = 256;
 /** World units per z unit, for drawing only (a layer is 4 units tall). */
 export const config_Z_UNIT_SIZE = 1 / 64;
 
-/** Ticks between hops while walking forward (20 ticks/s, cell ~0.55 -> ~5.5 units/s). */
-export const config_HOP_TICKS = 2;
-/** Ticks between hops walking back or sideways. */
-export const config_HOP_TICKS_SLOW = 3;
+/**
+ * Ticks between hops, played in turn (20 ticks/s, cell ~0.55): forward (up to 45° off the facing) 2,3 = 2.5 ticks
+ * a hop, ~4.4 units/s; back or sideways ~3.75 ticks, ~2.9 units/s. One number = always that many.
+ */
+export const config_HOP_TICKS = { ahead: [2, 3], slow: [4, 4, 3, 4] };
+/** Ticks without walking after a bump or a push (the lunge). */
+export const config_BUMP_TICKS = 6;
 /** Ticks between rotation steps while Q/E are held (24 steps -> a full turn in 2.4 s). */
 export const config_TURN_TICKS = 2;
 /**
- * Heading follow (src/client/game/gameMove.ts): walking one way for a while turns the astronaut and the camera to face
- * it. Times in ticks (20 per second). Each walk kind has its own values: `ahead` = W and W+A/W+D, `side` = A or D,
- * `back` = S and S+A/S+D.
- * - memoryTicks: how much recent walking the average remembers. Lower = reacts sooner (a turn starts after roughly
- *   half of it walking sideways, a little more than all of it walking back from straight ahead).
- * - stepTicks: once turning, ticks per 15° step. Lower = faster turn (1 = 90° in 0.3 s, 3 = 90° in 0.9 s).
- * - startSteps: how far off (15° steps) the average must point to start a turn (3 = 45°).
- * - minSteadyPercent: how steady the walking must have been to start a turn (0..100); stopSteadyPercent ends it.
+ * Heading follow (src/client/game/gameMove.ts). W/A/S/D walk the way they show on screen (from the camera); keys held
+ * keep walking the same way in the world while the camera turns. The camera turns toward the recent walking averaged
+ * (the intent): a short step back or aside turns nothing or a little, walking one way for a while turns it fully.
+ * Times in ticks (20 per second).
+ * - memoryTicks: how much recent walking the average remembers (lower = turns sooner; S held turns after ~0.75 s at 12).
+ * - minSteadyPercent: how steady (0..100) the walking must have been before the camera turns at all.
+ * - turnTicks: the turn closes 1/turnTicks of the gap each tick (scaled by steadiness; lower = snappier).
+ * - maxDegreesPerSecond: fastest turn (180 → a full about-face takes a bit over a second).
+ * - idleDegrees: keys released while the camera is still this far off the walking (a big swing): it finishes the
+ *   turn; closer (a small bend), it stops there.
  */
 export const config_FOLLOW = {
-  memoryTicks: { ahead: 64, side: 20, back: 16 },
-  stepTicks: { ahead: 3, side: 1, back: 1 },
-  startSteps: 3,
+  memoryTicks: 12,
   minSteadyPercent: 40,
-  stopSteadyPercent: 20,
+  turnTicks: 5,
+  maxDegreesPerSecond: 180,
+  idleDegrees: 45,
 };
 /**
  * Walking camera (src/client/render/renderCamera.ts): where it sits behind the astronaut standing, ducked (L held)
@@ -84,7 +89,7 @@ export const config_CAMERA = {
   followRate: 10,
   offsetRate: 5,
   lookRate: 5,
-  headingRate: 5,
+  headingRate: 14,
   pullInRate: 8,
   pullOutRate: 2,
   heightRate: 2.5,

@@ -1,32 +1,77 @@
-// @file The astronaut's poses on top of the walk: the crouch (push-off before a jump, or the duck) and one per action.
+// @file The astronaut's motion from data (renderActorMotion.config.json): walk, crouch and one animation per action, each a list of formula channels.
 //
-// renderActor builds the rig and runs the walk; these functions set the limbs for a crouch amount or an action's time.
-import type * as THREE from 'three';
-import type { RenderActorAction } from './renderActor';
+// A channel moves one property of one body part: amount × curve × direction factors. Rotations are in degrees.
+// Each frame every part starts from its rest pose (renderModel_pose); the walk and the crouch add to it; an action
+// sets the properties it touches (rest + its channels), as a pose taking over. The data is live: the model lab edits it.
+import * as THREE from 'three';
+import motion from './renderActorMotion.config.json';
 
-/** Torso, arms and legs: this size of the first version (positions and shapes). */
+/** Torso, arms and legs: this size of the first version (shapes; places are in renderModels.config.json). */
 export const renderActorPose_BODY_SCALE = 0.85;
 export const renderActorPose_HIP_Y = 0.27 * renderActorPose_BODY_SCALE;
-/** Arms tilt out this much from straight down (radians); shoulders sit inside the torso. */
-export const renderActorPose_ARM_REST = 0.2;
-const ARM_REST = renderActorPose_ARM_REST;
-const HIP_Y = renderActorPose_HIP_Y;
-/** Fully ducked: how far the body goes down (the legs shorten under it, feet stay on the ground). */
-const DUCK_DROP = 0.1;
-/** How far a bump lunges toward what blocked it (world units, about a third of a cell). */
-const BUMP_REACH = 0.3;
+
+/** One property of one part over time. */
+export interface RenderActorPoseChannel {
+  /** body, torso, head, armL, armR, legL, legR, handL, handR, eyeL, eyeR. */
+  part: string;
+  /** position.x … rotation.z (degrees) … scale.z. */
+  prop: string;
+  /** A key of renderActorPose_CURVES. */
+  curve: string;
+  amount: number;
+  /** Waves and shakes: how many full waves. */
+  cycles?: number;
+  /** Times this in the second half (t ≥ 0.5). */
+  late?: number;
+  /** Direction factors (renderActorPose_FACTORS): what the action points at. */
+  by?: string[];
+  /** Replaces what the walk and crouch did to this property (rest + channels); else adds. */
+  set?: boolean;
+}
+
+export interface RenderActorPoseAnimation {
+  channels: RenderActorPoseChannel[];
+  /** Actions: seconds. */
+  duration?: number;
+  /** Walk: swing phase per unit walked; speed (units/s) that gives the full swing. */
+  rate?: number;
+  fullSpeed?: number;
+  /** Crouch: how far the body drops when fully down (legs shorten, feet stay); ease rates going down and up. */
+  drop?: number;
+  down?: number;
+  up?: number;
+}
+
+export interface RenderActorPoseMotion {
+  walk: RenderActorPoseAnimation;
+  crouch: RenderActorPoseAnimation;
+  actions: Record<string, RenderActorPoseAnimation>;
+}
+
+/** Where a curve is read: t 0..1 through an action, the walk's phase and amount, the crouch 0..1, the action's direction. */
+export interface RenderActorPoseInput {
+  t: number;
+  phase: number;
+  amount: number;
+  crouch: number;
+  /** Radians from the facing, + = left. */
+  angle: number;
+}
 
 export interface RenderActorPoseRig {
+  /** Every movable part by name (body included). */
+  nodes: Record<string, THREE.Object3D>;
   body: THREE.Group;
   torso: THREE.Object3D;
   head: THREE.Object3D;
-  /** The helmet lamp (crew only). */
+  /** The chest lamp (crew only), and the medallion carrying it (renderActorLamp). */
   lamp: THREE.SpotLight | null;
+  medallion?: THREE.Object3D;
   armL: THREE.Object3D;
   armR: THREE.Object3D;
   legL: THREE.Object3D;
   legR: THREE.Object3D;
-  action: RenderActorAction | null;
+  action: string | null;
   /** 0..1 through the action. */
   actionTime: number;
   /** Direction of the action from the facing (radians, + = left; local +z forward, +x left). */
@@ -38,95 +83,104 @@ export interface RenderActorPoseRig {
   last: THREE.Vector3 | null;
 }
 
-/** Crouch c (0..1): body sinks and leans, legs shorten under it (feet stay down) and spread, arms swing back. */
-export function renderActorPose_crouch(rig: RenderActorPoseRig, c: number): void {
-  const drop = DUCK_DROP * c;
-  rig.body.position.y -= drop;
-  rig.legL.scale.y = rig.legR.scale.y = (HIP_Y - drop) / HIP_Y;
-  rig.legL.rotation.z += 0.12 * c;
-  rig.legR.rotation.z -= 0.12 * c;
-  rig.torso.rotation.x = 0.3 * c;
-  rig.head.rotation.x = -0.2 * c;
-  rig.armL.rotation.x += 0.7 * c;
-  rig.armR.rotation.x += 0.7 * c;
-  rig.armL.rotation.z += 0.15 * c;
-  rig.armR.rotation.z -= 0.15 * c;
+type RenderActorPoseCurve = { label: string; use: 'action' | 'walk' | 'crouch'; f: (x: RenderActorPoseInput, cycles: number) => number };
+
+/** The curves a channel can follow (label for the lab; `use`: which animations it belongs to). */
+export const renderActorPose_CURVES: Record<string, RenderActorPoseCurve> = {
+  hump: { label: 'hump 0→1→0', use: 'action', f: (x) => Math.sin(Math.PI * x.t) },
+  wave: { label: 'wave 0→1→−1→0', use: 'action', f: (x, n) => Math.sin(2 * Math.PI * n * x.t) },
+  shake: { label: 'shake (waves in a hump)', use: 'action', f: (x, n) => Math.sin(2 * Math.PI * n * x.t) * Math.sin(Math.PI * x.t) },
+  rise: { label: 'rise 0→1', use: 'action', f: (x) => x.t },
+  ease: { label: 'ease 0→1 (soft)', use: 'action', f: (x) => x.t * x.t * (3 - 2 * x.t) },
+  fall: { label: 'fall 1→0', use: 'action', f: (x) => 1 - x.t },
+  hold: { label: 'hold 1', use: 'action', f: () => 1 },
+  swing: { label: 'swing (step to step)', use: 'walk', f: (x) => Math.sin(x.phase) * x.amount },
+  sway: { label: 'sway (side to side)', use: 'walk', f: (x) => Math.cos(x.phase) * x.amount },
+  pass: { label: 'pass (up as legs pass)', use: 'walk', f: (x) => Math.abs(Math.cos(x.phase)) * x.amount },
+  walk: { label: 'walking amount', use: 'walk', f: (x) => x.amount },
+  crouch: { label: 'crouch amount', use: 'crouch', f: (x) => x.crouch },
+};
+
+/** Direction factors for actions aimed somewhere (a bump): 1 when pointing that way. */
+export const renderActorPose_FACTORS: Record<string, (angle: number) => number> = {
+  fwd: (a) => Math.cos(a),
+  side: (a) => Math.sin(a),
+  ahead: (a) => Math.max(0, Math.cos(a)),
+  behind: (a) => Math.max(0, -Math.cos(a)),
+  left: (a) => Math.max(0, Math.sin(a)),
+  right: (a) => Math.max(0, -Math.sin(a)),
+  /** Behind is shorter: the camera may sit close behind (renderCamera). */
+  shortBack: (a) => 1 - 0.35 * Math.max(0, -Math.cos(a)),
+};
+
+/** The channel properties. */
+export const renderActorPose_PROPS = ['rotation.x', 'rotation.y', 'rotation.z', 'position.x', 'position.y', 'position.z', 'scale.x', 'scale.y', 'scale.z'];
+
+const data = motion as unknown as RenderActorPoseMotion;
+
+/** The live motion data (the lab edits it in place). */
+export function renderActorPose_motion(): RenderActorPoseMotion {
+  return data;
 }
 
-/** The action's pose at t (0..1). Arms hang down; a negative X rotation swings them forward. */
-export function renderActorPose_action(rig: RenderActorPoseRig, action: RenderActorAction, t: number): void {
-  const s = Math.sin(Math.PI * t); // 0 → 1 → 0
-  switch (action) {
-    case 'punch':
-      rig.armR.rotation.x = -1.6 * s;
-      rig.body.rotation.y = -0.35 * s;
-      break;
-    case 'grab':
-    case 'drop': {
-      const k = action === 'grab' ? 1 : 0.7;
-      rig.body.rotation.x = 0.45 * s * k;
-      rig.armL.rotation.x = rig.armR.rotation.x = -1.1 * s * k;
-      rig.legL.rotation.x = rig.legR.rotation.x = -0.25 * s * k;
-      break;
-    }
-    case 'throw':
-      rig.armR.rotation.x = 1.6 * Math.sin(Math.PI * 2 * t) * (t < 0.5 ? 1 : 1.5);
-      rig.body.rotation.y = -0.4 * Math.sin(Math.PI * 2 * t);
-      break;
-    case 'eat':
-      rig.armR.rotation.x = -2.3 * s;
-      rig.armR.rotation.z = -ARM_REST + 0.5 * s;
-      rig.head.rotation.x = 0.25 * Math.sin(Math.PI * 4 * t) * s;
-      break;
-    case 'jump':
-      rig.armL.rotation.x = rig.armR.rotation.x = -2.6 * s;
-      rig.legL.rotation.x = -0.5 * s;
-      rig.legR.rotation.x = 0.3 * s;
-      break;
-    case 'land':
-      rig.body.scale.set(1 + 0.08 * s, 1 - 0.16 * s, 1 + 0.08 * s);
-      rig.armL.rotation.z = ARM_REST + 0.5 * s;
-      rig.armR.rotation.z = -ARM_REST - 0.5 * s;
-      break;
-    case 'give':
-      rig.armL.rotation.x = rig.armR.rotation.x = -1.4 * s;
-      rig.body.rotation.x = 0.15 * s;
-      break;
-    case 'store':
-      rig.armR.rotation.x = 2.2 * s;
-      rig.armR.rotation.z = -ARM_REST - 0.4 * s;
-      rig.head.rotation.y = -0.4 * s;
-      break;
-    case 'helmet':
-      rig.armL.rotation.x = rig.armR.rotation.x = -2.7 * s;
-      rig.armL.rotation.z = ARM_REST - 0.35 * s;
-      rig.armR.rotation.z = -ARM_REST + 0.35 * s;
-      rig.head.rotation.x = -0.15 * s;
-      break;
-    case 'bump': {
-      // A short step toward what blocked it and straight back: the walk did not happen. The whole pose follows the
-      // direction (fwd: +1 ahead … −1 behind; side: +1 left … −1 right): the stepping leg, the arms reaching for the
-      // obstacle and the lean all go that way. Behind is shorter: the camera may sit close behind (renderCamera).
-      const fwd = Math.cos(rig.actionAngle);
-      const side = Math.sin(rig.actionAngle);
-      const reach = BUMP_REACH * s * (1 - 0.35 * Math.max(0, -fwd));
-      rig.body.position.x = side * reach;
-      rig.body.position.z = fwd * reach;
-      rig.body.rotation.x = 0.12 * s * fwd;
-      rig.body.rotation.z = -0.12 * s * side;
-      rig.legL.rotation.x = -0.5 * s * fwd;
-      rig.legR.rotation.x = 0.3 * s * fwd;
-      rig.legL.rotation.z = 0.35 * s * Math.max(0, side);
-      rig.legR.rotation.z = -0.35 * s * Math.max(0, -side);
-      rig.armL.rotation.x = rig.armR.rotation.x = -0.7 * s * fwd;
-      rig.armL.rotation.z = ARM_REST + 0.6 * s * Math.max(0, side);
-      rig.armR.rotation.z = -ARM_REST - 0.6 * s * Math.max(0, -side);
-      break;
-    }
-    case 'use':
-      rig.armL.rotation.x = -0.9 * s + 0.2 * Math.sin(Math.PI * 6 * t) * s;
-      rig.armR.rotation.x = -0.9 * s - 0.2 * Math.sin(Math.PI * 6 * t) * s;
-      rig.head.rotation.x = 0.3 * s;
-      break;
+/** A channel's value (degrees for rotations) at an input. */
+export function renderActorPose_value(channel: RenderActorPoseChannel, x: RenderActorPoseInput): number {
+  const curve = renderActorPose_CURVES[channel.curve];
+  if (!curve) return 0;
+  let v = channel.amount * curve.f(x, channel.cycles ?? 1);
+  if (channel.late !== undefined && x.t >= 0.5) v *= channel.late;
+  for (const factor of channel.by ?? []) v *= renderActorPose_FACTORS[factor]?.(x.angle) ?? 1;
+  return v;
+}
+
+/** Every part back to its rest pose. */
+export function renderActorPose_rest(rig: RenderActorPoseRig): void {
+  for (const node of Object.values(rig.nodes)) {
+    const rest = node.userData.rest as { position: THREE.Vector3; rotation: THREE.Euler; scale: THREE.Vector3 } | undefined;
+    if (!rest) continue;
+    node.position.copy(rest.position);
+    node.rotation.copy(rest.rotation);
+    node.scale.copy(rest.scale);
   }
+}
+
+/** Adds (or, for `set` channels and actions, sets) an animation's channels at an input. */
+export function renderActorPose_apply(rig: RenderActorPoseRig, animation: RenderActorPoseAnimation, x: RenderActorPoseInput, setAll: boolean): void {
+  for (const channel of animation.channels) {
+    if (!(setAll || channel.set)) continue;
+    const node = rig.nodes[channel.part];
+    const rest = node?.userData.rest as Record<string, THREE.Vector3 | THREE.Euler> | undefined;
+    const [kind, axis] = channel.prop.split('.') as ['position' | 'rotation' | 'scale', 'x' | 'y' | 'z'];
+    if (node && rest?.[kind]) node[kind][axis] = rest[kind][axis];
+  }
+  for (const channel of animation.channels) {
+    const node = rig.nodes[channel.part];
+    if (!node) continue;
+    const [kind, axis] = channel.prop.split('.') as ['position' | 'rotation' | 'scale', 'x' | 'y' | 'z'];
+    if (!node[kind]) continue;
+    const v = renderActorPose_value(channel, x);
+    node[kind][axis] += kind === 'rotation' ? THREE.MathUtils.degToRad(v) : v;
+  }
+}
+
+/** Crouch c (0..1): the body drops (legs shorten under it, feet stay down), then the crouch channels. */
+export function renderActorPose_crouch(rig: RenderActorPoseRig, x: RenderActorPoseInput): void {
+  const drop = (data.crouch.drop ?? 0) * x.crouch;
+  rig.body.position.y -= drop;
+  for (const leg of [rig.legL, rig.legR]) {
+    const hip = (leg.userData.rest?.position as THREE.Vector3 | undefined)?.y ?? renderActorPose_HIP_Y;
+    leg.scale.y *= Math.max(0.05, (hip - drop) / hip);
+  }
+  renderActorPose_apply(rig, data.crouch, x, false);
+}
+
+/** An action's pose at t (0..1), aimed at `angle`. */
+export function renderActorPose_action(rig: RenderActorPoseRig, action: string, t: number, angle: number): void {
+  const animation = data.actions[action];
+  if (animation) renderActorPose_apply(rig, animation, { t, phase: 0, amount: 0, crouch: 0, angle }, true);
+}
+
+/** An action's length in seconds. */
+export function renderActorPose_duration(action: string): number {
+  return Math.max(0.05, data.actions[action]?.duration ?? 0.5);
 }

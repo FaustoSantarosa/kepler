@@ -1,0 +1,68 @@
+// @file Disc lights that show a thing's state: oxygen left in a tank (five discs), damaged comms (the helmet's disc turns red), a firing jetpack (orange discs in its thrusters). Plain data in.
+//
+// The discs are model parts with `light` and `off` (renderModels.config.json); renderModel_build marks their meshes.
+// Firing thrusters are listed for the jetpack gas (renderGas).
+import type * as THREE from 'three';
+import { renderModel_data } from './renderModel';
+
+/** What the lights read; missing = full tank, comms fine, not firing. */
+export interface RenderLightsState {
+  /** Tanks: oxygen left, 0..100. */
+  level?: number;
+  /** Helmets: the comm device is damaged. */
+  broken?: boolean;
+  /** Jetpacks: firing now. */
+  firing?: boolean;
+}
+
+interface RenderLightsMark {
+  key: string;
+  on: THREE.Material | THREE.Material[];
+  off: THREE.Material | null;
+}
+
+/** The disc meshes of firing thrusters (renderGas puffs gas out of them). */
+const firing = new Set<THREE.Mesh>();
+
+/** Whether a fixed model has lights (things with lights draw as their own objects, not instanced). */
+export function renderLights_has(typeKey: string): boolean {
+  return renderModel_data()[typeKey]?.parts.some((p) => p.light) ?? false;
+}
+
+/** Switches a thing's lights for its state (when a new list of things arrives). */
+export function renderLights_set(object: THREE.Object3D, state: RenderLightsState): void {
+  object.traverse((o) => {
+    const mark = o.userData.light as RenderLightsMark | undefined;
+    if (!mark) return;
+    const mesh = o as THREE.Mesh;
+    const on = renderLights_on(mark.key, state);
+    mesh.material = on || !mark.off ? mark.on : mark.off;
+    mesh.visible = on || !!mark.off;
+    if (mark.key === 'firing' && on) firing.add(mesh);
+    else firing.delete(mesh);
+  });
+}
+
+function renderLights_on(key: string, state: RenderLightsState): boolean {
+  const fifth = /^level(\d)$/.exec(key);
+  if (fifth) return (state.level ?? 100) > (Number(fifth[1]) - 1) * 20;
+  if (key === 'comms') return !state.broken;
+  if (key === 'firing') return !!state.firing;
+  return true;
+}
+
+/** Thruster discs firing now and still drawn (removed things drop out). */
+export function renderLights_firing(): THREE.Mesh[] {
+  const list: THREE.Mesh[] = [];
+  for (const mesh of firing) {
+    let root: THREE.Object3D = mesh;
+    let shown = mesh.visible;
+    while (root.parent) {
+      root = root.parent;
+      shown &&= root.visible;
+    }
+    if (root.type !== 'Scene') firing.delete(mesh);
+    else if (shown) list.push(mesh);
+  }
+  return list;
+}

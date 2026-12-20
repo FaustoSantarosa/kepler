@@ -76,7 +76,7 @@ function gameSurvival_breathe(state: GameState, astro: GameStateThing, suit: Gam
     if (suit.immobile) suit.immobile = 0;
     return;
   }
-  if (!suit.immobile && suit.helmetOn) {
+  if (!suit.immobile && suit.helmetOn && !state.header.immortal) { // ?inmortal: never stuck without oxygen
     suit.immobile = 1;
     gameState_event(state, gameEvents_KIND.noOxygen, astro.id);
   }

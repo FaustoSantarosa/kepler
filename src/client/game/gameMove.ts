@@ -1,16 +1,16 @@
 // @file Movement rules on the grid: turning in steps, hopping cell to cell, jumping and falling. Integers only.
 //
-// W hops to the neighbor closest to the facing direction; when it lies exactly between two, `parity` alternates
+// W hops to the neighbor closest to the walk direction; when it lies exactly between two, `parity` alternates
 // them (a straight zig-zag). The renderer smooths every hop and rotation step. Walking into something bumps
 // (a bump event for the renderer, and a one-step turn to the side of the last turn).
 //
-// Heading follow (players): an average of the recent walk directions (the drift) is kept relative to the facing.
-// When it points clearly elsewhere for a while, the walker turns step by step toward it (and the camera behind it).
-// Keys always mean the same on screen (W ahead, S back…), but keys held through a turn keep walking the same way in
-// the world, and after the turn they walk straight ahead (as W would) until they change: hold S, the walker backs up,
-// turns round and walks on that way.
-// A few steps aside or back barely move the drift, so they turn nothing.
-import { config_FOLLOW, config_GROUND_SNAP, config_HOP_TICKS, config_HOP_TICKS_SLOW, config_JUMP_SPEED, config_STEP_UP, config_TURN_TICKS, config_Z_UNITS_PER_LAYER } from '../../shared/config';
+// Players (with a suit): the view heading (suit.view, fine angle from the facing) is where the camera looks, and the
+// body faces it. W/A/S/D walk from the view, as they show on screen. Keys held keep walking the same way in the
+// world (suit.walkOffset, latched when the keys change), so a camera turn never bends the walk; pressed again they
+// mean the screen's directions again. The view turns toward the drift (recent walk directions averaged): a short step
+// back does nothing, a short step aside bends it a little, walking one way for a while turns it fully (config_FOLLOW).
+// All angles are kept relative to the facing, so hopping to a cell with another frame changes nothing.
+import { config_BUMP_TICKS, config_FOLLOW, config_TICK_RATE_HZ, config_GROUND_SNAP, config_HOP_TICKS, config_JUMP_SPEED, config_STEP_UP, config_TURN_TICKS, config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { GameState, GameStateSuit, GameStateThing } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
@@ -32,24 +32,9 @@ export function gameMove_offset(keys: number): number | null {
   return side > 0 ? 9 : -9;
 }
 
-/**
- * Heading follow tuning: config_FOLLOW. The drift moves 1/memoryTicks of the way toward the walk direction each tick
- * spent walking. A turn starts when the drift points at least startSteps (of 24) off the facing and is at least
- * minSteadyPercent long (the walking was steady), then the walker turns one step every stepTicks until the drift is
- * straight ahead. The values depend on the walk kind (gameMove_kind).
- */
-type GameMoveKind = keyof typeof config_FOLLOW.memoryTicks;
-/** suit.driftTurn while turning: 1 + index here (0 = not turning). */
-const KINDS: GameMoveKind[] = ['ahead', 'side', 'back'];
-
-/** The kind of a walk direction (24 steps, + = left): ahead (up to 45° off), side (60°–120°), back (135° or more). */
-function gameMove_kind(offset: number): GameMoveKind {
-  const a = Math.abs(offset);
-  return a <= 3 ? 'ahead' : a <= 8 ? 'side' : 'back';
-}
-
-/** suit.walkLatch: free = keys walk from the facing; turning = a follow turn holds the walk (walkOffset) the same way in the world; ahead = the turn ended with the same keys still down: they walk straight ahead until they change. */
-export const gameMove_LATCH = { free: 0, turning: 1, ahead: 2 };
+/** Fine angle: units per 15° step (24 steps a turn), so a full turn is 24 * gameMove_FINE. */
+export const gameMove_FINE = 64;
+const TURN = 24 * gameMove_FINE;
 
 const MOVE_KEYS = peerProtocol_KEY.forward | peerProtocol_KEY.back | peerProtocol_KEY.left | peerProtocol_KEY.right;
 
@@ -58,107 +43,116 @@ export function gameMove_walk(state: GameState, thing: GameStateThing, keys: num
   if (thing.turnCooldown > 0) thing.turnCooldown--;
   if (thing.cooldown > 0) thing.cooldown--;
   if (!canWalk) return;
+  const turnSteps = thingTypes_get(thing.type).turnSteps === 24 ? 1 : 2;
 
   const turn = (keys & peerProtocol_KEY.turnLeft ? 1 : 0) - (keys & peerProtocol_KEY.turnRight ? 1 : 0);
+  let turned = false;
   if (turn !== 0 && thing.turnCooldown === 0) {
-    const step = thingTypes_get(thing.type).turnSteps === 24 ? 1 : 2;
-    thing.facing = hexGrid_wrap(thing.facing + turn * step);
+    thing.facing = hexGrid_wrap(thing.facing + turn * turnSteps);
     thing.turnSide = turn;
     thing.turnCooldown = config_TURN_TICKS;
+    turned = true;
   }
 
-  let offset = gameMove_offset(keys);
-  if (suit) {
-    if (turn !== 0) {
-      suit.driftTurn = 0; // steering by hand: the player chose the heading
-      if (suit.walkLatch === gameMove_LATCH.turning) suit.walkLatch = gameMove_LATCH.free;
-    }
-    if ((keys & MOVE_KEYS) !== suit.walkKeys) {
-      suit.walkKeys = keys & MOVE_KEYS;
-      suit.walkLatch = gameMove_LATCH.free;
-    }
-    if (offset !== null && suit.walkLatch !== gameMove_LATCH.free) offset = suit.walkOffset;
-    if (offset !== null) gameMove_drift(suit, offset);
-    gameMove_follow(state, thing, suit, offset);
+  const keyOffset = gameMove_offset(keys);
+  if (!suit) {
+    if (keyOffset !== null && thing.cooldown === 0) gameMove_step(state, thing, keyOffset, config_HOP_TICKS.ahead[0]);
+    return;
   }
-  if (offset !== null && thing.cooldown === 0) {
-    const dir = hexGrid_wrap(thing.facing + offset);
-    if (gameMove_hop(state, thing, dir)) {
-      thing.cooldown = Math.abs(offset) <= 3 ? config_HOP_TICKS : config_HOP_TICKS_SLOW;
-    } else if (gamePush_collide(state, thing, hexGrid_closestSlot(state.grid, thing.cell, dir, thing.parity), dir)) {
-      gameMove_push(state, thing, offset);
-    } else {
-      gameMove_bump(state, thing, offset);
-    }
+  // Fine walk direction from the facing: latched when the keys change (or the player turns by hand), then kept.
+  if ((keys & MOVE_KEYS) !== suit.walkKeys || turned) {
+    suit.walkKeys = keys & MOVE_KEYS;
+    if (keyOffset !== null) suit.walkOffset = gameMove_wrapFine(suit.view + keyOffset * gameMove_FINE);
+    // Steering by hand: the player chose the heading. Released: a small bend stops here, a big swing goes on.
+    if (turned || (keyOffset === null && Math.abs(gameMove_driftGap(suit)) * 360 < config_FOLLOW.idleDegrees * TURN)) gameMove_setDrift(suit, suit.view);
   }
+  const walking = keyOffset !== null;
+  if (walking) gameMove_drift(suit, suit.walkOffset);
+  gameMove_follow(thing, suit, turnSteps);
+  if (!walking || thing.cooldown > 0) return;
+  // Hop toward the walk; forward speed when it is within 45° of where the body faces.
+  const offset = gameMove_wrapOffset(Math.round(suit.walkOffset / gameMove_FINE));
+  const ticks = Math.abs(offset) <= 3 ? config_HOP_TICKS.ahead : config_HOP_TICKS.slow;
+  if (gameMove_step(state, thing, offset, ticks[suit.hops % ticks.length] ?? 2)) suit.hops = (suit.hops + 1) % 12;
 }
 
-/** sin/cos of a direction in 24 steps (+ = left), scaled by gameTrig_ONE. */
-function gameMove_dir(step: number): [number, number] {
-  const angle = Math.round((step * gameTrig_STEPS) / 24);
+/** Hops toward `offset` (24 steps from the facing), or pushes / bumps what is there. True when it hopped. */
+function gameMove_step(state: GameState, thing: GameStateThing, offset: number, ticks: number): boolean {
+  const dir = hexGrid_wrap(thing.facing + offset);
+  if (gameMove_hop(state, thing, dir)) {
+    thing.cooldown = ticks;
+    return true;
+  }
+  if (gamePush_collide(state, thing, hexGrid_closestSlot(state.grid, thing.cell, dir, thing.parity), dir)) gameMove_push(state, thing, offset);
+  else gameMove_bump(state, thing, offset);
+  return false;
+}
+
+/** sin/cos of a fine angle (gameMove_FINE per 15°, + = left), scaled by gameTrig_ONE. */
+function gameMove_dir(fine: number): [number, number] {
+  const angle = Math.round((fine * gameTrig_STEPS) / TURN);
   return [gameTrig_cos(angle), gameTrig_sin(angle)];
 }
 
-/** Moves the drift (x forward, y left, relative to the facing) a little toward walking `offset`. */
-function gameMove_drift(suit: GameStateSuit, offset: number): void {
-  const [tx, ty] = gameMove_dir(offset);
-  const memory = Math.max(1, config_FOLLOW.memoryTicks[gameMove_kind(offset)]);
+/** Sets the drift (x forward, y left, from the facing) to full length pointing at fine angle `fine`. */
+function gameMove_setDrift(suit: GameStateSuit, fine: number): void {
+  [suit.driftX, suit.driftY] = gameMove_dir(fine);
+}
+
+/** Moves the drift a little toward walking at fine angle `fine` (from the facing). */
+function gameMove_drift(suit: GameStateSuit, fine: number): void {
+  if (suit.driftX === 0 && suit.driftY === 0) gameMove_setDrift(suit, suit.view); // a new suit: it was facing ahead
+  const [tx, ty] = gameMove_dir(fine);
+  const memory = Math.max(1, config_FOLLOW.memoryTicks);
   suit.driftX += Math.trunc((tx - suit.driftX) / memory);
   suit.driftY += Math.trunc((ty - suit.driftY) / memory);
 }
 
-/** The drift's direction rounded to 24 steps (-11..12, + = left): the closest of the 24 directions. */
-export function gameMove_driftStep(suit: GameStateSuit): number {
-  let best = 0;
-  let bestDot = -Infinity;
-  for (let s = -11; s <= 12; s++) {
-    const [c, n] = gameMove_dir(s);
-    const dot = suit.driftX * c + suit.driftY * n;
-    if (dot > bestDot) { bestDot = dot; best = s; }
-  }
-  return best;
+/** Fine angle from the view to the drift's direction. */
+function gameMove_driftGap(suit: GameStateSuit): number {
+  return gameMove_wrapFine(Math.round((Math.atan2(suit.driftY, suit.driftX) * TURN) / (2 * Math.PI)) - suit.view);
 }
 
-/** Starts, continues or ends a heading-follow turn (see the file comment). */
-function gameMove_follow(state: GameState, thing: GameStateThing, suit: GameStateSuit, walking: number | null): void {
+/**
+ * Turns the view toward the drift: closes 1/turnTicks of the gap per tick, scaled by how steady the walking was, at
+ * most maxDegreesPerSecond. Straight behind, it turns to the side of the last turn. When the view passes half a step
+ * the body's facing steps with it, and everything kept from the facing turns back by as much.
+ */
+function gameMove_follow(thing: GameStateThing, suit: GameStateSuit, turnSteps: number): void {
   const f = config_FOLLOW;
-  const minLength = Math.floor((gameTrig_ONE * f.minSteadyPercent) / 100);
-  const stopLength = Math.floor((gameTrig_ONE * f.stopSteadyPercent) / 100);
   const length = Math.round(Math.sqrt(suit.driftX * suit.driftX + suit.driftY * suit.driftY));
-  const step = gameMove_driftStep(suit);
-  if (suit.driftTurn === 0) {
-    if (walking === null || Math.abs(step) < f.startSteps || length < minLength) return;
-    suit.driftTurn = 1 + KINDS.indexOf(gameMove_kind(walking));
-    suit.walkLatch = gameMove_LATCH.turning;
-    suit.walkOffset = walking;
+  if (length * 100 < gameTrig_ONE * f.minSteadyPercent) return;
+  let gap = gameMove_driftGap(suit);
+  if (Math.abs(gap) >= TURN / 2 - gameMove_FINE) gap = gameMove_turnSide(thing) * Math.abs(gap);
+  const most = Math.max(1, Math.floor((f.maxDegreesPerSecond * TURN) / 360 / config_TICK_RATE_HZ));
+  const turn = Math.max(-most, Math.min(most, Math.trunc((gap * length) / gameTrig_ONE / Math.max(1, f.turnTicks))));
+  if (turn === 0) return;
+  suit.view += turn;
+  thing.turnSide = Math.sign(turn);
+  const step = turnSteps * gameMove_FINE;
+  while (Math.abs(suit.view) * 2 > step) {
+    const side = Math.sign(suit.view);
+    thing.facing = hexGrid_wrap(thing.facing + side * turnSteps);
+    suit.view -= side * step;
+    suit.walkOffset = gameMove_wrapFine(suit.walkOffset - side * step);
+    const [c, n] = gameMove_dir(-side * step);
+    const x = suit.driftX;
+    const y = suit.driftY;
+    suit.driftX = Math.trunc((x * c - y * n) / gameTrig_ONE);
+    suit.driftY = Math.trunc((x * n + y * c) / gameTrig_ONE);
   }
-  if (step === 0 || length < stopLength) {
-    suit.driftTurn = 0;
-    if (suit.walkLatch === gameMove_LATCH.turning) {
-      suit.walkLatch = suit.walkKeys !== 0 ? gameMove_LATCH.ahead : gameMove_LATCH.free;
-      suit.walkOffset = 0;
-    }
-    return;
-  }
-  const kind = KINDS[suit.driftTurn - 1] ?? 'ahead';
-  if (state.header.tick % Math.max(1, f.stepTicks[kind]) !== 0) return;
-  const side = step === 12 ? gameMove_turnSide(thing) : Math.sign(step);
-  const turnSteps = thingTypes_get(thing.type).turnSteps === 24 ? 1 : 2;
-  thing.facing = hexGrid_wrap(thing.facing + side * turnSteps);
-  thing.turnSide = side;
-  // The facing turned: the latched walk and the drift turn back by as much, so they keep pointing the same way.
-  suit.walkOffset = gameMove_wrapOffset(suit.walkOffset - side * turnSteps);
-  const [c, n] = gameMove_dir(-side * turnSteps);
-  const x = suit.driftX;
-  const y = suit.driftY;
-  suit.driftX = Math.trunc((x * c - y * n) / gameTrig_ONE);
-  suit.driftY = Math.trunc((x * n + y * c) / gameTrig_ONE);
 }
 
 /** A walk offset in 24 steps back into -11..12. */
 function gameMove_wrapOffset(offset: number): number {
   const o = ((offset % 24) + 24) % 24;
   return o > 12 ? o - 24 : o;
+}
+
+/** A fine angle back into -TURN/2+1..TURN/2. */
+function gameMove_wrapFine(fine: number): number {
+  const o = ((fine % TURN) + TURN) % TURN;
+  return o > TURN / 2 ? o - TURN : o;
 }
 
 /**
@@ -170,13 +164,13 @@ function gameMove_bump(state: GameState, thing: GameStateThing, offset: number):
   gameState_event(state, gameEvents_KIND.bump, thing.id, offset + 12);
   const step = thingTypes_get(thing.type).turnSteps === 24 ? 1 : 2;
   thing.facing = hexGrid_wrap(thing.facing + gameMove_turnSide(thing) * step);
-  thing.cooldown = config_HOP_TICKS_SLOW * 2;
+  thing.cooldown = config_BUMP_TICKS;
 }
 
 /** Pushed (or broke) what was in the way: the same lunge as a bump, but no turn, so holding the key keeps pushing. */
 function gameMove_push(state: GameState, thing: GameStateThing, offset: number): void {
   gameState_event(state, gameEvents_KIND.bump, thing.id, offset + 12);
-  thing.cooldown = config_HOP_TICKS_SLOW * 2;
+  thing.cooldown = config_BUMP_TICKS;
 }
 
 /** The side a blocked walker turns to: its last turn's (1 left, -1 right); left when it never turned. */
