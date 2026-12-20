@@ -8,6 +8,7 @@ import type { GameState, GameStateThing } from './gameState';
 import { gameState_at, gameState_blocked, gameState_event, gameState_groundAt, gameState_moveTo } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameHands_hit } from './gameHands';
+import { gameRobot_PHRASE } from './gameRobot';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { gameRules_damage, gameRules_removeThing } from './gameRules';
 import { hexGrid_distance2, hexGrid_neighborAngle, hexGrid_ring, hexGrid_wrap } from './hexGrid';
@@ -121,6 +122,16 @@ function lifeBrain_act(state: GameState, thing: GameStateThing, species: LifeSpe
       lifeBrain_step(state, thing, species, to, 1);
       break;
     }
+  }
+
+  // Intelligent beings speak now and then when the crew is close.
+  if (species.intelligence === 3 && crew && crewDist <= 3 && gameRandom_below(6, seed, tick, thing.id + 11, gameRandom_PURPOSE.behavior) === 0) {
+    const phrase =
+      best[0] === lifeBrain_ACTION.attack ? gameRobot_PHRASE.angry
+        : best[0] === lifeBrain_ACTION.follow ? gameRobot_PHRASE.friendly
+          : thing.hunger > 60 ? gameRobot_PHRASE.hungry
+            : gameRobot_PHRASE.greeting;
+    gameState_event(state, gameEvents_KIND.say, thing.id, phrase);
   }
 
   // Births: well fed, below the population limit.

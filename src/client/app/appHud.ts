@@ -14,6 +14,7 @@ import { pauseScreen_hide, pauseScreen_isOpen, pauseScreen_showControls, pauseSc
 import type { UiTextId } from '../ui/uiText';
 import { uiText_t, uiText_thing } from '../ui/uiText';
 import { appFlight_blockKeys, appFlight_isHost, appFlight_myId, appFlight_pulseKeys, appFlight_state, appFlight_takeEvents } from './appFlight';
+import { appBubbles_say } from './appBubbles';
 import { localMemory_getBindings, localMemory_setBindings } from './localMemory';
 
 export interface AppHudContext {
@@ -133,6 +134,7 @@ export function appHud_minutes(state: GameState): number {
 /** Notable events become short lines (names of players where known). */
 function appHud_log(state: GameState, event: PeerProtocolEvent): void {
   const K = gameEvents_KIND;
+  if (event.kind === K.say) appBubbles_say(event);
   const crew = [...state.players.values()].some((p) => p.thingId === event.a);
   if (event.kind === K.eat && !crew) return; // animals eat all the time: only the crew's meals are news
   if (event.kind === K.death && !crew && thingTypes_get(event.b).intelligence < 2) return;

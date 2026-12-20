@@ -4,6 +4,7 @@ import type { GameState } from './gameState';
 import { gameState_create } from './gameState';
 import { gameCrash_arrive, gameCrash_scarcity } from './gameCrash';
 import { gameWorld_addAstronaut, gameWorld_populate } from './gameWorld';
+import { gameRobot_place } from './gameRobot';
 import { lifePlace_populate } from './lifePlace';
 import { lifeSpecies_generate, lifeSpecies_register } from './lifeSpecies';
 import { worldPlanet_build } from './worldPlanet';
@@ -31,6 +32,7 @@ export function gameSetup_new(seed: number, difficulty: number, players: GameSet
   const state = gameSetup_base({ seed, difficulty });
   state.crewName = crewName;
   gameWorld_populate(state, gameCrash_scarcity(difficulty));
+  gameRobot_place(state);
   lifePlace_populate(state);
   for (const player of players) gameWorld_addAstronaut(state, player.id, player.name);
   gameCrash_arrive(state);

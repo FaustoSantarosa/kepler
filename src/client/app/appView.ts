@@ -5,6 +5,7 @@ import { gameView_sky, gameView_things, gameView_world } from '../game/gameView'
 import { renderSky_color, renderSky_fromIntegers, renderSky_palette } from '../render/renderSky';
 import { renderWorld_draw, renderWorld_setScene } from '../render/renderWorld';
 import { appFlight_myId, appFlight_state } from './appFlight';
+import { appBubbles_list } from './appBubbles';
 import { appLooks_forState } from './appLooks';
 
 /** The world currently shown (seed + planet), so the scene is rebuilt only when the planet changes. */
@@ -22,7 +23,7 @@ export function appView_frame(dt: number): void {
     appView_setScene(state);
   }
   const me = state.players.get(appFlight_myId());
-  renderWorld_draw({ things: gameView_things(state), followId: me?.thingId ?? 0, sky: renderSky_fromIntegers(gameView_sky(state)) }, dt);
+  renderWorld_draw({ things: gameView_things(state), followId: me?.thingId ?? 0, sky: renderSky_fromIntegers(gameView_sky(state)), bubbles: appBubbles_list() }, dt);
 }
 
 /** The scene for a state's planet (also used by labs through the same functions). */

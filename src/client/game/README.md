@@ -9,6 +9,7 @@
 - `gameRandom.ts` — `random(seed, tick, thingId, purpose)`. `gameEvents.ts` — one-time event kinds.
 - `gameSetup.ts` / `gameWorld.ts` — a new flight from the seed: world base, things, astronauts with suits.
 - `lifeSpecies.ts` — the run's species from the seed (genome → generated thing types). `lifePlace.ts` — puts them on the landing planet. `lifeBrain.ts` — hunger, action priority, spreading, births. `lifeRelations.ts` — relation to the crew.
+- `gameRobot.ts` — the ship's robot: takes given things, repairs the ship, crafts, speaks (phrase ids).
 - `gameSave.ts` — save files: the keyframe in base64; seats when loading.
 - `gameSync.ts` — keyframe / motion / events for the network; a guest's copy. `gameView.ts` — plain data for drawing.
 

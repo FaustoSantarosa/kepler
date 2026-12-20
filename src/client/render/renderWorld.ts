@@ -2,6 +2,8 @@
 //
 // Nothing outside this folder sees Three.js (decision 0006), so a different renderer only has to replace this folder.
 import * as THREE from 'three';
+import type { RenderBubblesBubble } from './renderBubbles';
+import { renderBubbles_init, renderBubbles_update } from './renderBubbles';
 import type { RenderShapesLook } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_build } from './renderTerrain';
@@ -32,6 +34,8 @@ export interface RenderWorldFrame {
   sky: RenderWorldSky | null;
   /** With no followed thing: where the camera looks from (radians, world units). Default: front, 4 radii away. */
   overview?: { yaw: number; pitch: number; distance: number };
+  /** NPC speech shown above things. */
+  bubbles?: readonly RenderBubblesBubble[];
 }
 
 export type RenderWorldThing = RenderThingsThing;
@@ -56,6 +60,7 @@ export function renderWorld_create(container: HTMLElement): void {
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   container.appendChild(renderer.domElement);
+  renderBubbles_init(container);
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b1026);
   camera = new THREE.PerspectiveCamera(60, 1, 0.05, 4000);
@@ -91,6 +96,7 @@ export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   renderWorld_updateCamera(followed, 1 - Math.exp(-8 * dt), frame.overview);
   renderWorld_updateSky(frame.sky, followed);
   renderer.render(scene, camera);
+  renderBubbles_update(frame.bubbles ?? [], renderThings_get, camera, renderer.domElement.clientWidth, renderer.domElement.clientHeight);
 }
 
 /** Third-person camera behind and above the followed thing, "up" away from the planet. */

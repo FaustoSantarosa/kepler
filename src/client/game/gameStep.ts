@@ -11,6 +11,7 @@ import { hexGrid_closestSlot } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
 import { gameRules_damage, gameRules_tryFusion } from './gameRules';
 import { gameState_at, gameState_blocked, gameState_event, gameState_groundAt } from './gameState';
+import { gameRobot_tick } from './gameRobot';
 import { lifeBrain_hovers, lifeBrain_tick } from './lifeBrain';
 import { gameSurvival_tick } from './gameSurvival';
 import { gamePause_tick } from './gamePause';
@@ -37,6 +38,7 @@ export function gameStep_tick(state: GameState): void {
   }
 
   lifeBrain_tick(state);
+  gameRobot_tick(state);
 
   for (const thing of [...state.things.values()]) {
     if (thing.holder !== 0 || !state.things.has(thing.id)) continue;

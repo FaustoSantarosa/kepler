@@ -1,6 +1,9 @@
 # client/ui — the HTML overlay
 
-**What lives here:** `menuScreen.ts` builds the start screen (nickname, Flight solo, Wait for crew), the crew waiting room (member list, copy link, launch button), the in-flight bar (Abort mission, Leave) and the message toast.
+**What lives here:**
+- `menuScreen.ts` — start screen (nickname, Flight solo, Wait for crew, Load saved game, hall of fame), crew waiting room (members, crew name + difficulty, copy link / seat links, launch), in-flight bar, message toast.
+- `hudScreen.ts` — meters, alerts, hands, event log. `pauseScreen.ts` — pause / controls / game-over panels.
+- `uiText.ts` — UI words EN/ES (browser language) and thing names. `uiPhrases.ts` — NPC bubble phrases EN/ES.
 
 **May import:** `shared`.
 **Used by:** `client/app`.
