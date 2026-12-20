@@ -39,6 +39,23 @@ export const config_HOP_TICKS = 2;
 export const config_HOP_TICKS_SLOW = 3;
 /** Ticks between rotation steps while Q/E are held (24 steps -> a full turn in 2.4 s). */
 export const config_TURN_TICKS = 2;
+/**
+ * Heading follow (src/client/game/gameMove.ts): walking one way for a while turns the astronaut and the camera to face
+ * it. Times in ticks (20 per second). Each walk kind has its own values: `ahead` = W and W+A/W+D, `side` = A or D,
+ * `back` = S and S+A/S+D.
+ * - memoryTicks: how much recent walking the average remembers. Lower = reacts sooner (a turn starts after roughly
+ *   half of it walking sideways, a little more than all of it walking back from straight ahead).
+ * - stepTicks: once turning, ticks per 15° step. Lower = faster turn (1 = 90° in 0.3 s, 3 = 90° in 0.9 s).
+ * - startSteps: how far off (15° steps) the average must point to start a turn (3 = 45°).
+ * - minSteadyPercent: how steady the walking must have been to start a turn (0..100); stopSteadyPercent ends it.
+ */
+export const config_FOLLOW = {
+  memoryTicks: { ahead: 64, side: 32, back: 24 },
+  stepTicks: { ahead: 3, side: 2, back: 1 },
+  startSteps: 3,
+  minSteadyPercent: 40,
+  stopSteadyPercent: 20,
+};
 /** Highest thing (z units) a walker steps onto without jumping. A rock (16) yes, a boulder (48) no. Terrain never limits. */
 export const config_STEP_UP = 20;
 /** Upward speed of a jump, z units per tick. Apex = v(v+1)/2 / gravity. */

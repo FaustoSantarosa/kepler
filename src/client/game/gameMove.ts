@@ -10,7 +10,7 @@
 // the world, and after the turn they walk straight ahead (as W would) until they change: hold S, the walker backs up,
 // turns round and walks on that way.
 // A few steps aside or back barely move the drift, so they turn nothing.
-import { config_HOP_TICKS, config_HOP_TICKS_SLOW, config_JUMP_SPEED, config_STEP_UP, config_TURN_TICKS, config_Z_UNITS_PER_LAYER } from '../../shared/config';
+import { config_FOLLOW, config_HOP_TICKS, config_HOP_TICKS_SLOW, config_JUMP_SPEED, config_STEP_UP, config_TURN_TICKS, config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { GameState, GameStateSuit, GameStateThing } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
@@ -32,17 +32,19 @@ export function gameMove_offset(keys: number): number | null {
 }
 
 /**
- * Heading follow tuning (ticks at 20 per second). The drift moves 1/2^shift of the way toward the walk direction
- * each tick spent walking (shift 6: about the last 3 seconds count). A turn starts when the drift points at least
- * `startSteps` (of 24) off the facing and is at least `minLength` long (of gameTrig_ONE: the walking was steady),
- * then the walker turns one step every `turnTicks` until the drift is straight ahead.
- * Walking sideways (A/D: 60°–120° off the facing) uses the side values: the turn starts sooner and runs faster.
+ * Heading follow tuning: config_FOLLOW. The drift moves 1/memoryTicks of the way toward the walk direction each tick
+ * spent walking. A turn starts when the drift points at least startSteps (of 24) off the facing and is at least
+ * minSteadyPercent long (the walking was steady), then the walker turns one step every stepTicks until the drift is
+ * straight ahead. The values depend on the walk kind (gameMove_kind).
  */
-export const gameMove_FOLLOW = { shift: 6, startSteps: 3, minLength: 6554, stopLength: 3277, turnTicks: 3, sideShift: 5, sideTurnTicks: 2 };
+type GameMoveKind = keyof typeof config_FOLLOW.memoryTicks;
+/** suit.driftTurn while turning: 1 + index here (0 = not turning). */
+const KINDS: GameMoveKind[] = ['ahead', 'side', 'back'];
 
-/** True for a walk direction (24 steps, + = left) that goes sideways rather than ahead or back. */
-function gameMove_sideways(offset: number): boolean {
-  return Math.abs(offset) >= 4 && Math.abs(offset) <= 8;
+/** The kind of a walk direction (24 steps, + = left): ahead (up to 45° off), side (60°–120°), back (135° or more). */
+function gameMove_kind(offset: number): GameMoveKind {
+  const a = Math.abs(offset);
+  return a <= 3 ? 'ahead' : a <= 8 ? 'side' : 'back';
 }
 
 /** suit.walkLatch: free = keys walk from the facing; turning = a follow turn holds the walk (walkOffset) the same way in the world; ahead = the turn ended with the same keys still down: they walk straight ahead until they change. */
@@ -96,9 +98,9 @@ function gameMove_dir(step: number): [number, number] {
 /** Moves the drift (x forward, y left, relative to the facing) a little toward walking `offset`. */
 function gameMove_drift(suit: GameStateSuit, offset: number): void {
   const [tx, ty] = gameMove_dir(offset);
-  const shift = 2 ** (gameMove_sideways(offset) ? gameMove_FOLLOW.sideShift : gameMove_FOLLOW.shift);
-  suit.driftX += Math.trunc((tx - suit.driftX) / shift);
-  suit.driftY += Math.trunc((ty - suit.driftY) / shift);
+  const memory = Math.max(1, config_FOLLOW.memoryTicks[gameMove_kind(offset)]);
+  suit.driftX += Math.trunc((tx - suit.driftX) / memory);
+  suit.driftY += Math.trunc((ty - suit.driftY) / memory);
 }
 
 /** The drift's direction rounded to 24 steps (-11..12, + = left): the closest of the 24 directions. */
@@ -115,16 +117,18 @@ export function gameMove_driftStep(suit: GameStateSuit): number {
 
 /** Starts, continues or ends a heading-follow turn (see the file comment). */
 function gameMove_follow(state: GameState, thing: GameStateThing, suit: GameStateSuit, walking: number | null): void {
-  const f = gameMove_FOLLOW;
+  const f = config_FOLLOW;
+  const minLength = Math.floor((gameTrig_ONE * f.minSteadyPercent) / 100);
+  const stopLength = Math.floor((gameTrig_ONE * f.stopSteadyPercent) / 100);
   const length = Math.round(Math.sqrt(suit.driftX * suit.driftX + suit.driftY * suit.driftY));
   const step = gameMove_driftStep(suit);
   if (suit.driftTurn === 0) {
-    if (walking === null || Math.abs(step) < f.startSteps || length < f.minLength) return;
-    suit.driftTurn = gameMove_sideways(walking) ? 2 : 1; // 2 = the faster side turn
+    if (walking === null || Math.abs(step) < f.startSteps || length < minLength) return;
+    suit.driftTurn = 1 + KINDS.indexOf(gameMove_kind(walking));
     suit.walkLatch = gameMove_LATCH.turning;
     suit.walkOffset = walking;
   }
-  if (step === 0 || length < f.stopLength) {
+  if (step === 0 || length < stopLength) {
     suit.driftTurn = 0;
     if (suit.walkLatch === gameMove_LATCH.turning) {
       suit.walkLatch = suit.walkKeys !== 0 ? gameMove_LATCH.ahead : gameMove_LATCH.free;
@@ -132,7 +136,8 @@ function gameMove_follow(state: GameState, thing: GameStateThing, suit: GameStat
     }
     return;
   }
-  if (state.header.tick % (suit.driftTurn === 2 ? f.sideTurnTicks : f.turnTicks) !== 0) return;
+  const kind = KINDS[suit.driftTurn - 1] ?? 'ahead';
+  if (state.header.tick % Math.max(1, f.stepTicks[kind]) !== 0) return;
   const side = step === 12 ? gameMove_turnSide(thing) : Math.sign(step);
   const turnSteps = thingTypes_get(thing.type).turnSteps === 24 ? 1 : 2;
   thing.facing = hexGrid_wrap(thing.facing + side * turnSteps);
