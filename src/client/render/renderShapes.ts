@@ -1,6 +1,7 @@
 // @file Low-poly meshes for each thing type (and generated species from their look numbers). Built once per type, then cloned.
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { renderGrass_build } from './renderGrass';
 
 /** How a generated species looks (numbers from its genome). */
@@ -19,7 +20,7 @@ export function renderShapes_material(color: number, options: { emissive?: numbe
   const key = `${color}|${options.emissive ?? 0}|${options.opacity ?? 1}`;
   let material = materialCache.get(key);
   if (!material) {
-    material = new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.85 });
+    material = new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
     if (options.emissive) {
       material.emissive = new THREE.Color(options.emissive);
       material.emissiveIntensity = 1.2;
@@ -34,8 +35,20 @@ export function renderShapes_material(color: number, options: { emissive?: numbe
   return material;
 }
 
+/**
+ * Soft look: welds the corners shared by faces and averages their normals, so even boxes and polyhedra shade smoothly
+ * (no visible facets). Drops UVs (nothing is textured).
+ */
+export function renderShapes_smooth(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  geometry.deleteAttribute('normal');
+  geometry.deleteAttribute('uv');
+  const welded = mergeVertices(geometry, 1e-4);
+  welded.computeVertexNormals();
+  return welded;
+}
+
 function renderShapes_mesh(geometry: THREE.BufferGeometry, color: number, y: number, options?: { emissive?: number; opacity?: number }): THREE.Mesh {
-  const mesh = new THREE.Mesh(geometry, renderShapes_material(color, options));
+  const mesh = new THREE.Mesh(renderShapes_smooth(geometry), renderShapes_material(color, options));
   mesh.position.y = y;
   return mesh;
 }

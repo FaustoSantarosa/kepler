@@ -17,6 +17,7 @@ Flags are part of the real game: they work locally **and** online, so you can al
 | `/?solo` (or `/?room=solo`) | Starts a solo flight immediately. No server involved. |
 | `&seed=<n>` | The world seed for a new flight (solo or host). `/?solo&seed=3` lands on a planet with life. Find seeds in the labs. |
 | `&seat=<token>` (with `?room=`) | Takes a saved game's named seat (the time machine's seat links). |
+| `&fps` | Shows frames per second, the slowest frame and the render scale in a corner (the renderer lowers its resolution by itself when frames are slow). `/?solo&fps` |
 | `/?room=<id>` | Joins that crew (this is what "Copy crew link" makes). |
 
 Flags combine: `/?solo&otherFlag`. How to add one: see the comment at the top of `src/client/app/urlFlags.ts`, and add it to this table.

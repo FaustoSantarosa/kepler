@@ -3,7 +3,7 @@
 // Sizes: with the dodecahedron helmet on, the top is at 1.315 units, the height of the old one-capsule body without it.
 // A caricature: big head, short legs and arms, small torso.
 import * as THREE from 'three';
-import { renderShapes_material } from './renderShapes';
+import { renderShapes_material, renderShapes_smooth } from './renderShapes';
 
 /** One-shot animations, one per action (the app turns game events into these). */
 export type RenderActorAction = 'punch' | 'grab' | 'drop' | 'throw' | 'eat' | 'jump' | 'land' | 'give' | 'store' | 'helmet' | 'use';
@@ -55,7 +55,7 @@ export function renderActor_build(hue: number): THREE.Object3D {
 
   const head = new THREE.Group();
   head.position.y = HEAD_Y;
-  head.add(new THREE.Mesh(new THREE.DodecahedronGeometry(HEAD_RADIUS), skin));
+  head.add(new THREE.Mesh(renderShapes_smooth(new THREE.DodecahedronGeometry(HEAD_RADIUS)), skin));
   for (const side of [-1, 1]) {
     const e = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.055, 0.02), eye);
     e.position.set(side * 0.075, 0.03, HEAD_RADIUS * 0.88);

@@ -10,7 +10,8 @@ import type { ProtocolRoomState, ProtocolServerMessage } from '../../shared/prot
 import { inputKeys_start } from '../input/inputKeys';
 import { lobbySocket_connect, lobbySocket_send, lobbySocket_subscribe } from '../net/lobbySocket';
 import { peerLink_closeAll, peerLink_handleSignal, peerLink_setEvents } from '../net/peerLink';
-import { renderWorld_create } from '../render/renderWorld';
+import { renderWorld_create, renderWorld_scale } from '../render/renderWorld';
+import { fpsMeter_frame } from '../ui/fpsMeter';
 import type { MenuScreenCrewView } from '../ui/menuScreen';
 import { menuScreen_mount, menuScreen_showCrew, menuScreen_showFlight, menuScreen_showMessage, menuScreen_showStart } from '../ui/menuScreen';
 import {
@@ -51,6 +52,7 @@ let mode: 'start' | 'solo' | 'crew' = 'start';
 let myId = '';
 let room: ProtocolRoomState | null = null;
 let lastFrameTime = 0;
+const showFps = urlFlags_read().fps;
 
 export function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLElement): void {
   renderWorld_create(worldContainer);
@@ -291,5 +293,6 @@ function appSession_frame(time: number): void {
   lastFrameTime = time;
   appView_frame(dt);
   appHud_frame(time, { canAbort: mode === 'solo' || room?.hostId === myId, canLeave: mode === 'crew' });
+  if (showFps) fpsMeter_frame(time, dt, renderWorld_scale());
   requestAnimationFrame(appSession_frame);
 }

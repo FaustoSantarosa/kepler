@@ -27,7 +27,7 @@ export function renderClouds_build(parent: THREE.Object3D, radius: number, look:
   let seed = (Math.abs(look.seed) % 2147483646) + 1;
   const renderClouds_rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   group = new THREE.Group();
-  const material = new THREE.MeshStandardMaterial({ color: look.color, flatShading: true, roughness: 1, emissive: look.color, emissiveIntensity: 0.04 });
+  const material = new THREE.MeshStandardMaterial({ color: look.color, roughness: 1, emissive: look.color, emissiveIntensity: 0.04 });
   const puff = new THREE.IcosahedronGeometry(1, 1);
   for (let i = 0; i < look.count; i++) {
     const cloud = new THREE.Group();

@@ -6,6 +6,7 @@
 //   ?solo        start a solo flight immediately (same as ?room=solo)
 //   &seed=<n>    the world seed of a new flight (solo or as host), to revisit a planet: ?solo&seed=3
 //   &seat=<token> with ?room: take that named seat of a saved game (the time machine's seat links)
+//   &fps         show frames per second, the slowest frame and the render scale in a corner
 //
 // To add a flag: add a field to UrlFlags, read it in urlFlags_read, list it here and in
 // docs/TESTING.md, then use it where it matters (appSession.ts decides what each flag does).
@@ -19,13 +20,15 @@ export interface UrlFlags {
   seat: string | null;
   /** World seed for new flights, or null for a random one. */
   seed: number | null;
+  /** Show the frame-rate meter. */
+  fps: boolean;
 }
 
 export function urlFlags_read(): UrlFlags {
   const params = new URLSearchParams(location.search);
   const room = params.get('room');
   const solo = params.has('solo') || room === 'solo';
-  return { roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), seed: params.has('seed') ? Number(params.get('seed')) >>> 0 : null };
+  return { roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), seed: params.has('seed') ? Number(params.get('seed')) >>> 0 : null, fps: params.has('fps') };
 }
 
 /** The link a crew member shares so friends land directly in the crew. */

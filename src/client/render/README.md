@@ -10,6 +10,7 @@
 - **Plain data in, pixels out.** `renderWorld_create(container)`, `renderWorld_setScene(world)` per planet, `renderWorld_draw(frame, dt)` each frame, using this folder's own types. Never import network or game types: `client/app` hands the data over. Never changes game state.
 - Things arrive as integer cells, z and 24-step facings; this folder turns them into positions and slides them smoothly (hop for the state, offset for drawing).
 - **Repeated things are instanced:** anything lying in the world goes through `renderBatches`; only held things and astronauts (animated bodies) are their own objects. Keep it that way when adding types: build the shape in `renderShapes_build` and it is batched automatically.
+- **Soft look:** no flat shading; meshes made in `renderShapes` go through `renderShapes_smooth` (welded corners, averaged normals). Keep new shapes soft too.
 - **Shadows:** only the sun casts them, in a box that follows the viewer (`renderWorld_updateSky`). New things cast and receive by default (`renderThings_shadows`); see-through ones and grass only receive.
 - Swapping the drawing library = rewrite this folder, keep the contract. [decisions/0006](../../../docs/decisions/0006-renderer-behind-a-plain-data-contract.md)
 

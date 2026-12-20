@@ -95,6 +95,7 @@ flowchart LR
     src_client_render_renderWorld_ts["renderWorld"]
   end
   subgraph client_ui["client/ui"]
+    src_client_ui_fpsMeter_ts["fpsMeter"]
     src_client_ui_hudScreen_ts["hudScreen"]
     src_client_ui_menuScreen_ts["menuScreen"]
     src_client_ui_pauseScreen_ts["pauseScreen"]
@@ -168,6 +169,7 @@ flowchart LR
   src_client_app_appSession_ts --> src_client_net_lobbySocket_ts
   src_client_app_appSession_ts --> src_client_net_peerLink_ts
   src_client_app_appSession_ts --> src_client_render_renderWorld_ts
+  src_client_app_appSession_ts --> src_client_ui_fpsMeter_ts
   src_client_app_appSession_ts --> src_client_ui_menuScreen_ts
   src_client_app_appSession_ts --> src_client_app_appFlight_ts
   src_client_app_appSession_ts --> src_client_app_appSave_ts
@@ -487,7 +489,7 @@ Glue: reads the link, handles menu clicks and server messages, and decides what 
 
 - **Layer:** client/app
 - **Exports:** `appSession_start`
-- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/hallOfFame.ts](../src/shared/hallOfFame.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/shared/protocol.ts](../src/shared/protocol.ts), [src/client/input/inputKeys.ts](../src/client/input/inputKeys.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts), [src/client/ui/menuScreen.ts](../src/client/ui/menuScreen.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appSave.ts](../src/client/app/appSave.ts), [src/client/app/appPeers.ts](../src/client/app/appPeers.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/ui/hudScreen.ts](../src/client/ui/hudScreen.ts), [src/client/ui/pauseScreen.ts](../src/client/ui/pauseScreen.ts), [src/client/app/appVoice.ts](../src/client/app/appVoice.ts), [src/client/app/localMemory.ts](../src/client/app/localMemory.ts), [src/client/app/urlFlags.ts](../src/client/app/urlFlags.ts)
+- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/hallOfFame.ts](../src/shared/hallOfFame.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/shared/protocol.ts](../src/shared/protocol.ts), [src/client/input/inputKeys.ts](../src/client/input/inputKeys.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts), [src/client/ui/fpsMeter.ts](../src/client/ui/fpsMeter.ts), [src/client/ui/menuScreen.ts](../src/client/ui/menuScreen.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appSave.ts](../src/client/app/appSave.ts), [src/client/app/appPeers.ts](../src/client/app/appPeers.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/ui/hudScreen.ts](../src/client/ui/hudScreen.ts), [src/client/ui/pauseScreen.ts](../src/client/ui/pauseScreen.ts), [src/client/app/appVoice.ts](../src/client/app/appVoice.ts), [src/client/app/localMemory.ts](../src/client/app/localMemory.ts), [src/client/app/urlFlags.ts](../src/client/app/urlFlags.ts)
 - **Imported by:** [src/client/app/main.ts](../src/client/app/main.ts)
 
 ### [src/client/app/appView.ts](../src/client/app/appView.ts)
@@ -954,8 +956,8 @@ A turntable of thing shapes side by side (used by the biota lab): plain data in,
 Low-poly meshes for each thing type (and generated species from their look numbers). Built once per type, then cloned.
 
 - **Layer:** client/render
-- **Exports:** `renderShapes_material`, `renderShapes_build`, `RenderShapesLook`
-- **Imports:** [src/client/render/renderGrass.ts](../src/client/render/renderGrass.ts), `three`, `three`
+- **Exports:** `renderShapes_material`, `renderShapes_smooth`, `renderShapes_build`, `RenderShapesLook`
+- **Imports:** [src/client/render/renderGrass.ts](../src/client/render/renderGrass.ts), `three`, `three`, `three`
 - **Imported by:** [src/client/app/appLooks.ts](../src/client/app/appLooks.ts), [src/client/render/renderActor.ts](../src/client/render/renderActor.ts), [src/client/render/renderBatches.ts](../src/client/render/renderBatches.ts), [src/client/render/renderLineup.ts](../src/client/render/renderLineup.ts), [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 
 ### [src/client/render/renderSky.ts](../src/client/render/renderSky.ts)
@@ -990,9 +992,18 @@ Keeps one transform per visible thing and slides it smoothly from cell to cell; 
 The renderer's whole contract: set up, set the planet scene, draw a frame (things, follow camera, sky). Plain data in.
 
 - **Layer:** client/render
-- **Exports:** `renderWorld_create`, `renderWorld_setScene`, `renderWorld_draw`, `RenderWorldVec3`, `RenderWorldScene`, `RenderWorldAction`, `RenderWorldSky`, `RenderWorldFrame`, `RenderWorldThing`
+- **Exports:** `renderWorld_create`, `renderWorld_setScene`, `renderWorld_draw`, `renderWorld_scale`, `RenderWorldVec3`, `RenderWorldScene`, `RenderWorldAction`, `RenderWorldSky`, `RenderWorldFrame`, `RenderWorldThing`
 - **Imports:** [src/client/render/renderActor.ts](../src/client/render/renderActor.ts), [src/client/render/renderBubbles.ts](../src/client/render/renderBubbles.ts), [src/client/render/renderClouds.ts](../src/client/render/renderClouds.ts), [src/client/render/renderGrass.ts](../src/client/render/renderGrass.ts), [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), [src/client/render/renderTerrain.ts](../src/client/render/renderTerrain.ts), [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), `three`
 - **Imported by:** [src/client/app/appActions.ts](../src/client/app/appActions.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/render/renderSky.ts](../src/client/render/renderSky.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts)
+
+### [src/client/ui/fpsMeter.ts](../src/client/ui/fpsMeter.ts)
+
+A small frames-per-second readout in a corner (shown with the ?fps test flag): fps, slowest frame, render scale.
+
+- **Layer:** client/ui
+- **Exports:** `fpsMeter_frame`
+- **Imports:** —
+- **Imported by:** [src/client/app/appSession.ts](../src/client/app/appSession.ts)
 
 ### [src/client/ui/hudScreen.ts](../src/client/ui/hudScreen.ts)
 

@@ -70,6 +70,11 @@ let planetGroup: THREE.Group | null = null;
 let thingsGroup: THREE.Group;
 let bodiesGroup: THREE.Group;
 let stars: THREE.Points;
+/** Resolution scales tried when frames are slow (weak GPU), from full down. */
+const SCALES = [1, 0.85, 0.7, 0.55];
+let scaleStep = 0;
+let slowSeconds = 0;
+let fastSeconds = 0;
 /** Half the width of the square the sun's shadows cover, around the viewer (world units). */
 const SHADOW_HALF_SIZE = 11;
 let radius = 10;
@@ -79,9 +84,9 @@ const raycaster = new THREE.Raycaster();
 
 export function renderWorld_create(container: HTMLElement): void {
   renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(renderWorld_pixelRatio());
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was removed from three.js (it fell back to this)
   container.appendChild(renderer.domElement);
   renderBubbles_init(container);
   scene = new THREE.Scene();
@@ -127,6 +132,7 @@ export function renderWorld_setScene(world: RenderWorldScene): void {
 }
 
 export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
+  renderWorld_adapt(dt);
   renderThings_update(frame.things, dt);
   for (const a of frame.actions ?? []) renderThings_play(a.thingId, a.action);
   renderGrass_tick(dt);
@@ -202,7 +208,7 @@ function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Object3
       if (mesh) bodiesGroup.remove(mesh);
       mesh = new THREE.Mesh(
         new THREE.IcosahedronGeometry(body.radius, 1),
-        new THREE.MeshStandardMaterial({ color: body.color, flatShading: true, emissive: body.radius > 50 ? body.color : 0 }),
+        new THREE.MeshStandardMaterial({ color: body.color, emissive: body.radius > 50 ? body.color : 0 }),
       );
       mesh.userData.key = `${body.radius}|${body.color}`;
       bodiesGroup.children.splice(i, 0, mesh);
@@ -230,6 +236,36 @@ function renderWorld_stars(): THREE.Points {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   return new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true }));
+}
+
+/** The renderer's resolution scale now (1 = full; lower when the computer is slow). */
+export function renderWorld_scale(): number {
+  return SCALES[scaleStep];
+}
+
+function renderWorld_pixelRatio(): number {
+  return Math.min(window.devicePixelRatio, 2) * SCALES[scaleStep];
+}
+
+/**
+ * Adaptive resolution: under ~40 fps for 1.5 s draws fewer pixels; over ~55 fps for 4 s tries more again.
+ * Pixels (fill rate) are what weak GPUs run out of first. Very long frames (hidden tab, a pause) are not a measure.
+ */
+function renderWorld_adapt(dt: number): void {
+  if (dt <= 0 || dt >= 0.1) return;
+  if (dt > 1 / 40) {
+    slowSeconds += dt;
+    fastSeconds = 0;
+  } else if (dt < 1 / 55) {
+    fastSeconds += dt;
+    slowSeconds = 0;
+  }
+  const before = scaleStep;
+  if (slowSeconds > 1.5 && scaleStep < SCALES.length - 1) scaleStep++;
+  else if (fastSeconds > 4 && scaleStep > 0) scaleStep--;
+  if (scaleStep === before) return;
+  slowSeconds = fastSeconds = 0;
+  renderer.setPixelRatio(renderWorld_pixelRatio());
 }
 
 function renderWorld_resize(): void {
