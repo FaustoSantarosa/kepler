@@ -67,6 +67,8 @@ export interface RenderActorPoseRig {
   /** The chest lamp (crew only), and the medallion carrying it (renderActorLamp). */
   lamp: THREE.SpotLight | null;
   medallion?: THREE.Object3D;
+  /** The lamp's ground bounce light (crew only, when that feature is on; renderActorBounce). */
+  bounce?: THREE.SpotLight;
   armL: THREE.Object3D;
   armR: THREE.Object3D;
   legL: THREE.Object3D;

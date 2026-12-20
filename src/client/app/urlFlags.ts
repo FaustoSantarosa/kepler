@@ -7,7 +7,8 @@
 //   &seed=<n>    the world seed of a new flight (solo or as host), to revisit a planet: ?solo&seed=3
 //   &seat=<token> with ?room: take that named seat of a saved game (the time machine's seat links)
 //   &inmortal    crew astronauts cannot die (also &immortal); the host's flag counts for the whole crew
-//   &fps         show frames per second, the slowest frame and the render scale in a corner
+//   &nobounce    no ground bounce light from chest lamps (renderActorBounce): to compare looks and cost
+//   &fps         show frames per second, the slowest frame and the render scale under the score and version
 //
 // To add a flag: add a field to UrlFlags, read it in urlFlags_read, list it here and in
 // dev/docs/TESTING.md, then use it where it matters (appSession.ts decides what each flag does).
@@ -25,13 +26,15 @@ export interface UrlFlags {
   immortal: boolean;
   /** Show the frame-rate meter. */
   fps: boolean;
+  /** Turn off the chest lamps' ground bounce light. */
+  noBounce: boolean;
 }
 
 export function urlFlags_read(): UrlFlags {
   const params = new URLSearchParams(location.search);
   const room = params.get('room');
   const solo = params.has('solo') || room === 'solo';
-  return { roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), seed: params.has('seed') ? Number(params.get('seed')) >>> 0 : null, immortal: params.has('inmortal') || params.has('immortal'), fps: params.has('fps') };
+  return { roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), seed: params.has('seed') ? Number(params.get('seed')) >>> 0 : null, immortal: params.has('inmortal') || params.has('immortal'), fps: params.has('fps'), noBounce: params.has('nobounce') };
 }
 
 /** The link a crew member shares so friends land directly in the crew. */

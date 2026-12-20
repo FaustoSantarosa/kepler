@@ -38,6 +38,7 @@ export function renderLights_set(object: THREE.Object3D, state: RenderLightsStat
     const on = renderLights_on(mark.key, state);
     mesh.material = on || !mark.off ? mark.on : mark.off;
     mesh.visible = on || !!mark.off;
+    if (o.userData.halo) (o.userData.halo as THREE.Object3D).visible = on;
     if (mark.key === 'firing' && on) firing.add(mesh);
     else firing.delete(mesh);
   });

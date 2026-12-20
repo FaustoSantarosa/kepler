@@ -3,8 +3,10 @@
 // Sizes: a caricature. The helmet's top stays at HELMET_TOP (the astronaut's height); the helmet and head are big and
 // everything below them (torso, arms, gloves, legs, boots) is the first version shrunk by BODY_SCALE. Gloves are as
 // thick as the arms. L held crouches (renderActor_update's crouch): the push-off before a jump, or the duck.
-// Crew astronauts carry a chest lamp (renderActorLamp, a spot light casting shadows): the main light at night (renderActor_setNight).
+// Crew astronauts carry a chest lamp (renderActorLamp, a spot light casting shadows): the main light at night (renderActor_setNight),
+// and its ground bounce (renderActorBounce, fainter, from in front: the astronaut's shadow falls behind it; can be off).
 import * as THREE from 'three';
+import { renderActorBounce_build, renderActorBounce_update } from './renderActorBounce';
 import { renderActorLamp_build, renderActorLamp_update } from './renderActorLamp';
 import { renderActorAir_amount, renderActorAir_update } from './renderActorAir';
 import type { RenderActorPoseRig } from './renderActorPose';
@@ -81,6 +83,9 @@ export function renderActor_build(hue: number, withLamp = true): THREE.Object3D 
   // The chest medallion carries the lamp (crew only) and its glowing disc; placed by the rest pose ("medallion").
   const { medallion, lamp } = renderActorLamp_build(renderActor_mesh, renderActor_color, withLamp);
   torso.add(medallion);
+  // The lamp's ground bounce (renderActorBounce, a separate feature that can be off): in the root's frame, not the torso's.
+  const bounce = (withLamp ? renderActorBounce_build() : null) ?? undefined;
+  if (bounce) root.add(bounce, bounce.target);
 
   const renderActor_limb = (mesh: THREE.Object3D, end: THREE.Object3D): THREE.Group => {
     const pivot = new THREE.Group();
@@ -133,7 +138,7 @@ export function renderActor_build(hue: number, withLamp = true): THREE.Object3D 
     body, torso, medallion, head, eyeR: eyes[0], eyeL: eyes[1], armL: arms[0], armR: arms[1], handL: hands[0], handR: hands[1], legL: legs[0], legR: legs[1],
   };
   const rig: RenderActorPoseRig = {
-    nodes, body, torso, head, lamp, medallion, armL: arms[0], armR: arms[1], legL: legs[0], legR: legs[1],
+    nodes, body, torso, head, lamp, medallion, bounce, armL: arms[0], armR: arms[1], legL: legs[0], legR: legs[1],
     action: null, actionTime: 0, actionAngle: 0, walkPhase: 0, walkAmount: 0, crouch: 0, last: null,
   };
   root.userData.rig = rig;
@@ -228,6 +233,7 @@ export function renderActor_update(object: THREE.Object3D, dt: number, crouch = 
 
 function renderActor_pose(rig: RenderActorPoseRig, object: THREE.Object3D, dt: number, crouch: number): void {
   renderActorLamp_update(rig.medallion, night);
+  renderActorBounce_update(rig.bounce, object, rig.medallion, night);
   const motion = renderActorPose_motion();
   const moved = rig.last ? rig.last.distanceTo(object.position) : 0;
   rig.last = (rig.last ?? new THREE.Vector3()).copy(object.position);

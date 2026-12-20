@@ -1,4 +1,4 @@
-// @file A small frames-per-second readout in a corner (shown with the ?fps test flag): fps, slowest frame, render scale.
+// @file A small frames-per-second readout under the score and version, top right (shown with the ?fps test flag): fps, slowest frame, render scale.
 
 let box: HTMLDivElement | null = null;
 let frames = 0;
@@ -9,7 +9,7 @@ let since = 0;
 export function fpsMeter_frame(time: number, dt: number, scale: number): void {
   if (!box) {
     box = document.createElement('div');
-    box.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:50;padding:2px 8px;border-radius:6px;background:#0008;color:#fff;font:12px monospace;pointer-events:none';
+    box.className = 'fps-meter'; // placed in app/style.css, just under .version
     document.body.appendChild(box);
     since = time;
   }

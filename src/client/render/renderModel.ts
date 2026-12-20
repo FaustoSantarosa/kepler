@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import config from './renderModels.config.json';
+import { renderHalo_create } from './renderHalo';
 import { renderModelPaint_paint } from './renderModelPaint';
 
 /** A color group: base color, optional glow and see-through, optionally following the crew's hue. */
@@ -183,6 +184,11 @@ export function renderModel_build(key: string, hue = 0): THREE.Group | null {
     if (part.light) {
       mesh.userData.light = { key: part.light, on: mesh.material, off: part.off ? renderModel_materialOf(part.off) : null };
       mesh.userData.noShadowCast = true;
+      const glow = model.colors[part.color ?? '']?.emissive; // lights that glow get a halo (shown while lit: renderLights)
+      if (glow && part.shape.type === 'disc') {
+        mesh.userData.halo = renderHalo_create(glow, Number(part.shape.radius ?? renderModel_SHAPES.disc.radius));
+        mesh.add(mesh.userData.halo);
+      }
     }
     group.add(mesh);
   });

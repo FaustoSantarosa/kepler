@@ -10,6 +10,7 @@ import type { ProtocolRoomState, ProtocolServerMessage } from '../../shared/prot
 import { inputKeys_start } from '../input/inputKeys';
 import { lobbySocket_connect, lobbySocket_send, lobbySocket_subscribe } from '../net/lobbySocket';
 import { peerLink_closeAll, peerLink_handleSignal, peerLink_setEvents } from '../net/peerLink';
+import { renderActorBounce_setOn } from '../render/renderActorBounce';
 import { renderWorld_create, renderWorld_scale } from '../render/renderWorld';
 import { fpsMeter_frame } from '../ui/fpsMeter';
 import type { MenuScreenCrewView } from '../ui/menuScreen';
@@ -47,7 +48,6 @@ import { localMemory_getNickname, localMemory_getRejoinToken, localMemory_setNic
 import { urlFlags_read, urlFlags_roomLink, urlFlags_seatLink, urlFlags_setPlace } from './urlFlags';
 
 const SOLO_PLAYER_ID = 'solo';
-
 let mode: 'start' | 'solo' | 'crew' = 'start';
 let myId = '';
 let room: ProtocolRoomState | null = null;
@@ -56,6 +56,7 @@ const showFps = urlFlags_read().fps;
 
 export function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLElement): void {
   renderWorld_create(worldContainer);
+  renderActorBounce_setOn(!urlFlags_read().noBounce); // &nobounce: no chest-lamp ground bounce
   inputKeys_start();
   menuScreen_mount(uiContainer, {
     onFlySolo: appSession_flySolo,
