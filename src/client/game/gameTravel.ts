@@ -10,6 +10,7 @@ import { gameTrig_ONE, gameTrig_cos, gameTrig_sin } from './gameTrig';
 import { gameWorld_populate } from './gameWorld';
 import { hexGrid_nearestCell, hexGrid_ring } from './hexGrid';
 import { lifePlace_populate } from './lifePlace';
+import { gameColony_populate } from './gameColony';
 import { worldSystem_spin } from './worldSystem';
 
 /** Unit direction × ONE of a cell of the current planet, in the system frame at a tick (spin applied). */
@@ -72,5 +73,6 @@ function gameTravel_switch(state: GameState, ship: GameStateThing, body: number)
     state.header.visited |= bit;
     gameWorld_populate(state, gameCrash_scarcity(state.header.difficulty), false);
     lifePlace_populate(state);
+    gameColony_populate(state);
   }
 }

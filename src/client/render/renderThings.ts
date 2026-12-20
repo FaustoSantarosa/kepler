@@ -20,6 +20,8 @@ export interface RenderThingsThing {
   health: number;
   maxHealth: number;
   playerId: string;
+  /** Other humans (not players): their group, 1.. (suit color); 0 otherwise. */
+  team?: number;
   /** Flying (the ship in space): position from the planet's center in z units, planet frame. Replaces cell/z. */
   space?: [number, number, number] | null;
   /** Flying: where the nose points (any length), same frame. The ship then lies along it, belly down. */
@@ -105,7 +107,7 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
       let object: THREE.Object3D;
       if (instanced) object = new THREE.Object3D();
       else {
-        object = thing.typeKey === 'astronaut' ? renderActor_build(renderThings_hue(thing.playerId), thing.playerId !== '') : renderShapes_build(thing.typeKey, looks.get(thing.typeKey));
+        object = thing.typeKey === 'astronaut' ? renderActor_build(thing.playerId ? renderThings_hue(thing.playerId) : renderThings_teamHue(thing.team ?? 0), thing.playerId !== '') : renderShapes_build(thing.typeKey, looks.get(thing.typeKey));
         renderThings_shadows(object);
         parent.add(object);
       }
@@ -198,6 +200,11 @@ function renderThings_placeHeld(object: THREE.Object3D, thing: RenderThingsThing
     object.quaternion.copy(holder.quaternion);
   }
   object.scale.setScalar(thing.slot === 4 ? 1 : 0.8);
+}
+
+/** Suit hue of another human's group: colony ochre, other crews violet / magenta, a newly landed crew teal. */
+function renderThings_teamHue(team: number): number {
+  return [0.1, 0.1, 0.75, 0.88, 0.62, 0.47][team] ?? 0.1;
 }
 
 function renderThings_hue(playerId: string): number {

@@ -41,6 +41,8 @@ export interface GameViewThing {
   maxHealth: number;
   /** For players: their stable id string, to pick a color; '' otherwise. */
   playerId: string;
+  /** Other humans (NPC astronauts): their group (gameColony_GROUP), for the suit color; 0 otherwise. */
+  team: number;
   /** The flying ship: z units from the planet's center, planet frame (spin undone); null on the ground. */
   space: [number, number, number] | null;
   /** The flying ship's nose (its yaw), unit direction × ONE in the same planet frame; null on the ground. */
@@ -80,6 +82,7 @@ export function gameView_things(state: GameState): GameViewThing[] {
     list.push({
       id: t.id, typeKey: type.key, cell: t.cell, layer: t.layer, z: t.z, facing: t.facing, holder: t.holder, slot: t.slot,
       health: t.health, maxHealth: type.maxHealth, playerId: playerByThing.get(t.id) ?? '',
+      team: type.key === 'astronaut' && !playerByThing.has(t.id) ? t.species : 0,
       space: space && type.key === 'ship' ? space : null,
       spaceHeading: heading && type.key === 'ship' ? heading : null,
     });
@@ -113,6 +116,8 @@ export interface GameViewSuit {
   stored: string[];
   /** What is in front (type key) or ''. */
   target: string;
+  /** The suit's instruments read that this planet's core will explode soon (minutes left, 0 = no warning). */
+  coreWarning: number;
 }
 
 export function gameView_suit(state: GameState, thingId: number): GameViewSuit | null {
@@ -132,6 +137,8 @@ export function gameView_suit(state: GameState, thingId: number): GameViewSuit |
     helmetOn: suit.helmetOn === 1, suitBroken: suit.suitBroken === 1, immobile: suit.immobile === 1,
     leftHand: gameView_slotKey(state, thingId, gameState_SLOT.left), rightHand: gameView_slotKey(state, thingId, gameState_SLOT.right), stored,
     target: target ? thingTypes_get(target.type).key : '',
+    coreWarning: state.header.doomBody === astro.body && (suit.instruments & 15) !== 15
+      ? Math.max(1, Math.ceil((state.header.doomTick - state.header.activeTicks) / 1200)) : 0,
   };
 }
 

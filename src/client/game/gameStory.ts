@@ -1,15 +1,18 @@
-// @file Story systems over time (VISION.md, ROADMAP phase 10): desperation, interference storms, eruptions, a planet exploding.
+// @file Story systems over time (VISION.md, ROADMAP phase 10): desperation, storms, eruptions, a planet exploding, a new crew landing.
 //
 // Checked once a minute of active time (gameStory_TUNING.everyTicks), from the seed and the tick: same in every browser.
-// Not built yet (TASKS): a colony and other crews by arrival time, a new human crew arriving (needs astronaut NPCs).
+// Other humans (colony, other crews, the new crew) are placed by gameColony.ts; the radio at the start tells where.
+// A planet's core gives 5 minutes of warning before it explodes (header.doomBody / doomTick): eruptions get more frequent
+// and the suit instruments show it. It may be the crew's planet: whoever is on it then dies (not those flying away).
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_at, gameState_event, gameState_spawn } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
-import { gameRules_damage, gameRules_removeThing } from './gameRules';
+import { gameRules_damage, gameRules_kill, gameRules_removeThing } from './gameRules';
 import { gamePlanets_enter, gamePlanets_simulated } from './gamePlanets';
 import { hexGrid_ring } from './hexGrid';
-import { lifeRelations_species } from './lifeRelations';
+import { lifeRelations_isCrew, lifeRelations_species } from './lifeRelations';
+import { gameColony_isNpc, gameColony_minutesHere, gameColony_newCrew, gameColony_plan, gameColony_radio, gameColony_TUNING } from './gameColony';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
 export const gameStory_TUNING = {
@@ -25,14 +28,20 @@ export const gameStory_TUNING = {
   eruptionRings: 2,
   eruptionDamage: 2,
   eruptionRocks: 3,
-  /** A planet explosion: possible after this many minutes, percent chance per minute; never the crew's planet. */
+  /** A planet explosion: possible after this many minutes, percent chance per minute; warned this many minutes before. */
   explosionAfterMinutes: 30,
   explosionChance: 1,
+  doomMinutes: 5,
+  /** Eruptions on a doomed planet are this many times as likely (also without a core). */
+  doomEruptions: 4,
+  /** Tick (active) of the radio message at the start. */
+  radioTick: 60,
 } as const;
 
 export function gameStory_tick(state: GameState): void {
   const h = state.header;
   if (h.storm > 0 && --h.storm === 0) gameState_event(state, gameEvents_KIND.storm, 0);
+  if (h.activeTicks === gameStory_TUNING.radioTick) gameColony_radio(state);
   if (h.activeTicks === 0 || h.activeTicks % gameStory_TUNING.everyTicks !== 0) return;
   const minute = Math.floor(h.activeTicks / gameStory_TUNING.everyTicks);
   const planets = gamePlanets_simulated(state);
@@ -42,7 +51,8 @@ export function gameStory_tick(state: GameState): void {
     if (body === planets[0]) gameStory_storm(state, minute); // one storm counter for the whole system
     gameStory_eruption(state, minute);
   }
-  gameStory_explosion(state, minute, planets);
+  gameStory_arrival(state, minute, planets);
+  gameStory_explosion(state, minute);
 }
 
 /** Interference now (0..4): the planet's own level, +1 during a storm. For the voice effects. */
@@ -54,13 +64,40 @@ function gameStory_roll(state: GameState, minute: number, salt: number): number 
   return gameRandom_below(100, state.header.seed, minute, salt, gameRandom_PURPOSE.story);
 }
 
+/**
+ * Other humans grow desperate the longer they are stranded (counted from THEIR arrival); every few minutes the hungry
+ * and desperate lose 1 relation to the crew. Help (food shared or given) lowers hunger, which stops the drift.
+ * Suited visitors drift unless recently fed (hunger below 20).
+ */
 function gameStory_desperation(state: GameState, minute: number, planets: number[]): void {
-  if (minute % gameStory_TUNING.driftMinutes !== 0) return;
+  const T = gameStory_TUNING;
+  const plan = gameColony_plan(state);
+  const drift = minute % T.driftMinutes === 0;
   for (const thing of state.things.values()) {
-    if (!planets.includes(thing.body) || thing.health <= 0 || thing.relation <= 0) continue;
-    const species = lifeRelations_species(state, thing);
-    if (!species || species.intelligence < 2) continue;
-    if (thing.hunger >= gameStory_TUNING.desperateHunger || thing.species === 1) thing.relation--;
+    if (!planets.includes(thing.body) || thing.health <= 0 || thing.holder !== 0) continue;
+    if (gameColony_isNpc(state, thing)) {
+      if (gameColony_minutesHere(state, plan, thing.species, minute) >= gameColony_TUNING.settleMinutes) {
+        thing.hunger = Math.min(100, thing.hunger + gameColony_TUNING.desperationPerMinute);
+      }
+    } else {
+      const species = lifeRelations_species(state, thing);
+      if (!species || species.intelligence < 2) continue;
+    }
+    if (drift && thing.relation > 0 && (thing.hunger >= T.desperateHunger || (thing.species === 1 && thing.hunger >= 20 && !gameColony_isNpc(state, thing)))) thing.relation--;
+  }
+}
+
+/** A new human crew lands near a crew member on foot (waits while everyone is aboard the ship). */
+function gameStory_arrival(state: GameState, minute: number, planets: number[]): void {
+  const due = gameColony_plan(state).newCrewMinute;
+  if (!due || minute < due || state.header.newCrew) return;
+  for (const body of planets) {
+    gamePlanets_enter(state, body);
+    for (const player of state.players.values()) {
+      const astro = state.things.get(player.thingId);
+      if (!astro || astro.body !== body || astro.holder !== 0 || astro.health <= 0) continue;
+      if (gameColony_newCrew(state, minute, astro)) return;
+    }
   }
 }
 
@@ -73,7 +110,10 @@ function gameStory_storm(state: GameState, minute: number): void {
 
 function gameStory_eruption(state: GameState, minute: number): void {
   const salt = state.here * 64; // each simulated planet rolls its own
-  if (state.planet.layers < 2 || gameStory_roll(state, minute, 2 + salt) >= gameStory_TUNING.eruptionChance) return;
+  const doomed = state.header.doomBody === state.here;
+  if (state.planet.layers < 2 && !doomed) return;
+  const chance = gameStory_TUNING.eruptionChance * (doomed ? gameStory_TUNING.doomEruptions : 1);
+  if (gameStory_roll(state, minute, 2 + salt) >= chance) return;
   const grid = state.grid;
   const cell = gameRandom_below(grid.cellCount, state.header.seed, minute, 3 + salt, gameRandom_PURPOSE.story);
   const area = hexGrid_ring(grid, cell, gameStory_TUNING.eruptionRings);
@@ -92,15 +132,55 @@ function gameStory_eruption(state: GameState, minute: number): void {
   }
 }
 
-function gameStory_explosion(state: GameState, minute: number, planets: number[]): void {
+/** After a while, a planet's core may become unstable (5 minutes' warning), then the planet explodes. Any body, the crew's too. */
+function gameStory_explosion(state: GameState, minute: number): void {
   const h = state.header;
-  if (minute < gameStory_TUNING.explosionAfterMinutes || h.destroyed !== 0) return;
-  if (gameStory_roll(state, minute, 4) >= gameStory_TUNING.explosionChance) return;
-  // Never a planet with crew on it, nor the ship's.
-  const candidates = state.system.bodies.filter((b) => b.kind !== 'star' && !planets.includes(b.index + 1) && b.index + 1 !== h.planetBody);
+  const T = gameStory_TUNING;
+  if (h.doomBody) {
+    if (h.activeTicks >= h.doomTick) gameStory_explode(state, h.doomBody - 1);
+    else gameState_event(state, gameEvents_KIND.doom, h.doomBody - 1, Math.ceil((h.doomTick - h.activeTicks) / T.everyTicks));
+    return;
+  }
+  if (minute < T.explosionAfterMinutes || h.destroyed !== 0) return; // at most one per game
+  if (gameStory_roll(state, minute, 4) >= T.explosionChance) return;
+  const candidates = state.system.bodies.filter((b) => b.kind !== 'star');
   if (candidates.length === 0) return;
   const body = candidates[gameRandom_below(candidates.length, h.seed, minute, 5, gameRandom_PURPOSE.story)];
-  h.destroyed |= 1 << body.index;
-  for (const thing of [...state.things.values()]) if (thing.body === body.index + 1) gameRules_removeThing(state, thing.id);
-  gameState_event(state, gameEvents_KIND.explosion, body.index);
+  h.doomBody = body.index + 1;
+  h.doomTick = h.activeTicks + T.doomMinutes * T.everyTicks;
+  gameState_event(state, gameEvents_KIND.doom, body.index, T.doomMinutes);
+}
+
+/** The planet is gone: crew members on it die (the game ends); everything else on it is lost. The flying ship escapes. */
+function gameStory_explode(state: GameState, index: number): void {
+  const h = state.header;
+  const body = index + 1;
+  h.destroyed |= 1 << index;
+  h.doomBody = 0;
+  h.doomTick = 0;
+  const ship = [...state.things.values()].find((t) => thingTypes_get(t.type).key === 'ship');
+  const flying = h.shipMode === 1 && ship ? gameStory_carried(state, ship.id) : new Set<number>();
+  for (const thing of [...state.things.values()]) {
+    if (thing.body !== body || flying.has(thing.id) || !state.things.has(thing.id)) continue;
+    if (lifeRelations_isCrew(state, thing.id)) {
+      if (thing.health > 0) gameRules_kill(state, thing);
+      continue;
+    }
+    if (thing.holder === 0 || !lifeRelations_isCrew(state, thing.holder)) gameRules_removeThing(state, thing.id);
+  }
+  gameState_event(state, gameEvents_KIND.explosion, index);
+}
+
+/** A thing and everything it carries, at any depth. */
+function gameStory_carried(state: GameState, rootId: number): Set<number> {
+  const ids = new Set<number>([rootId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const t of state.things.values()) if (t.holder !== 0 && ids.has(t.holder) && !ids.has(t.id)) {
+      ids.add(t.id);
+      grew = true;
+    }
+  }
+  return ids;
 }

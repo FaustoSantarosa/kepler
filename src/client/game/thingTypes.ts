@@ -75,6 +75,9 @@ export const thingTypes_FIXED: readonly ThingTypesDef[] = [
   thingTypes_def({ key: 'robot', intelligence: 3, maxHealth: 12, height: 80, standable: false, size: 'large', turnSteps: 12, deathResult: 'copper', deathCount: 2 }),
   // A tuft of leaves. Life, but inert like a rock (intelligence 0): it does not grow or spread; wind is drawn only.
   thingTypes_def({ key: 'grass', maxHealth: 1, height: 4, size: 'small', hitDamage: 0, floats: true }),
+  // The colony's dome and another crew's ship (phase 10): breathable at half health or more, like the crew's ship.
+  thingTypes_def({ key: 'base', maxHealth: 15, height: 150, standable: false, size: 'large', footprint: 2, breathable: true, deathResult: 'beam', deathCount: 3 }),
+  thingTypes_def({ key: 'otherShip', maxHealth: 15, height: 200, standable: false, size: 'large', footprint: 2, breathable: true, deathResult: 'copper', deathCount: 3 }),
 ];
 
 let table: ThingTypesDef[] = [...thingTypes_FIXED];

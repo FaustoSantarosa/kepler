@@ -96,6 +96,26 @@ export function renderShapes_build(typeKey: string, look?: RenderShapesLook): TH
       }
       break;
     }
+    case 'otherShip': {
+      g.add(renderShapes_mesh(new THREE.CylinderGeometry(0.6, 1.2, 2.6, 8), 0xc9ced6, 1.3));
+      g.add(renderShapes_mesh(new THREE.ConeGeometry(0.6, 0.9, 8), 0x2f6fb0, 3.05));
+      for (let i = 0; i < 3; i++) {
+        const leg = renderShapes_mesh(new THREE.BoxGeometry(0.12, 0.9, 0.5), 0x8a9099, 0.45);
+        leg.position.set(Math.cos((i * Math.PI * 2) / 3 + 0.5) * 1.2, 0.45, Math.sin((i * Math.PI * 2) / 3 + 0.5) * 1.2);
+        g.add(leg);
+      }
+      break;
+    }
+    case 'base': {
+      // The colony: a dome on a ring wall, an antenna, a lit door.
+      g.add(renderShapes_mesh(new THREE.SphereGeometry(1.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xe8e2d0, 0.35));
+      g.add(renderShapes_mesh(new THREE.CylinderGeometry(1.55, 1.6, 0.4, 16), 0x9a948a, 0.2));
+      g.add(renderShapes_mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 5), 0x6a6f76, 2.3));
+      const door = renderShapes_mesh(new THREE.BoxGeometry(0.5, 0.7, 0.1), 0xffd27a, 0.35, { emissive: 0x805010 });
+      door.position.z = 1.5;
+      g.add(door);
+      break;
+    }
     case 'wood': g.add(renderShapes_mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 5).rotateZ(Math.PI / 2), 0x8b5a2b, 0.06)); break;
     case 'spark': g.add(renderShapes_mesh(new THREE.OctahedronGeometry(0.06), 0xffe066, 0.1, { emissive: 0xffaa00 })); break;
     case 'torch': {

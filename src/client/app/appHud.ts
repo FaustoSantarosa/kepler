@@ -114,10 +114,11 @@ export function appHud_frame(time: number, context: AppHudContext): void {
     { label: 'radiation', value: suit.radiation / 9, text: `${suit.radiation}/9`, broken: false, danger: suit.radiation >= 5 },
     { label: 'fuel', value: suit.fuel / suit.fuelMax, text: `${Math.round((suit.fuel * 100) / suit.fuelMax)}%`, broken: false, danger: false },
   ];
-  const alerts: UiTextId[] = [];
-  if (!suit.helmetOn) alerts.push('helmetOff');
-  if (suit.suitBroken) alerts.push('suitBroken');
-  if (suit.immobile) alerts.push('noOxygen');
+  const alerts: string[] = [];
+  if (suit.coreWarning) alerts.push(uiText_t('coreWarning', { minutes: suit.coreWarning }));
+  if (!suit.helmetOn) alerts.push(uiText_t('helmetOff'));
+  if (suit.suitBroken) alerts.push(uiText_t('suitBroken'));
+  if (suit.immobile) alerts.push(uiText_t('noOxygen'));
   hudScreen_show({
     minutes: appHud_minutes(state),
     meters,
@@ -134,6 +135,9 @@ export function appHud_frame(time: number, context: AppHudContext): void {
 export function appHud_minutes(state: GameState): number {
   return Math.floor(state.header.activeTicks / 20 / 60);
 }
+
+/** Radio lines at the start, by gameColony_RADIO. */
+const RADIO: UiTextId[] = ['radioNoColony', 'radioColony', 'radioRuin', 'radioCrew'];
 
 /** Notable events become short lines (names of players where known). */
 function appHud_log(state: GameState, event: PeerProtocolEvent): void {
@@ -155,6 +159,8 @@ function appHud_log(state: GameState, event: PeerProtocolEvent): void {
     [K.storm]: `⚡ ${uiText_t(event.a ? 'stormStart' : 'stormEnd')}`,
     [K.eruption]: `▲ ${uiText_t('eruption')}`,
     [K.explosion]: `✸ ${uiText_t('explosion', { body: state.system.bodies[event.a]?.name ?? '?' })}`,
+    [K.arrival]: `🚀 ${uiText_t(event.b ? 'newCrewCrash' : 'newCrewLanded')}`,
+    [K.radio]: `📻 ${uiText_t(RADIO[event.a] ?? 'radioCrew', { body: state.system.bodies[event.b]?.name ?? '?' })}`,
   };
   const line = lines[event.kind];
   if (!line) return;

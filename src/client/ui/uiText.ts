@@ -62,6 +62,13 @@ const EN = {
   stormEnd: 'The storm is over',
   eruption: 'An eruption shook the planet',
   explosion: '{body} exploded',
+  coreWarning: 'CORE WILL EXPLODE IN {minutes} MIN — leave this planet',
+  newCrewLanded: 'Another human ship just landed nearby',
+  newCrewCrash: 'Another human ship crash-landed nearby',
+  radioNoColony: 'Radio: silence. The colony has not been founded yet',
+  radioColony: 'Radio: the colony answers from {body}',
+  radioRuin: 'Radio: only an old automatic beacon from the colony on {body}',
+  radioCrew: 'Radio: a stranded crew calls from {body}',
   aboardHint: 'In the ship · L take off (whoever is aboard) · J/K get out · fuel {fuel} (a battery tapped on the ship adds fuel)',
   flightHint: 'Flying · W thrust · S brake · Q/E turn · L up · fuel {fuel} · {body} {distance} u · speed {speed}',
 };
@@ -128,6 +135,13 @@ const ES: Record<UiTextKey, string> = {
   stormEnd: 'Pasó la tormenta',
   eruption: 'Una erupción sacudió el planeta',
   explosion: '{body} explotó',
+  coreWarning: 'EL NÚCLEO EXPLOTARÁ EN {minutes} MIN — dejen este planeta',
+  newCrewLanded: 'Otra nave humana acaba de aterrizar cerca',
+  newCrewCrash: 'Otra nave humana se estrelló cerca',
+  radioNoColony: 'Radio: silencio. La colonia aún no fue fundada',
+  radioColony: 'Radio: la colonia responde desde {body}',
+  radioRuin: 'Radio: solo una vieja baliza automática de la colonia en {body}',
+  radioCrew: 'Radio: una tripulación varada llama desde {body}',
   aboardHint: 'En la nave · L despegar (quien esté a bordo) · J/K salir · combustible {fuel} (una batería tocando la nave añade combustible)',
   flightHint: 'Volando · W empuje · S freno · Q/E girar · L arriba · combustible {fuel} · {body} {distance} u · velocidad {speed}',
 };
@@ -155,7 +169,8 @@ const THINGS_ES: Record<string, string> = {
   astronaut: 'astronauta', rock: 'roca', boulder: 'peñasco', tree: 'árbol', menhir: 'menhir', dust: 'polvo', tank: 'tanque',
   ductTape: 'cinta', helmet: 'casco', backpack: 'mochila', battery: 'batería', fruit: 'fruta', redBerry: 'baya roja',
   healRoot: 'raíz curativa', oxygenBubble: 'burbuja de oxígeno', copper: 'cobre', ship: 'nave', wood: 'madera', spark: 'chispa',
-  torch: 'antorcha', jetpack: 'mochila cohete', beam: 'viga', robot: 'robot', grass: 'hierba',
+  torch: 'antorcha', jetpack: 'mochila cohete', beam: 'viga', robot: 'robot', grass: 'hierba', base: 'base de la colonia',
+  otherShip: 'otra nave',
 };
 
 /** A thing type's display name ("ductTape" -> "duct tape"). Generated species pass their own name. */

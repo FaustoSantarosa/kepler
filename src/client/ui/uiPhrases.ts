@@ -1,6 +1,6 @@
 // @file What NPCs say in their text bubbles (robots, intelligent beings), in English and Spanish. Ids match gameRobot_PHRASE.
 //
-// Templates driven by state, not free text (LIFE.md §9). {thing} is replaced by a thing's name when the phrase names one.
+// Ids 20+ are other humans' (lifeHumans_PHRASE). Templates driven by state, not free text (LIFE.md §9). {thing} is replaced by a thing's name when the phrase names one.
 import { uiText_language } from './uiText';
 
 const EN: Record<number, string> = {
@@ -23,6 +23,12 @@ const EN: Record<number, string> = {
   17: 'Touchdown.',
   18: 'Battery in: fuel added.',
   19: 'The fuel tank is full.',
+  20: 'Welcome to the colony.',
+  21: 'I need oxygen…',
+  22: 'Take some of my oxygen.',
+  23: 'Give me your oxygen!',
+  24: 'We have been here too long. Help us.',
+  25: 'We just landed. Who are you?',
 };
 
 const ES: Record<number, string> = {
@@ -45,6 +51,12 @@ const ES: Record<number, string> = {
   17: 'Aterrizaje.',
   18: 'Batería cargada: combustible añadido.',
   19: 'El tanque de combustible está lleno.',
+  20: 'Bienvenidos a la colonia.',
+  21: 'Necesito oxígeno…',
+  22: 'Toma algo de mi oxígeno.',
+  23: '¡Dame tu oxígeno!',
+  24: 'Llevamos demasiado tiempo aquí. Ayúdennos.',
+  25: 'Acabamos de aterrizar. ¿Quiénes son?',
 };
 
 /** The bubble text for a phrase id, with the named thing (already translated) filled in. */

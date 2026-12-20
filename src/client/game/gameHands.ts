@@ -3,7 +3,8 @@
 // Hands are slots on the astronaut: left (J) and right (K). A two-handed thing sits in the left slot and fills both.
 import { gameShip_board, gameShip_refuel } from './gameShip';
 import { gameRobot_receive } from './gameRobot';
-import { config_OXYGEN_TRANSFER, config_STORAGE_CAPACITY, config_THROW_MAX_HOPS } from '../../shared/config';
+import { gameColony_isNpc, gameColony_receive, gameColony_relation } from './gameColony';
+import { config_STORAGE_CAPACITY, config_THROW_MAX_HOPS } from '../../shared/config';
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_at, gameState_blocked, gameState_event, gameState_heldBy, gameState_inSlot, gameState_setHolder } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
@@ -56,6 +57,10 @@ export function gameHands_tap(state: GameState, astro: GameStateThing, hand: Gam
     gameRobot_receive(state, astro, target, held); // giving: the robot says thanks, or that it cannot use it
     return;
   }
+  if (held && target && gameColony_isNpc(state, target) && target.health > 0) {
+    gameColony_receive(state, astro, target, held); // giving to another human: food, tanks, batteries, tape
+    return;
+  }
   if (held) {
     gameHands_useHeld(state, astro, held, target);
     return;
@@ -74,7 +79,10 @@ export function gameHands_tap(state: GameState, astro: GameStateThing, hand: Gam
   if (!target) return;
   const targetType = thingTypes_get(target.type);
   if (targetType.key === 'astronaut') {
-    gameSuit_transferOxygen(state, astro, target, config_OXYGEN_TRANSFER);
+    const before = state.events.length;
+    const gave = gameSuit_transferOxygen(state, astro, target);
+    // Another human: sharing oxygen is help; taking it from one who is not a friend is not.
+    if (state.events.length > before && gameColony_isNpc(state, target)) gameColony_relation(target, gave ? 1 : target.relation >= 9 ? 0 : -1);
     return;
   }
   if (targetType.size !== 'large' && gameHands_canHold(state, astro, target)) {

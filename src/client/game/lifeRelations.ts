@@ -27,6 +27,7 @@ export function lifeRelations_isCrew(state: GameState, id: number): boolean {
 /** A crew member hurt a living thing: its relation drops (by anger), and so does that of its kin nearby. */
 export function lifeRelations_hurt(state: GameState, target: GameStateThing, byId: number): void {
   if (!lifeRelations_isCrew(state, byId)) return;
+  if (thingTypes_get(target.type).key === 'astronaut') return lifeRelations_hurtHuman(state, target);
   const species = lifeRelations_species(state, target);
   if (!species || species.intelligence < 2) return;
   lifeRelations_change(target, -(1 + Math.floor(species.anger / 3)));
@@ -44,6 +45,18 @@ export function lifeRelations_shared(state: GameState, receiver: GameStateThing,
   const species = lifeRelations_species(state, receiver);
   if (!species || species.intelligence < 2) return;
   lifeRelations_change(receiver, 1 + Math.floor(species.empathy / 3));
+}
+
+/** Another human (an NPC astronaut, thing.species = its group) hurt by the crew: −2, and −1 for its group nearby. */
+function lifeRelations_hurtHuman(state: GameState, target: GameStateThing): void {
+  if (lifeRelations_isCrew(state, target.id)) return; // crew members hold no relation to their own crew
+  lifeRelations_change(target, -2);
+  for (const cell of hexGrid_ring(state.grid, target.cell, lifeRelations_RANGE.contagionRings)) {
+    for (const id of gameState_at(state, target.layer, cell)) {
+      const kin = state.things.get(id);
+      if (kin && kin.id !== target.id && kin.type === target.type && kin.species === target.species && kin.health > 0) lifeRelations_change(kin, -1);
+    }
+  }
 }
 
 function lifeRelations_change(thing: GameStateThing, amount: number): void {

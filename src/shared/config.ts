@@ -63,8 +63,6 @@ export const config_DUCK_TICKS = 6;
 export const config_THROW_MAX_HOPS = 6;
 /** How many small things the storage backpack holds. */
 export const config_STORAGE_CAPACITY = 8;
-/** Oxygen moved per tap between astronauts / added per recharge tap. */
-export const config_OXYGEN_TRANSFER = 300;
 
 /** Public STUN server: lets WebRTC find each player's public address so browsers can talk directly. */
 export const config_ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];

@@ -37,6 +37,9 @@ export const gameEvents_KIND = {
   eruption: 32, // a = cell
   storm: 33, // a = 1 start / 0 end
   explosion: 34, // a = body index
+  arrival: 35, // a = the new crew's ship, b = 1 crash-landed
+  radio: 36, // a = what was heard (gameColony_RADIO), b = body index
+  doom: 37, // a = body index whose core will explode, b = minutes left
 } as const;
 
 const NAMES = Object.fromEntries(Object.entries(gameEvents_KIND).map(([name, kind]) => [kind, name]));

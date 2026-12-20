@@ -16,7 +16,8 @@ export interface HudScreenMeter {
 export interface HudScreenView {
   minutes: number;
   meters: HudScreenMeter[];
-  alerts: UiTextId[];
+  /** Alert lines, already in the player's language. */
+  alerts: string[];
   leftHand: string;
   rightHand: string;
   stored: string[];
@@ -49,7 +50,7 @@ export function hudScreen_show(view: HudScreenView): void {
       return `<div class="meter"><span class="meter-label">${uiText_t(m.label)}</span>${bar}</div>`;
     })
     .join('');
-  const alerts = view.alerts.map((a) => `<div class="alert">${uiText_t(a)}</div>`).join('');
+  const alerts = view.alerts.map((a) => `<div class="alert">${a}</div>`).join('');
   const stored = view.stored.length ? `<div class="stored">${uiText_t('storage')}: ${view.stored.map(hudScreen_escape).join(', ')}</div>` : '';
   root.innerHTML = `
     <div class="hud-top"><span class="minutes">${view.minutes} ${uiText_t('minutes')}</span></div>

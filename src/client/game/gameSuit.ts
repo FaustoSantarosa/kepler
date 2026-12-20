@@ -83,19 +83,20 @@ export function gameSuit_eat(state: GameState, astro: GameStateThing, food: Game
   gameState_event(state, gameEvents_KIND.eat, astro.id, food.type);
 }
 
-/** Empty hand on another astronaut: give oxygen if they have less (or none), otherwise take some. */
-export function gameSuit_transferOxygen(state: GameState, astro: GameStateThing, other: GameStateThing, amount: number): void {
+/** Empty hand on another astronaut: both tanks end level (400 and 100 → 250 each); returns true when this astronaut gave. */
+export function gameSuit_transferOxygen(state: GameState, astro: GameStateThing, other: GameStateThing): boolean {
   const mine = gameState_inSlot(state, astro.id, gameState_SLOT.tank);
   const theirs = gameState_inSlot(state, other.id, gameState_SLOT.tank);
-  if (!mine || !theirs) return;
+  if (!mine || !theirs) return false;
   const give = theirs.value < mine.value;
   const from = give ? mine : theirs;
   const to = give ? theirs : mine;
-  const moved = Math.min(amount, from.value, gameWorld_FULL.oxygen - to.value);
-  if (moved <= 0) return;
+  const moved = Math.floor((from.value - to.value) / 2);
+  if (moved <= 0) return false;
   from.value -= moved;
   to.value += moved;
   gameState_event(state, gameEvents_KIND.oxygenGiven, give ? astro.id : other.id, give ? other.id : astro.id, moved);
+  return give;
 }
 
 /**

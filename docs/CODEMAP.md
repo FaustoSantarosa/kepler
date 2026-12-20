@@ -98,6 +98,7 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | Change the crash and difficulty | `src/client/game/gameCrash.ts` |
 | Change save files / loading | `src/client/game/gameSave.ts` (format), `src/client/app/appSave.ts` (download, mail, seats) |
 | Change species generation / behavior / relations | `src/client/game/lifeSpecies.ts`, `lifeBrain.ts`, `lifeRelations.ts`; view them in the biota lab (`npm run lab` → `/biota.html`) |
+| Change other humans: the colony and other crews by arrival time, the new crew landing, NPC astronauts' behavior | `src/client/game/gameColony.ts` (plan from the seed, placement, gifts; tunables `gameColony_TUNING`), `lifeHumans.ts` (behavior, phrases 20+); story timing in `gameStory.ts`; texts `src/client/ui/uiPhrases.ts`, `uiText.ts` |
 | Change the robot / NPC speech | `src/client/game/gameRobot.ts` (rules, phrase ids), `src/client/ui/uiPhrases.ts` (texts), `src/client/app/appBubbles.ts` |
 | Change ship flight, boarding, landing, travel, refuelling | `src/client/game/gameShip.ts`, `gameTravel.ts`; ship numbers are header fields in `src/shared/peerProtocol.ts` |
 | Change the space view (flying aboard) | frame and sky: `appView_frame` in `src/client/app/appView.ts`, `gameView_sky` / `gameView_frameTurn`; true-scale bodies `renderSky_trueScale`; camera `src/client/render/renderCamera.ts`; labels and heading line `renderMarkers.ts` |

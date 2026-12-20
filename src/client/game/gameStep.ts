@@ -14,6 +14,7 @@ import { gameState_SLOT, gameState_at, gameState_blocked, gameState_event, gameS
 import { gameShip_control, gameShip_tick } from './gameShip';
 import { gameRobot_tick } from './gameRobot';
 import { lifeBrain_hovers, lifeBrain_tick } from './lifeBrain';
+import { lifeHumans_tick } from './lifeHumans';
 import { gameStory_tick } from './gameStory';
 import { gameSurvival_tick } from './gameSurvival';
 import { gamePause_tick } from './gamePause';
@@ -59,10 +60,11 @@ function gameStep_players(state: GameState): void {
   }
 }
 
-/** Everything else on the entered planet: life, the robot, thrown and falling things, survival. */
+/** Everything else on the entered planet: life, other humans, the robot, thrown and falling things, survival. */
 function gameStep_planet(state: GameState): void {
   const gravity = state.header.tick % state.planet.gravityEvery === 0 ? state.planet.gravity : 0;
   lifeBrain_tick(state);
+  lifeHumans_tick(state);
   gameRobot_tick(state);
 
   for (const thing of [...state.things.values()]) {

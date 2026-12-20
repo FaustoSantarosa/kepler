@@ -12,7 +12,8 @@
 - `gameGrass.ts` — each planet's grass kinds from the seed (0–3: blades, height, bend, tips, colors, grounds) and tufts per cell; never stored.
 - `gameRobot.ts` — the ship's robot: takes given things, repairs the ship, crafts, speaks (phrase ids).
 - `gameShip.ts` — board/leave, take-off, XYZ flight with gravity, landing. `gameTravel.ts` — the ship landing on another planet (moving what is aboard, first-visit fill). `gamePlanets.ts` — split crew: which planets are simulated, loading and entering each planet's world (decision 0011).
-- `gameStory.ts` — story over time: desperation, interference storms, eruptions, a planet exploding.
+- `gameStory.ts` — story over time: desperation, interference storms, eruptions, a planet exploding (5 minutes' warning), the new crew's landing, the start radio.
+- `gameColony.ts` — other humans from the seed: when the crew arrived (before / during / long after the colony), the colony and stranded crews on their planets, a new crew landing, gifts to them. `lifeHumans.ts` — NPC astronauts' behavior (oxygen, home, share / take oxygen, follow, hit, speech).
 - `gameSave.ts` — save files: the keyframe in base64; seats when loading.
 - `gameSync.ts` — keyframe / motion / events for the network; a guest's copy. `gameView.ts` — plain data for drawing.
 

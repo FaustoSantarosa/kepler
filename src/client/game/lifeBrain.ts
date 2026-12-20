@@ -172,8 +172,8 @@ function lifeBrain_eat(state: GameState, thing: GameStateThing, food: GameStateT
   thing.hunger = Math.max(0, thing.hunger - 20);
 }
 
-/** One hop toward (sign 1) or away from (sign −1) a cell, where the species can live. */
-function lifeBrain_step(state: GameState, thing: GameStateThing, species: LifeSpeciesDef, toward: number, sign: 1 | -1): void {
+/** One hop toward (sign 1) or away from (sign −1) a cell, where the species can live (no species: a walker on land or sea bottom). */
+export function lifeBrain_step(state: GameState, thing: GameStateThing, species: LifeSpeciesDef | undefined, toward: number, sign: 1 | -1): void {
   const grid = state.grid;
   const count = grid.neighborCount[thing.cell];
   const here = hexGrid_distance2(grid, thing.cell, toward);
@@ -181,9 +181,9 @@ function lifeBrain_step(state: GameState, thing: GameStateThing, species: LifeSp
   let bestGain = 0;
   for (let k = 0; k < count; k++) {
     const next = grid.neighbors[thing.cell * 6 + k];
-    if (next < 0 || !lifePlace_fits(state, species, next) || gameState_blocked(state, thing.layer, next, thing.id)) continue;
+    if (next < 0 || (species && !lifePlace_fits(state, species, next)) || gameState_blocked(state, thing.layer, next, thing.id)) continue;
     const ground = gameState_groundAt(state, thing.layer, next, thing.id);
-    if (species.habitat === 'land' && ground - thing.z > config_STEP_UP) continue;
+    if ((!species || species.habitat === 'land') && ground - thing.z > config_STEP_UP) continue;
     const gain = sign * (here - hexGrid_distance2(grid, next, toward));
     if (next === toward && sign > 0 && toward !== thing.cell) {
       bestSlot = k;
@@ -199,8 +199,8 @@ function lifeBrain_step(state: GameState, thing: GameStateThing, species: LifeSp
   thing.facing = hexGrid_wrap(hexGrid_neighborAngle(grid, thing.cell, bestSlot)) & ~1;
   gameState_moveTo(state, thing, next);
   const ground = gameState_groundAt(state, thing.layer, next, thing.id);
-  if (species.habitat === 'air') thing.z = ground + lifePlace_FLY_HEIGHT;
-  else if (species.habitat === 'sea') thing.z = Math.max(ground, Math.min(thing.z, state.planet.seaLevel - 20));
+  if (species?.habitat === 'air') thing.z = ground + lifePlace_FLY_HEIGHT;
+  else if (species?.habitat === 'sea') thing.z = Math.max(ground, Math.min(thing.z, state.planet.seaLevel - 20));
   else if (thing.z < ground) thing.z = ground;
 }
 
@@ -239,7 +239,7 @@ function lifeBrain_counts(state: GameState): Map<number, number> {
 }
 
 /** The nearest living crew astronaut within sense range. */
-function lifeBrain_nearestCrew(state: GameState, thing: GameStateThing): GameStateThing | undefined {
+export function lifeBrain_nearestCrew(state: GameState, thing: GameStateThing): GameStateThing | undefined {
   let best: GameStateThing | undefined;
   let bestDist = Infinity;
   for (const player of state.players.values()) {
@@ -256,11 +256,11 @@ function lifeBrain_nearestCrew(state: GameState, thing: GameStateThing): GameSta
 }
 
 /** Approximate hop count between two cells (adjacent ≈ 1). */
-function lifeBrain_hops(state: GameState, a: number, b: number): number {
+export function lifeBrain_hops(state: GameState, a: number, b: number): number {
   return Math.round(Math.sqrt(hexGrid_distance2(state.grid, a, b) / 256));
 }
 
-function lifeBrain_faceToward(state: GameState, thing: GameStateThing, cell: number): number {
+export function lifeBrain_faceToward(state: GameState, thing: GameStateThing, cell: number): number {
   const grid = state.grid;
   for (let k = 0; k < grid.neighborCount[thing.cell]; k++) {
     if (grid.neighbors[thing.cell * 6 + k] === cell) return hexGrid_wrap(hexGrid_neighborAngle(grid, thing.cell, k)) & ~1;

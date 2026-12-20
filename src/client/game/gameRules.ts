@@ -4,7 +4,7 @@ import { gameState_event, gameState_heldBy, gameState_remove, gameState_setHolde
 import { gameEvents_KIND } from './gameEvents';
 import { gameRecipes_craft, gameRecipes_fusion } from './gameRecipes';
 import { hexGrid_ring } from './hexGrid';
-import { lifeRelations_hurt } from './lifeRelations';
+import { lifeRelations_hurt, lifeRelations_isCrew } from './lifeRelations';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
 /** Lowers health; at 0 the thing dies. `by` = who did it (0 = nobody). */
@@ -17,7 +17,7 @@ export function gameRules_damage(state: GameState, thing: GameStateThing, amount
 }
 
 /**
- * Death: the thing turns into its death result. An astronaut is never removed: it stays (the game freezes on it).
+ * Death: the thing turns into its death result. An astronaut is never removed: it stays (a crew member's death freezes the game).
  * Things it held fall where it was.
  */
 export function gameRules_kill(state: GameState, thing: GameStateThing): void {
@@ -25,6 +25,12 @@ export function gameRules_kill(state: GameState, thing: GameStateThing): void {
   thing.health = 0;
   gameState_event(state, gameEvents_KIND.death, thing.id, thing.type);
   if (type.key === 'astronaut') {
+    // A crew member's death ends the game; another human's body just stays (what it held falls).
+    if (!lifeRelations_isCrew(state, thing.id)) {
+      const at = gameRules_worldCell(state, thing);
+      for (const held of gameState_heldBy(state, thing.id)) gameState_setHolder(state, held, 0, 0, at);
+      return;
+    }
     if (!state.header.gameOver) {
       state.header.gameOver = 1;
       state.header.deadThingId = thing.id;
