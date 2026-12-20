@@ -1,6 +1,6 @@
 # client/ui — the HTML overlay
 
-**What lives here:** `menuScreen.ts` builds the start screen (nickname, Flight solo, Wait for crew), the crew waiting room (member list, copy link, launch button), the in-flight bar (Abort mission, Leave) and the message toast.
+**What lives here:** `menuScreen.ts` builds the start screen (nickname, Flight solo, Wait for crew), the crew waiting room (member list, copy link, launch button), the in-flight bar (Abort mission, Leave) and the message toast. `voiceButton.ts` is the small mic button (on / muted / no mic) shown while in a crew.
 
 **May import:** `shared`.
 **Used by:** `client/app`.

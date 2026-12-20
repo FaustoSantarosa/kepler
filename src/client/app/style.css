@@ -29,3 +29,6 @@ button:disabled { opacity: 0.4; cursor: default; }
 .flight-bar .hint { opacity: 0.6; }
 
 .message { position: absolute; bottom: 20px; max-width: 90vw; padding: 10px 14px; border-radius: 8px; background: #2b3a8a; word-break: break-all; }
+
+.voice-button { position: absolute; bottom: 12px; left: 12px; padding: 6px 10px; font-size: 13px; }
+.voice-button.muted { background: #8a2b3a; }

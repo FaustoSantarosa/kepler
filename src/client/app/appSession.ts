@@ -24,6 +24,7 @@ import {
 } from './appFlight';
 import { appPeers_acceptsSignal, appPeers_sync } from './appPeers';
 import { appView_frame } from './appView';
+import { appVoice_leave, appVoice_start } from './appVoice';
 import { localMemory_getNickname, localMemory_getRejoinToken, localMemory_setNickname, localMemory_setRejoinToken } from './localMemory';
 import { urlFlags_read, urlFlags_roomLink, urlFlags_setPlace } from './urlFlags';
 
@@ -51,6 +52,7 @@ export function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLE
   });
   peerLink_setEvents({ onOpen: appFlight_onPeerOpen, onMessage: appFlight_onPeerMessage, onClose: appFlight_onPeerClosed });
   lobbySocket_subscribe(appSession_onServerMessage);
+  appVoice_start(uiContainer);
   requestAnimationFrame(appSession_frame);
 
   const flags = urlFlags_read();
@@ -100,6 +102,7 @@ function appSession_onServerMessage(message: ProtocolServerMessage): void {
       menuScreen_showMessage(message.reason === 'abort' ? 'Mission aborted. Back to the waiting room.' : 'Game over. Back to the waiting room.');
       break;
     case 'signal':
+      if (message.data.voice) break; // voice mesh links: appVoice handles those
       if (room && appPeers_acceptsSignal(room, myId, message.from)) peerLink_handleSignal(message.from, message.data);
       break;
     case 'error':
@@ -176,6 +179,7 @@ function appSession_leaveCrew(): void {
   if (mode !== 'crew') return;
   lobbySocket_send({ t: 'leaveRoom' });
   peerLink_closeAll();
+  appVoice_leave();
   room = null;
 }
 

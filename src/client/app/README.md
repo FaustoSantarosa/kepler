@@ -5,6 +5,7 @@
 - `appSession.ts` — the conductor: reads the link, handles menu clicks and server messages, picks the mode (start / solo / crew) and the screen.
 - `appFlight.ts` — the running flight in this browser: host tick or guest tick, host handover mid-flight, idle members.
 - `appPeers.ts` — keeps WebRTC links matching the crew (host ↔ each online member).
+- `appVoice.ts` — the crew voice call: links follow the crew, microphone, mute, effect updates. `appVoiceMix.ts` — how one member's voice sounds to this listener (helmets, comm health, distance, interference).
 - `urlFlags.ts` — the address bar: `?room=<id>`, test flags like `?solo`.
 - `localMemory.ts` — what the browser remembers: nickname, rejoin tokens.
 - `style.css` — looks of the HTML overlay.
