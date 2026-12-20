@@ -41,6 +41,7 @@ import { appView_frame } from './appView';
 import { appHud_actions, appHud_frame, appHud_loadBindings } from './appHud';
 import { hudScreen_mount } from '../ui/hudScreen';
 import { pauseScreen_mount } from '../ui/pauseScreen';
+import { appVoice_leave, appVoice_start } from './appVoice';
 import { localMemory_getNickname, localMemory_getRejoinToken, localMemory_setNickname, localMemory_setRejoinToken } from './localMemory';
 import { urlFlags_read, urlFlags_roomLink, urlFlags_seatLink, urlFlags_setPlace } from './urlFlags';
 
@@ -64,7 +65,7 @@ export function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLE
     onLaunch: appSession_launch,
     onMakeHost: (memberId) => lobbySocket_send({ t: 'makeHost', memberId }),
     onLeave: appSession_toStart,
-    onAbort: appSession_abort,
+    onAbort: () => appSession_end('abort'),
     onLoadFile: appSession_loadFile,
     onSetCrew: (crewName, difficulty) => lobbySocket_send({ t: 'setCrew', crewName, difficulty }),
   });
@@ -72,7 +73,7 @@ export function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLE
   pauseScreen_mount(
     uiContainer,
     appHud_actions({
-      onAbort: appSession_abort,
+      onAbort: () => appSession_end('abort'),
       onLeave: appSession_toStart,
       onSave: appSession_save,
       onMail: () => {
@@ -80,12 +81,13 @@ export function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLE
         if (state) appSave_mail(state);
       },
       onSaveFinal: appSession_save,
-      onBackToRoom: appSession_endAfterGameOver,
+      onBackToRoom: () => appSession_end('gameOver'),
     }),
   );
   appHud_loadBindings();
   peerLink_setEvents({ onOpen: appFlight_onPeerOpen, onMessage: appFlight_onPeerMessage, onClose: appFlight_onPeerClosed });
   lobbySocket_subscribe(appSession_onServerMessage);
+  appVoice_start(uiContainer);
   requestAnimationFrame(appSession_frame);
 
   const flags = urlFlags_read();
@@ -175,7 +177,8 @@ function appSession_onServerMessage(message: ProtocolServerMessage): void {
       menuScreen_showMessage(message.reason === 'abort' ? 'Mission aborted. Back to the waiting room.' : 'Game over. Back to the waiting room.');
       break;
     case 'signal':
-      if (room && appPeers_acceptsSignal(room, myId, message.from)) peerLink_handleSignal(message.from, message.data);
+      // Voice mesh signals (`voice: true`) are appVoice's.
+      if (!message.data.voice && room && appPeers_acceptsSignal(room, myId, message.from)) peerLink_handleSignal(message.from, message.data);
       break;
     case 'error':
       menuScreen_showMessage(message.message);
@@ -250,15 +253,10 @@ function appSession_launch(): void {
   else lobbySocket_send({ t: 'takeOff' });
 }
 
-function appSession_abort(): void {
+/** Abort, or after the end: the host takes the crew back to the waiting room (solo: back to the start screen). */
+function appSession_end(reason: 'abort' | 'gameOver'): void {
   if (mode === 'solo') appSession_toStart();
-  else lobbySocket_send({ t: 'endFlight', reason: 'abort' });
-}
-
-/** After the end: the host takes the crew back to the waiting room (solo: back to the start screen). */
-function appSession_endAfterGameOver(): void {
-  if (mode === 'solo') appSession_toStart();
-  else lobbySocket_send({ t: 'endFlight', reason: 'gameOver' });
+  else lobbySocket_send({ t: 'endFlight', reason });
 }
 
 function appSession_toStart(): void {
@@ -274,6 +272,7 @@ function appSession_leaveCrew(): void {
   if (mode !== 'crew') return;
   lobbySocket_send({ t: 'leaveRoom' });
   peerLink_closeAll();
+  appVoice_leave();
   room = null;
 }
 

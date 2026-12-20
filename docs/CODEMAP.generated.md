@@ -72,10 +72,14 @@ flowchart LR
   end
   subgraph client_input["client/input"]
     src_client_input_inputKeys_ts["inputKeys"]
+    src_client_input_inputVoiceKey_ts["inputVoiceKey"]
   end
   subgraph client_net["client/net"]
     src_client_net_lobbySocket_ts["lobbySocket"]
     src_client_net_peerLink_ts["peerLink"]
+    src_client_net_voiceEffects_ts["voiceEffects"]
+    src_client_net_voiceLink_ts["voiceLink"]
+    src_client_net_voiceMic_ts["voiceMic"]
   end
   subgraph client_render["client/render"]
     src_client_render_renderBubbles_ts["renderBubbles"]
@@ -92,6 +96,7 @@ flowchart LR
     src_client_ui_pauseScreen_ts["pauseScreen"]
     src_client_ui_uiPhrases_ts["uiPhrases"]
     src_client_ui_uiText_ts["uiText"]
+    src_client_ui_voiceButton_ts["voiceButton"]
   end
   subgraph client_app["client/app"]
     src_client_app_appBubbles_ts["appBubbles"]
@@ -102,6 +107,8 @@ flowchart LR
     src_client_app_appSave_ts["appSave"]
     src_client_app_appSession_ts["appSession"]
     src_client_app_appView_ts["appView"]
+    src_client_app_appVoice_ts["appVoice"]
+    src_client_app_appVoiceMix_ts["appVoiceMix"]
     src_client_app_localMemory_ts["localMemory"]
     src_client_app_main_ts["main"]
     src_client_app_urlFlags_ts["urlFlags"]
@@ -160,6 +167,7 @@ flowchart LR
   src_client_app_appSession_ts --> src_client_app_appHud_ts
   src_client_app_appSession_ts --> src_client_ui_hudScreen_ts
   src_client_app_appSession_ts --> src_client_ui_pauseScreen_ts
+  src_client_app_appSession_ts --> src_client_app_appVoice_ts
   src_client_app_appSession_ts --> src_client_app_localMemory_ts
   src_client_app_appSession_ts --> src_client_app_urlFlags_ts
   src_client_app_appView_ts --> src_shared_config_ts
@@ -170,6 +178,19 @@ flowchart LR
   src_client_app_appView_ts --> src_client_app_appFlight_ts
   src_client_app_appView_ts --> src_client_app_appBubbles_ts
   src_client_app_appView_ts --> src_client_app_appLooks_ts
+  src_client_app_appVoice_ts --> src_shared_protocol_ts
+  src_client_app_appVoice_ts --> src_client_input_inputVoiceKey_ts
+  src_client_app_appVoice_ts --> src_client_net_lobbySocket_ts
+  src_client_app_appVoice_ts --> src_client_net_voiceEffects_ts
+  src_client_app_appVoice_ts --> src_client_net_voiceLink_ts
+  src_client_app_appVoice_ts --> src_client_net_voiceMic_ts
+  src_client_app_appVoice_ts --> src_client_ui_voiceButton_ts
+  src_client_app_appVoice_ts --> src_client_app_appFlight_ts
+  src_client_app_appVoice_ts --> src_client_app_appVoiceMix_ts
+  src_client_app_appVoiceMix_ts --> src_client_game_gameState_ts
+  src_client_app_appVoiceMix_ts --> src_client_game_gameShip_ts
+  src_client_app_appVoiceMix_ts --> src_client_game_gameStory_ts
+  src_client_app_appVoiceMix_ts --> src_client_net_voiceEffects_ts
   src_client_app_main_ts --> src_client_app_appSession_ts
   src_client_game_gameControls_ts --> src_shared_config_ts
   src_client_game_gameControls_ts --> src_shared_peerProtocol_ts
@@ -339,6 +360,9 @@ flowchart LR
   src_client_net_peerLink_ts --> src_shared_config_ts
   src_client_net_peerLink_ts --> src_shared_protocol_ts
   src_client_net_peerLink_ts --> src_client_net_lobbySocket_ts
+  src_client_net_voiceLink_ts --> src_shared_config_ts
+  src_client_net_voiceLink_ts --> src_shared_protocol_ts
+  src_client_net_voiceLink_ts --> src_client_net_lobbySocket_ts
   src_client_render_renderLineup_ts --> src_client_render_renderShapes_ts
   src_client_render_renderSky_ts --> src_client_render_renderWorld_ts
   src_client_render_renderThings_ts --> src_client_render_renderShapes_ts
@@ -391,7 +415,7 @@ The running flight in this browser: the host simulates and broadcasts, a guest k
 - **Layer:** client/app
 - **Exports:** `appFlight_isRunning`, `appFlight_state`, `appFlight_myId`, `appFlight_isHost`, `appFlight_blockKeys`, `appFlight_startAsHost`, `appFlight_startAsGuest`, `appFlight_setHost`, `appFlight_setIdle`, `appFlight_pulseKeys`, `appFlight_onPeerOpen`, `appFlight_onPeerMessage`, `appFlight_onPeerClosed`, `appFlight_takeEvents`, `appFlight_stop`, `AppFlightPlayer`, `AppFlightOptions`
 - **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts), [src/client/game/gameRandom.ts](../src/client/game/gameRandom.ts), [src/client/game/gameSetup.ts](../src/client/game/gameSetup.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gamePause.ts](../src/client/game/gamePause.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/input/inputKeys.ts](../src/client/input/inputKeys.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts)
-- **Imported by:** [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/app/appView.ts](../src/client/app/appView.ts)
+- **Imported by:** [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/app/appVoice.ts](../src/client/app/appVoice.ts)
 
 ### [src/client/app/appHud.ts](../src/client/app/appHud.ts)
 
@@ -435,7 +459,7 @@ Glue: reads the link, handles menu clicks and server messages, and decides what 
 
 - **Layer:** client/app
 - **Exports:** `appSession_start`
-- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/hallOfFame.ts](../src/shared/hallOfFame.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/shared/protocol.ts](../src/shared/protocol.ts), [src/client/input/inputKeys.ts](../src/client/input/inputKeys.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts), [src/client/ui/menuScreen.ts](../src/client/ui/menuScreen.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appSave.ts](../src/client/app/appSave.ts), [src/client/app/appPeers.ts](../src/client/app/appPeers.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/ui/hudScreen.ts](../src/client/ui/hudScreen.ts), [src/client/ui/pauseScreen.ts](../src/client/ui/pauseScreen.ts), [src/client/app/localMemory.ts](../src/client/app/localMemory.ts), [src/client/app/urlFlags.ts](../src/client/app/urlFlags.ts)
+- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/hallOfFame.ts](../src/shared/hallOfFame.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/shared/protocol.ts](../src/shared/protocol.ts), [src/client/input/inputKeys.ts](../src/client/input/inputKeys.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts), [src/client/ui/menuScreen.ts](../src/client/ui/menuScreen.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appSave.ts](../src/client/app/appSave.ts), [src/client/app/appPeers.ts](../src/client/app/appPeers.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/ui/hudScreen.ts](../src/client/ui/hudScreen.ts), [src/client/ui/pauseScreen.ts](../src/client/ui/pauseScreen.ts), [src/client/app/appVoice.ts](../src/client/app/appVoice.ts), [src/client/app/localMemory.ts](../src/client/app/localMemory.ts), [src/client/app/urlFlags.ts](../src/client/app/urlFlags.ts)
 - **Imported by:** [src/client/app/main.ts](../src/client/app/main.ts)
 
 ### [src/client/app/appView.ts](../src/client/app/appView.ts)
@@ -446,6 +470,24 @@ Feeds the renderer: turns the flight's state into the plain scene/frame data ren
 - **Exports:** `appView_frame`, `appView_setScene`
 - **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/render/renderSky.ts](../src/client/render/renderSky.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/app/appLooks.ts](../src/client/app/appLooks.ts)
 - **Imported by:** [src/client/app/appSession.ts](../src/client/app/appSession.ts)
+
+### [src/client/app/appVoice.ts](../src/client/app/appVoice.ts)
+
+Glue for the crew voice call: mesh links follow the crew, microphone, mute, and per-speaker effects from the game.
+
+- **Layer:** client/app
+- **Exports:** `appVoice_start`, `appVoice_leave`, `appVoice_setInterference`, `appVoice_toggleMute`
+- **Imports:** [src/shared/protocol.ts](../src/shared/protocol.ts), [src/client/input/inputVoiceKey.ts](../src/client/input/inputVoiceKey.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/voiceEffects.ts](../src/client/net/voiceEffects.ts), [src/client/net/voiceLink.ts](../src/client/net/voiceLink.ts), [src/client/net/voiceMic.ts](../src/client/net/voiceMic.ts), [src/client/ui/voiceButton.ts](../src/client/ui/voiceButton.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appVoiceMix.ts](../src/client/app/appVoiceMix.ts)
+- **Imported by:** [src/client/app/appSession.ts](../src/client/app/appSession.ts)
+
+### [src/client/app/appVoiceMix.ts](../src/client/app/appVoiceMix.ts)
+
+Decides how one crew member's voice sounds to this listener, from the game state copy every browser has.
+
+- **Layer:** client/app
+- **Exports:** `appVoiceMix_NEAR_CELLS`, `appVoiceMix_FAR_CELLS`, `appVoiceMix_PLAIN`, `appVoiceMix_params`, `appVoiceMix_worldInterference`, `appVoiceMix_cellsApart`
+- **Imports:** [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameStory.ts](../src/client/game/gameStory.ts), [src/client/net/voiceEffects.ts](../src/client/net/voiceEffects.ts)
+- **Imported by:** [src/client/app/appVoice.ts](../src/client/app/appVoice.ts)
 
 ### [src/client/app/localMemory.ts](../src/client/app/localMemory.ts)
 
@@ -598,7 +640,7 @@ Ship state: boarding and leaving, take-off, free XYZ flight pulled by every body
 - **Layer:** client/game
 - **Exports:** `gameShip_TUNING`, `gameShip_PHRASE`, `gameShip_find`, `gameShip_isAboard`, `gameShip_board`, `gameShip_leave`, `gameShip_control`, `gameShip_tick`, `gameShip_radius`
 - **Imports:** [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameTravel.ts](../src/client/game/gameTravel.ts), [src/client/game/gameTrig.ts](../src/client/game/gameTrig.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts), [src/client/game/worldSystem.ts](../src/client/game/worldSystem.ts)
-- **Imported by:** [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameSetup.ts](../src/client/game/gameSetup.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts)
+- **Imported by:** [src/client/app/appVoiceMix.ts](../src/client/app/appVoiceMix.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameSetup.ts](../src/client/game/gameSetup.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts)
 
 ### [src/client/game/gameState.ts](../src/client/game/gameState.ts)
 
@@ -607,7 +649,7 @@ The flight's game state (integers only) and the basic operations every rule uses
 - **Layer:** client/game
 - **Exports:** `gameState_SLOT`, `gameState_create`, `gameState_cellKey`, `gameState_spawn`, `gameState_newSuit`, `gameState_remove`, `gameState_moveTo`, `gameState_setHolder`, `gameState_at`, `gameState_heldBy`, `gameState_inSlot`, `gameState_groundAt`, `gameState_blocked`, `gameState_event`, `gameState_reindex`, `gameState_playerThing`, `GameStateThing`, `GameStateSuit`, `GameStatePlayer`, `GameStatePlanet`, `GameState`
 - **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/worldSystem.ts](../src/client/game/worldSystem.ts), [src/client/game/lifeSpecies.ts](../src/client/game/lifeSpecies.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts)
-- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/app/appLooks.ts](../src/client/app/appLooks.ts), [src/client/app/appSave.ts](../src/client/app/appSave.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameCrash.ts](../src/client/game/gameCrash.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gamePause.ts](../src/client/game/gamePause.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/client/game/gameSetup.ts](../src/client/game/gameSetup.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameStory.ts](../src/client/game/gameStory.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/game/gameTravel.ts](../src/client/game/gameTravel.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/lifeRelations.ts](../src/client/game/lifeRelations.ts), [src/client/game/worldPlanet.ts](../src/client/game/worldPlanet.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts)
+- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/app/appLooks.ts](../src/client/app/appLooks.ts), [src/client/app/appSave.ts](../src/client/app/appSave.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/app/appVoiceMix.ts](../src/client/app/appVoiceMix.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameCrash.ts](../src/client/game/gameCrash.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gamePause.ts](../src/client/game/gamePause.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/client/game/gameSetup.ts](../src/client/game/gameSetup.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameStory.ts](../src/client/game/gameStory.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/game/gameTravel.ts](../src/client/game/gameTravel.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/lifeRelations.ts](../src/client/game/lifeRelations.ts), [src/client/game/worldPlanet.ts](../src/client/game/worldPlanet.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts)
 
 ### [src/client/game/gameStep.ts](../src/client/game/gameStep.ts)
 
@@ -625,7 +667,7 @@ Story systems over time (VISION.md, ROADMAP phase 10): desperation, interference
 - **Layer:** client/game
 - **Exports:** `gameStory_TUNING`, `gameStory_tick`, `gameStory_interference`
 - **Imports:** [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/gameRandom.ts](../src/client/game/gameRandom.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/lifeRelations.ts](../src/client/game/lifeRelations.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts)
-- **Imported by:** [src/client/game/gameStep.ts](../src/client/game/gameStep.ts)
+- **Imported by:** [src/client/app/appVoiceMix.ts](../src/client/app/appVoiceMix.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts)
 
 ### [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts)
 
@@ -771,6 +813,15 @@ Keyboard input: tracks pressed keys and turns them into the `keys` bitmask throu
 - **Imports:** [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts)
 - **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts)
 
+### [src/client/input/inputVoiceKey.ts](../src/client/input/inputVoiceKey.ts)
+
+The microphone mute key (M): reports each press. Kept out of the game keys: it never reaches the game state.
+
+- **Layer:** client/input
+- **Exports:** `inputVoiceKey_CODE`, `inputVoiceKey_start`
+- **Imports:** —
+- **Imported by:** [src/client/app/appVoice.ts](../src/client/app/appVoice.ts)
+
 ### [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts)
 
 WebSocket connection to the lobby server: connect on demand, send typed messages, subscribe to typed messages.
@@ -778,7 +829,7 @@ WebSocket connection to the lobby server: connect on demand, send typed messages
 - **Layer:** client/net
 - **Exports:** `lobbySocket_connect`, `lobbySocket_send`, `lobbySocket_subscribe`, `LobbySocketHandler`
 - **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/protocol.ts](../src/shared/protocol.ts)
-- **Imported by:** [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts)
+- **Imported by:** [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/app/appVoice.ts](../src/client/app/appVoice.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/net/voiceLink.ts](../src/client/net/voiceLink.ts)
 
 ### [src/client/net/peerLink.ts](../src/client/net/peerLink.ts)
 
@@ -788,6 +839,33 @@ WebRTC links between crew members: a fast (unreliable) and a reliable data chann
 - **Exports:** `peerLink_setEvents`, `peerLink_connectTo`, `peerLink_handleSignal`, `peerLink_send`, `peerLink_broadcast`, `peerLink_isOpen`, `peerLink_close`, `peerLink_peerIds`, `peerLink_closeAll`, `PeerLinkEvents`
 - **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/protocol.ts](../src/shared/protocol.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts)
 - **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appPeers.ts](../src/client/app/appPeers.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts)
+
+### [src/client/net/voiceEffects.ts](../src/client/net/voiceEffects.ts)
+
+Plays each remote member's voice through its own Web Audio chain: distortion, lowpass, jitter, volume.
+
+- **Layer:** client/net
+- **Exports:** `voiceEffects_resume`, `voiceEffects_attach`, `voiceEffects_set`, `voiceEffects_detach`, `voiceEffects_detachAll`, `voiceEffects_peerIds`, `VoiceEffectsParams`
+- **Imports:** —
+- **Imported by:** [src/client/app/appVoice.ts](../src/client/app/appVoice.ts), [src/client/app/appVoiceMix.ts](../src/client/app/appVoiceMix.ts)
+
+### [src/client/net/voiceLink.ts](../src/client/net/voiceLink.ts)
+
+Audio-only WebRTC mesh: one peer connection per pair of crew members, carrying each one's microphone.
+
+- **Layer:** client/net
+- **Exports:** `voiceLink_setEvents`, `voiceLink_setMic`, `voiceLink_sync`, `voiceLink_handleSignal`, `voiceLink_close`, `voiceLink_closeAll`, `voiceLink_peerIds`, `VoiceLinkEvents`
+- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/protocol.ts](../src/shared/protocol.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts)
+- **Imported by:** [src/client/app/appVoice.ts](../src/client/app/appVoice.ts)
+
+### [src/client/net/voiceMic.ts](../src/client/net/voiceMic.ts)
+
+This browser's microphone: asked for once, mutable; a missing or refused microphone is a quiet null.
+
+- **Layer:** client/net
+- **Exports:** `voiceMic_get`, `voiceMic_setMuted`, `voiceMic_isMuted`, `voiceMic_available`
+- **Imports:** —
+- **Imported by:** [src/client/app/appVoice.ts](../src/client/app/appVoice.ts)
 
 ### [src/client/render/renderBubbles.ts](../src/client/render/renderBubbles.ts)
 
@@ -897,6 +975,15 @@ UI words in English and Spanish, chosen from the browser's language. Every visib
 - **Imports:** —
 - **Imported by:** [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/ui/hudScreen.ts](../src/client/ui/hudScreen.ts), [src/client/ui/pauseScreen.ts](../src/client/ui/pauseScreen.ts), [src/client/ui/uiPhrases.ts](../src/client/ui/uiPhrases.ts)
 
+### [src/client/ui/voiceButton.ts](../src/client/ui/voiceButton.ts)
+
+The small microphone button (bottom-left corner): shows mic on / muted / no mic; reports clicks.
+
+- **Layer:** client/ui
+- **Exports:** `voiceButton_mount`, `voiceButton_show`, `VoiceButtonView`
+- **Imports:** —
+- **Imported by:** [src/client/app/appVoice.ts](../src/client/app/appVoice.ts)
+
 ### [src/lab/labBiota.ts](../src/lab/labBiota.ts)
 
 The biota lab (dev only): seed -> the run's species with their genome numbers, and their shapes on a turntable.
@@ -976,7 +1063,7 @@ Tunable numbers shared by client and server: ports, room size, planet size, spee
 - **Layer:** shared
 - **Exports:** `config_SERVER_PORT`, `config_LOBBY_PATH`, `config_MAX_PLAYERS_PER_ROOM`, `config_ROOM_ID_LENGTH`, `config_NICKNAME_MAX_LENGTH`, `config_CREW_NAME_MAX_LENGTH`, `config_DEVELOPER_EMAIL`, `config_DEFAULT_NICKNAME`, `config_OFFLINE_GRACE_MS`, `config_TICK_RATE_HZ`, `config_PLANET_RADIUS`, `config_GRID_SUBDIVISION`, `config_Z_UNITS_PER_STEP`, `config_Z_UNITS_PER_LAYER`, `config_Z_UNIT_SIZE`, `config_HOP_TICKS`, `config_HOP_TICKS_SLOW`, `config_TURN_TICKS`, `config_STEP_UP`, `config_JUMP_SPEED`, `config_GRAVITY`, `config_KEYFRAME_TICKS`, `config_MOTION_REPEAT_TICKS`, `config_TAP_TICKS`, `config_DROP_TICKS`, `config_UNPACK_TICKS`, `config_HELMET_TICKS`, `config_DUCK_TICKS`, `config_THROW_MAX_HOPS`, `config_STORAGE_CAPACITY`, `config_OXYGEN_TRANSFER`, `config_ICE_SERVERS`
 - **Imports:** —
-- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appSave.ts](../src/client/app/appSave.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/worldPlanet.ts](../src/client/game/worldPlanet.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/ui/menuScreen.ts](../src/client/ui/menuScreen.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts), [src/server/lobbyRooms.ts](../src/server/lobbyRooms.ts), [src/server/lobbyServer.ts](../src/server/lobbyServer.ts), [src/server/main.ts](../src/server/main.ts)
+- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appSave.ts](../src/client/app/appSave.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/worldPlanet.ts](../src/client/game/worldPlanet.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/net/voiceLink.ts](../src/client/net/voiceLink.ts), [src/client/ui/menuScreen.ts](../src/client/ui/menuScreen.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts), [src/server/lobbyRooms.ts](../src/server/lobbyRooms.ts), [src/server/lobbyServer.ts](../src/server/lobbyServer.ts), [src/server/main.ts](../src/server/main.ts)
 
 ### [src/shared/hallOfFame.ts](../src/shared/hallOfFame.ts)
 
@@ -1003,4 +1090,4 @@ Messages between browser and lobby server over WebSocket: crew rooms, host hando
 - **Layer:** shared
 - **Exports:** `protocol_encode`, `protocol_decode`, `ProtocolPhase`, `ProtocolEndReason`, `ProtocolMember`, `ProtocolRoomState`, `ProtocolSignalData`, `ProtocolClientMessage`, `ProtocolServerMessage`
 - **Imports:** —
-- **Imported by:** [src/client/app/appPeers.ts](../src/client/app/appPeers.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/server/lobbyRooms.ts](../src/server/lobbyRooms.ts), [src/server/lobbyServer.ts](../src/server/lobbyServer.ts)
+- **Imported by:** [src/client/app/appPeers.ts](../src/client/app/appPeers.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/app/appVoice.ts](../src/client/app/appVoice.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/net/voiceLink.ts](../src/client/net/voiceLink.ts), [src/server/lobbyRooms.ts](../src/server/lobbyRooms.ts), [src/server/lobbyServer.ts](../src/server/lobbyServer.ts)

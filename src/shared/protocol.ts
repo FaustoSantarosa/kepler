@@ -35,11 +35,16 @@ export interface ProtocolRoomState {
   loaded: boolean;
 }
 
-/** WebRTC handshake pieces. The server only forwards these; it never reads them. */
-export type ProtocolSignalData =
+/**
+ * WebRTC handshake pieces. The server only forwards these; it never reads them.
+ * `voice: true` marks the audio-only mesh links (every pair of members); without it the signal is for the
+ * host<->guest data link. The two kinds are separate peer connections (decision 0010).
+ */
+export type ProtocolSignalData = (
   | { kind: 'offer'; sdp: string }
   | { kind: 'answer'; sdp: string }
-  | { kind: 'ice'; candidate: RTCIceCandidateInit };
+  | { kind: 'ice'; candidate: RTCIceCandidateInit }
+) & { voice?: boolean };
 
 /** Browser -> server. */
 export type ProtocolClientMessage =

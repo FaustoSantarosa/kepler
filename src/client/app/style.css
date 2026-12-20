@@ -58,3 +58,5 @@ button:disabled { opacity: 0.4; cursor: default; }
 select { padding: 8px; border-radius: 8px; border: 1px solid #34407a; background: #0e1433; color: inherit; font: inherit; }
 .bubbles { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .bubble { position: absolute; left: 0; top: 0; max-width: 220px; padding: 5px 9px; border-radius: 10px; background: rgba(245, 247, 255, 0.92); color: #10142c; font-size: 13px; line-height: 1.3; white-space: normal; }
+.voice-button { position: absolute; bottom: 12px; left: 12px; padding: 6px 10px; font-size: 13px; }
+.voice-button.muted { background: #8a2b3a; }

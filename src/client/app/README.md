@@ -8,6 +8,7 @@
 - `urlFlags.ts` — the address bar: `?room=<id>`, `&seat=<token>` (a saved game's seat), test flags like `?solo`.
 - `appHud.ts` — in-flight overlays glue (HUD, pause, keys, game over, log). `appView.ts` — state → renderer frame. `appLooks.ts` — species looks. `appBubbles.ts` — NPC speech bubbles.
 - `appSave.ts` — save download, end-of-game mail, the loaded game waiting to take off and its seat links.
+- `appVoice.ts` — the crew voice call: links follow the crew, microphone, mute, effect updates. `appVoiceMix.ts` — how one member's voice sounds to this listener (helmets, comm health, distance, interference).
 - `localMemory.ts` — what the browser remembers: nickname, rejoin tokens.
 - `style.css` — looks of the HTML overlay.
 

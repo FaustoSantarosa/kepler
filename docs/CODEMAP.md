@@ -22,6 +22,7 @@ flowchart LR
 |---|---|---|
 | Browser ↔ server (WebSocket `/ws`) | create/join crew, nicknames, make host, take off, end flight, WebRTC handshake | [src/shared/protocol.ts](../src/shared/protocol.ts) |
 | Host ↔ guest (WebRTC data channel) | guest → host: input. host → guests: the whole game state (snapshot) | [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts) |
+| Every member ↔ every member (WebRTC audio only) | microphones (voice call); effects applied by the listener from the game state ([0010](decisions/0010-voice-mesh.md)) | handshake: `signal` with `voice: true` in [protocol.ts](../src/shared/protocol.ts) |
 
 **One server, one address.** The same Node program serves the game page (from `dist/`) and the WebSocket at `/ws`, locally (`npm run dev`) and online. The browser connects to `/ws` on whatever address the page came from. [decisions/0005](decisions/0005-local-equals-deployed.md)
 
@@ -109,6 +110,8 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | Change the HUD / pause / game-over panels | `src/client/ui/hudScreen.ts`, `pauseScreen.ts`, glue in `src/client/app/appHud.ts` |
 | Swap the drawing library | `src/client/render/` only; keep `renderWorld_create`/`renderWorld_draw` and their types |
 | Add a control (key, touch) | `src/client/input/` |
+| Change how voices sound (damage, helmet off distance, interference) | `src/client/app/appVoiceMix.ts` (numbers), `src/client/net/voiceEffects.ts` (sound) |
+| Change the voice call links / microphone | `src/client/net/voiceLink.ts`, `voiceMic.ts`, glue `src/client/app/appVoice.ts` |
 | Change how it is hosted online | `render.yaml`, `src/server/main.ts`, `src/server/staticFiles.ts` |
 
 ## 5. Conventions that make the code easy to navigate
