@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Kepler — biota lab (dev only)</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1026; color: #e8ecff; font: 13px/1.4 system-ui, sans-serif; }
+      #world { position: fixed; inset: 0; }
+      #panel { position: fixed; top: 10px; left: 10px; width: 560px; max-height: calc(100% - 20px); overflow: auto; padding: 12px; border-radius: 10px; background: rgba(12, 18, 44, 0.88); }
+      #panel input, #panel select, #panel button { font: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid #39437a; background: #161e48; color: inherit; }
+      #panel button { background: #3b57d6; cursor: pointer; }
+      table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+      td { padding: 2px 4px; border-bottom: 1px solid #222a55; vertical-align: top; }
+      .landing { color: #6fd08c; font-weight: 700; }
+      h1 { font-size: 15px; margin: 0 0 8px; }
+    </style>
+  </head>
+  <body>
+    <div id="world"></div>
+    <div id="panel"></div>
+    <script type="module" src="./labBiota.ts"></script>
+  </body>
+</html>

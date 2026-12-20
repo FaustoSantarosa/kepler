@@ -4,6 +4,8 @@ import type { GameState } from './gameState';
 import { gameState_create } from './gameState';
 import { gameCrash_arrive, gameCrash_scarcity } from './gameCrash';
 import { gameWorld_addAstronaut, gameWorld_populate } from './gameWorld';
+import { lifePlace_populate } from './lifePlace';
+import { lifeSpecies_generate, lifeSpecies_register } from './lifeSpecies';
 import { worldPlanet_build } from './worldPlanet';
 import { worldSystem_generate } from './worldSystem';
 
@@ -12,12 +14,14 @@ export interface GameSetupPlayer {
   name: string;
 }
 
-/** Everything that follows from the seed alone (never sent): the solar system, the landing planet's grid and ground. No things. */
+/** Everything that follows from the seed alone (never sent): the solar system, species (types), the landing planet's grid and ground. No things. */
 export function gameSetup_base(header: Pick<PeerProtocolHeader, 'seed' | 'difficulty'>): GameState {
   const system = worldSystem_generate(header.seed);
   const body = system.bodies[system.landing];
   const state = gameState_create(header.seed, header.difficulty, body.size);
   state.system = system;
+  state.species = lifeSpecies_generate(header.seed, system);
+  lifeSpecies_register(state.species);
   worldPlanet_build(state, body);
   return state;
 }
@@ -27,6 +31,7 @@ export function gameSetup_new(seed: number, difficulty: number, players: GameSet
   const state = gameSetup_base({ seed, difficulty });
   state.crewName = crewName;
   gameWorld_populate(state, gameCrash_scarcity(difficulty));
+  lifePlace_populate(state);
   for (const player of players) gameWorld_addAstronaut(state, player.id, player.name);
   gameCrash_arrive(state);
   return state;

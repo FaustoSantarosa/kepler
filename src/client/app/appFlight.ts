@@ -23,6 +23,8 @@ export type AppFlightPlayer = GameSetupPlayer;
 export interface AppFlightOptions {
   difficulty: number;
   crewName: string;
+  /** World seed (test flag ?seed); random when missing. */
+  seed?: number | null;
   /** A loaded game (time machine) instead of a new world. */
   loaded?: GameState;
 }
@@ -64,7 +66,7 @@ export function appFlight_blockKeys(blocked: boolean): void {
 export function appFlight_startAsHost(me: string, players: AppFlightPlayer[], options: AppFlightOptions): void {
   appFlight_stop();
   myId = me;
-  state = options.loaded ?? gameSetup_new(gameRandom_newSeed(), options.difficulty, players, options.crewName);
+  state = options.loaded ?? gameSetup_new(options.seed ?? gameRandom_newSeed(), options.difficulty, players, options.crewName);
   appFlight_setRole('host', me);
   peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);
 }

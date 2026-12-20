@@ -133,8 +133,11 @@ export function appHud_minutes(state: GameState): number {
 /** Notable events become short lines (names of players where known). */
 function appHud_log(state: GameState, event: PeerProtocolEvent): void {
   const K = gameEvents_KIND;
+  const crew = [...state.players.values()].some((p) => p.thingId === event.a);
+  if (event.kind === K.eat && !crew) return; // animals eat all the time: only the crew's meals are news
+  if (event.kind === K.death && !crew && thingTypes_get(event.b).intelligence < 2) return;
   const lines: Partial<Record<number, string>> = {
-    [K.death]: `✖ ${appHud_nameOf(state, event.a)}`,
+    [K.death]: `✖ ${crew ? appHud_nameOf(state, event.a) : uiText_thing(thingTypes_get(event.b).key)}`,
     [K.fusion]: `✦ ${uiText_thing(thingTypes_get(event.a).key)}`,
     [K.craft]: `⚒ ${uiText_thing(thingTypes_get(event.a).key)}`,
     [K.suitBroken]: `⚠ ${appHud_nameOf(state, event.a)}: ${uiText_t('suitBroken').split('—')[0].trim()}`,

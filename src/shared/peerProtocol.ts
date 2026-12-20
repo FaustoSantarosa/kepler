@@ -28,8 +28,13 @@ export type PeerProtocolKeyName = keyof typeof peerProtocol_KEY;
 
 export const peerProtocol_THING_FIELDS = [
   'id', 'type', 'body', 'layer', 'cell', 'z', 'vz', 'facing', 'health', 'holder', 'slot', 'prevOwner', 'value', 'cooldown', 'turnCooldown', 'parity', 'flight', 'thrower', 'species',
+  'hunger', 'relation', 'action', 'target',
 ] as const;
-/** A thing: anything in the world. `holder` = id of the thing holding it (0 = lying in the world). */
+/**
+ * A thing: anything in the world. `holder` = id of the thing holding it (0 = lying in the world).
+ * Life (intelligence >= 2): hunger 0..100, relation to the crew 0..14 (7 neutral), action = lifeBrain_ACTION, target = thing id.
+ * species = 1 for a visitor wearing a suit.
+ */
 export type PeerProtocolThing = Record<(typeof peerProtocol_THING_FIELDS)[number], number>;
 
 export const peerProtocol_SUIT_FIELDS = [

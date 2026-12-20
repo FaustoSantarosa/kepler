@@ -1,6 +1,6 @@
 # client/render — drawing
 
-**What lives here:** `renderWorld.ts` (the contract: create, set scene, draw a frame; camera; sky), `renderTerrain.ts` (ground from the grid's triangles), `renderThings.ts` (one object per visible thing, smoothed between cells), `renderShapes.ts` (low-poly meshes per type and for generated species).
+**What lives here:** `renderWorld.ts` (the contract: create, set scene, draw a frame; camera; sky), `renderTerrain.ts` (ground from the grid's triangles), `renderThings.ts` (one object per visible thing, smoothed between cells), `renderShapes.ts` (low-poly meshes per type and for generated species), `renderLineup.ts` (a turntable of shapes for the biota lab).
 
 **May import:** `shared`, package `three`.
 **Used by:** `client/app`.

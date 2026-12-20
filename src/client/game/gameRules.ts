@@ -4,6 +4,7 @@ import { gameState_event, gameState_heldBy, gameState_remove, gameState_setHolde
 import { gameEvents_KIND } from './gameEvents';
 import { gameRecipes_craft, gameRecipes_fusion } from './gameRecipes';
 import { hexGrid_ring } from './hexGrid';
+import { lifeRelations_hurt } from './lifeRelations';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
 /** Lowers health; at 0 the thing dies. `by` = who did it (0 = nobody). */
@@ -11,6 +12,7 @@ export function gameRules_damage(state: GameState, thing: GameStateThing, amount
   if (amount <= 0 || thing.health <= 0) return;
   thing.health = Math.max(0, thing.health - amount);
   gameState_event(state, gameEvents_KIND.damage, thing.id, amount, by);
+  if (by !== 0) lifeRelations_hurt(state, thing, by);
   if (thing.health === 0) gameRules_kill(state, thing);
 }
 

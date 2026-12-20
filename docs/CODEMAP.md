@@ -96,6 +96,7 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | Change planets, the solar system, terrain | `src/client/game/worldSystem.ts`, `worldPlanet.ts`; view them in the world lab (`npm run lab`) |
 | Change the crash and difficulty | `src/client/game/gameCrash.ts` |
 | Change save files / loading | `src/client/game/gameSave.ts` (format), `src/client/app/appSave.ts` (download, mail, seats) |
+| Change species generation / behavior / relations | `src/client/game/lifeSpecies.ts`, `lifeBrain.ts`, `lifeRelations.ts`; view them in the biota lab (`npm run lab` → `/biota.html`) |
 | Change the hall of fame | `src/shared/hallOfFame.ts` |
 | Add a test flag (`?something`) | `src/client/app/urlFlags.ts` (instructions at the top) + `docs/TESTING.md` |
 | Change crew rules (joining, host, offline) | `src/server/lobbyRooms.ts` |

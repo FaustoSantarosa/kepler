@@ -8,6 +8,7 @@ import type { PeerProtocolEvent, PeerProtocolHeader, PeerProtocolPlayer, PeerPro
 import { peerProtocol_HEADER_FIELDS, peerProtocol_SUIT_FIELDS, peerProtocol_THING_FIELDS, peerProtocol_blank } from '../../shared/peerProtocol';
 import type { HexGrid } from './hexGrid';
 import type { WorldSystem } from './worldSystem';
+import type { LifeSpeciesDef } from './lifeSpecies';
 import { hexGrid_get, hexGrid_ring } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
 
@@ -58,6 +59,8 @@ export interface GameState {
   planet: GameStatePlanet;
   /** Derived: the solar system (bodies on rails). */
   system: WorldSystem;
+  /** Derived: the run's species (generated thing types, in type order after the fixed ones). */
+  species: LifeSpeciesDef[];
   /** Derived: ground material per cell (for drawing and what grows where). */
   material: Uint8Array;
   /** What happened this tick (sent reliably, then cleared). */
@@ -81,6 +84,7 @@ export function gameState_create(seed: number, difficulty: number, subdivision =
       dayTicks: 20 * 60 * 4, interference: 0, layers: 1, hue: 120, air: 'none', name: '', bodyIndex: 1,
     },
     system: { bodies: [], landing: 1 },
+    species: [],
     material: new Uint8Array(grid.cellCount),
   };
 }
