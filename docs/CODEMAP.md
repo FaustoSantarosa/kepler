@@ -108,7 +108,7 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | Change crew rules (joining, host, offline) | `src/server/lobbyRooms.ts` |
 | Add a crew/server message | `src/shared/protocol.ts`, `src/server/lobbyServer.ts`, `appSession_onServerMessage` |
 | Change the menus | `src/client/ui/menuScreen.ts` (looks) + `appSession_crewView` (what is shown) + `src/client/app/style.css` |
-| Change the walking camera (distance, height, duck / jump poses, field of view) | `renderCamera_POSES` and `renderCamera_follow` in `src/client/render/renderCamera.ts`; the duck/air flags come from `gameView_things` (`crouch`, `airborne`) |
+| Change the walking camera (distance, height, duck / jump poses, field of view) | values in `config_CAMERA` in `src/shared/config.ts`; code in `renderCamera_follow` in `src/client/render/renderCamera.ts`; the duck/air flags come from `gameView_things` (`crouch`, `airborne`) |
 | Change how things look in 3D | `src/client/render/renderWorld.ts` (lights, shadows, camera), `renderShapes.ts` (meshes) |
 | Change the astronaut's body or its animations | `src/client/render/renderActor.ts`; which event plays which animation: `src/client/app/appActions.ts` |
 | Change grass or clouds | Which grass kinds a planet gets (archetypes, ranges, colors, tips) and where they grow: `src/client/game/gameGrass.ts`. How a kind is built (blades, bending, tip shapes): `src/client/render/renderGrassShape.ts`; wind, materials and ground tint: `renderGrass.ts`. Clouds: `renderClouds.ts`, cloud counts per planet in `renderSky.ts` |

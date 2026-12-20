@@ -438,6 +438,7 @@ flowchart LR
   src_client_net_voiceLink_ts --> src_client_net_lobbySocket_ts
   src_client_render_renderActor_ts --> src_client_render_renderShapes_ts
   src_client_render_renderBatches_ts --> src_client_render_renderShapes_ts
+  src_client_render_renderCamera_ts --> src_shared_config_ts
   src_client_render_renderGrass_ts --> src_client_render_renderGrassShape_ts
   src_client_render_renderGrass_ts --> src_client_render_renderTerrain_ts
   src_client_render_renderLineup_ts --> src_client_render_renderShapes_ts
@@ -1038,8 +1039,8 @@ Text bubbles above things (NPC speech, the helper text over what a hand would ac
 Where the camera goes: behind the followed thing on a planet, behind the ship's nose in space, or an overview.
 
 - **Layer:** client/render
-- **Exports:** `renderCamera_POSES`, `renderCamera_worldPose`, `renderCamera_setSpace`, `renderCamera_space`, `renderCamera_follow`, `RenderCameraPose`
-- **Imports:** `three`
+- **Exports:** `renderCamera_worldPose`, `renderCamera_setSpace`, `renderCamera_space`, `renderCamera_follow`, `RenderCameraPose`
+- **Imports:** [src/shared/config.ts](../src/shared/config.ts), `three`
 - **Imported by:** [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 
 ### [src/client/render/renderClouds.ts](../src/client/render/renderClouds.ts)
@@ -1272,9 +1273,9 @@ Compact binary writing/reading: variable-length integers (small numbers take 1 b
 Tunable numbers shared by client and server: ports, room size, planet size, speeds.
 
 - **Layer:** shared
-- **Exports:** `config_SERVER_PORT`, `config_LOBBY_PATH`, `config_MAX_PLAYERS_PER_ROOM`, `config_ROOM_ID_LENGTH`, `config_NICKNAME_MAX_LENGTH`, `config_CREW_NAME_MAX_LENGTH`, `config_DEVELOPER_EMAIL`, `config_DEFAULT_NICKNAME`, `config_OFFLINE_GRACE_MS`, `config_TICK_RATE_HZ`, `config_PLANET_RADIUS`, `config_GRID_SUBDIVISION`, `config_Z_UNITS_PER_STEP`, `config_Z_UNITS_PER_LAYER`, `config_Z_UNIT_SIZE`, `config_HOP_TICKS`, `config_HOP_TICKS_SLOW`, `config_TURN_TICKS`, `config_FOLLOW`, `config_STEP_UP`, `config_JUMP_SPEED`, `config_GRAVITY`, `config_KEYFRAME_TICKS`, `config_MOTION_REPEAT_TICKS`, `config_TAP_TICKS`, `config_DROP_TICKS`, `config_UNPACK_TICKS`, `config_HELMET_TICKS`, `config_DUCK_TICKS`, `config_JUMP_CROUCH_TICKS`, `config_THROW_MAX_HOPS`, `config_STORAGE_CAPACITY`, `config_ICE_SERVERS`
+- **Exports:** `config_SERVER_PORT`, `config_LOBBY_PATH`, `config_MAX_PLAYERS_PER_ROOM`, `config_ROOM_ID_LENGTH`, `config_NICKNAME_MAX_LENGTH`, `config_CREW_NAME_MAX_LENGTH`, `config_DEVELOPER_EMAIL`, `config_DEFAULT_NICKNAME`, `config_OFFLINE_GRACE_MS`, `config_TICK_RATE_HZ`, `config_PLANET_RADIUS`, `config_GRID_SUBDIVISION`, `config_Z_UNITS_PER_STEP`, `config_Z_UNITS_PER_LAYER`, `config_Z_UNIT_SIZE`, `config_HOP_TICKS`, `config_HOP_TICKS_SLOW`, `config_TURN_TICKS`, `config_FOLLOW`, `config_CAMERA`, `config_STEP_UP`, `config_JUMP_SPEED`, `config_GRAVITY`, `config_KEYFRAME_TICKS`, `config_MOTION_REPEAT_TICKS`, `config_TAP_TICKS`, `config_DROP_TICKS`, `config_UNPACK_TICKS`, `config_HELMET_TICKS`, `config_DUCK_TICKS`, `config_JUMP_CROUCH_TICKS`, `config_THROW_MAX_HOPS`, `config_STORAGE_CAPACITY`, `config_ICE_SERVERS`
 - **Imports:** —
-- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appSave.ts](../src/client/app/appSave.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/worldPlanet.ts](../src/client/game/worldPlanet.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/net/voiceLink.ts](../src/client/net/voiceLink.ts), [src/client/ui/menuScreen.ts](../src/client/ui/menuScreen.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts), [src/server/lobbyRooms.ts](../src/server/lobbyRooms.ts), [src/server/lobbyServer.ts](../src/server/lobbyServer.ts), [src/server/main.ts](../src/server/main.ts)
+- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appSave.ts](../src/client/app/appSave.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/worldPlanet.ts](../src/client/game/worldPlanet.ts), [src/client/net/lobbySocket.ts](../src/client/net/lobbySocket.ts), [src/client/net/peerLink.ts](../src/client/net/peerLink.ts), [src/client/net/voiceLink.ts](../src/client/net/voiceLink.ts), [src/client/render/renderCamera.ts](../src/client/render/renderCamera.ts), [src/client/ui/menuScreen.ts](../src/client/ui/menuScreen.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts), [src/server/lobbyRooms.ts](../src/server/lobbyRooms.ts), [src/server/lobbyServer.ts](../src/server/lobbyServer.ts), [src/server/main.ts](../src/server/main.ts)
 
 ### [src/shared/hallOfFame.ts](../src/shared/hallOfFame.ts)
 

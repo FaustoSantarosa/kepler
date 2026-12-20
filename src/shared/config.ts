@@ -56,6 +56,20 @@ export const config_FOLLOW = {
   minSteadyPercent: 40,
   stopSteadyPercent: 20,
 };
+/**
+ * Walking camera (src/client/render/renderCamera.ts): where it sits behind the astronaut standing, ducked (L held)
+ * and in the air (jumping, falling, jetpack). World units (an astronaut is about 1.5 tall), degrees.
+ * - height: camera above the feet. back: camera behind the astronaut.
+ * - lookUp / lookAhead: the point it looks at, above the feet and ahead of the astronaut (higher lookUp = looks up).
+ * - fov: vertical field of view (wider = more around, things smaller).
+ * poseRate: how fast it eases between poses, per second (4 ≈ half a second; higher = snappier, never a jump).
+ */
+export const config_CAMERA = {
+  stand: { height: 2.6, back: 4.4, lookUp: 0.8, lookAhead: 3, fov: 60 },
+  duck: { height: 1.0, back: 3.6, lookUp: 2.6, lookAhead: 4, fov: 72 },
+  jump: { height: 3.8, back: 4.9, lookUp: -0.3, lookAhead: 2.6, fov: 50 },
+  poseRate: 4,
+};
 /** Highest thing (z units) a walker steps onto without jumping. A rock (16) yes, a boulder (48) no. Terrain never limits. */
 export const config_STEP_UP = 20;
 /** Upward speed of a jump, z units per tick. Apex = v(v+1)/2 / gravity. */

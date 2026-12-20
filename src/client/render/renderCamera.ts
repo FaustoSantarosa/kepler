@@ -3,6 +3,7 @@
 // On a planet the camera has a pose that eases between standing, ducked (lower, wider, looking up at the sky) and
 // in the air (higher, narrower, looking down at the ground). Every change is smoothed: the camera never jumps.
 import * as THREE from 'three';
+import { config_CAMERA } from '../../shared/config';
 
 /** A position and rotation in the scene (world space). */
 export interface RenderCameraPose {
@@ -14,14 +15,7 @@ const raycaster = new THREE.Raycaster();
 /** Space view: where the camera sits relative to the ship (world units). */
 const spaceOffset = new THREE.Vector3(0, 4.5, -12);
 
-/** Camera poses behind the followed astronaut (world units, degrees). `look*` = the point it looks at, from the feet. */
-export const renderCamera_POSES = {
-  stand: { height: 2.6, back: 4.4, lookUp: 0.8, lookAhead: 3, fov: 60 },
-  duck: { height: 1.0, back: 3.6, lookUp: 2.6, lookAhead: 4, fov: 72 },
-  jump: { height: 3.8, back: 4.9, lookUp: -0.3, lookAhead: 2.6, fov: 50 },
-};
-/** How fast the pose follows (per second, exponential): ducking and jumping ease in over about half a second. */
-const POSE_RATE = 4;
+// Poses (standing, ducked, in the air) and how fast they ease: config_CAMERA.
 /** Duck and jump amounts now (0..1), smoothed. */
 const stance = { duck: 0, jump: 0 };
 
@@ -64,7 +58,7 @@ export function renderCamera_space(camera: THREE.PerspectiveCamera, ship: Render
 
 /** Eases the duck/jump amounts toward their targets and sets the field of view from them. */
 function renderCamera_ease(camera: THREE.PerspectiveCamera, duck: number, jump: number, dt: number): void {
-  const k = 1 - Math.exp(-POSE_RATE * dt);
+  const k = 1 - Math.exp(-config_CAMERA.poseRate * dt);
   stance.duck += (duck - stance.duck) * k;
   stance.jump += (jump - stance.jump) * k;
   const fov = renderCamera_mix('fov');
@@ -75,8 +69,8 @@ function renderCamera_ease(camera: THREE.PerspectiveCamera, duck: number, jump: 
 }
 
 /** One pose value for the current duck/jump amounts. */
-function renderCamera_mix(key: keyof typeof renderCamera_POSES.stand): number {
-  const p = renderCamera_POSES;
+function renderCamera_mix(key: keyof typeof config_CAMERA.stand): number {
+  const p = config_CAMERA;
   return p.stand[key] + (p.duck[key] - p.stand[key]) * stance.duck + (p.jump[key] - p.stand[key]) * stance.jump;
 }
 
