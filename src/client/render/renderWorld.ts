@@ -30,6 +30,8 @@ export interface RenderWorldFrame {
   /** Thing id the camera follows (0 = show the whole planet). */
   followId: number;
   sky: RenderWorldSky | null;
+  /** With no followed thing: where the camera looks from (radians, world units). Default: front, 4 radii away. */
+  overview?: { yaw: number; pitch: number; distance: number };
 }
 
 export type RenderWorldThing = RenderThingsThing;
@@ -39,13 +41,15 @@ let scene: THREE.Scene;
 let camera: THREE.PerspectiveCamera;
 let sun: THREE.DirectionalLight;
 let ambient: THREE.HemisphereLight;
+/** The suit lamp: lights the ground around the player at night. */
+let lamp: THREE.PointLight;
 let planetGroup: THREE.Group | null = null;
 let thingsGroup: THREE.Group;
 let bodiesGroup: THREE.Group;
 let stars: THREE.Points;
 let radius = 10;
 let skyColor = new THREE.Color(0x6fa8dc);
-const nightColor = new THREE.Color(0x05070f);
+const nightColor = new THREE.Color(0x0a0e1e);
 const raycaster = new THREE.Raycaster();
 
 export function renderWorld_create(container: HTMLElement): void {
@@ -59,7 +63,8 @@ export function renderWorld_create(container: HTMLElement): void {
   ambient = new THREE.HemisphereLight(0xbfd8ff, 0x203040, 0.9);
   sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
   sun.position.set(30, 40, 20);
-  scene.add(ambient, sun);
+  lamp = new THREE.PointLight(0xfff0d0, 0, 14, 1.5);
+  scene.add(ambient, sun, lamp);
   thingsGroup = new THREE.Group();
   bodiesGroup = new THREE.Group();
   stars = renderWorld_stars();
@@ -83,16 +88,22 @@ export function renderWorld_setScene(world: RenderWorldScene): void {
 export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   renderThings_update(frame.things, dt);
   const followed = frame.followId ? renderThings_get(frame.followId) : undefined;
-  renderWorld_updateCamera(followed, 1 - Math.exp(-8 * dt));
+  renderWorld_updateCamera(followed, 1 - Math.exp(-8 * dt), frame.overview);
   renderWorld_updateSky(frame.sky, followed);
   renderer.render(scene, camera);
 }
 
 /** Third-person camera behind and above the followed thing, "up" away from the planet. */
-function renderWorld_updateCamera(target: THREE.Object3D | undefined, blend: number): void {
+function renderWorld_updateCamera(target: THREE.Object3D | undefined, blend: number, overview: RenderWorldFrame['overview']): void {
   if (!target) {
+    const view = overview ?? { yaw: 0, pitch: 0, distance: radius * 4 };
+    const from = new THREE.Vector3(
+      Math.sin(view.yaw) * Math.cos(view.pitch),
+      Math.sin(view.pitch),
+      Math.cos(view.yaw) * Math.cos(view.pitch),
+    ).multiplyScalar(view.distance);
     camera.up.set(0, 1, 0);
-    camera.position.lerp(new THREE.Vector3(0, 0, radius * 4), blend);
+    camera.position.lerp(from, overview ? 1 : blend);
     camera.lookAt(0, 0, 0);
     return;
   }
@@ -119,8 +130,13 @@ function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Object3
   const up = viewer ? viewer.position.clone().normalize() : camera.position.clone().normalize();
   const daylight = THREE.MathUtils.clamp(up.dot(sunDir) * 3 + 0.3, 0, 1);
   (scene.background as THREE.Color).copy(nightColor).lerp(skyColor, daylight);
-  sun.intensity = 0.2 + 2.2 * daylight;
-  ambient.intensity = 0.35 + 0.6 * daylight;
+  sun.intensity = 0.15 + 2.2 * daylight;
+  ambient.intensity = 0.55 + 0.4 * daylight;
+  lamp.intensity = (1 - daylight) * 30;
+  if (viewer) {
+    const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(viewer.quaternion);
+    lamp.position.copy(viewer.position).addScaledVector(up, 2).addScaledVector(forward, 1.5);
+  }
   (stars.material as THREE.PointsMaterial).opacity = 1 - daylight;
 
   const bodies = sky?.bodies ?? [];

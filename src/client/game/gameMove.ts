@@ -74,7 +74,9 @@ export function gameMove_grounded(state: GameState, thing: GameStateThing): bool
  * Returns the landing speed (z units per tick, positive) when it lands this tick, else 0.
  */
 export function gameMove_fall(state: GameState, thing: GameStateThing, gravity: number): number {
-  const below = gameState_groundAt(state, thing.layer, thing.cell, thing.id, thing.z + 1);
+  let below = gameState_groundAt(state, thing.layer, thing.cell, thing.id, thing.z + 1);
+  // Light things float on the sea; heavy ones (astronauts) walk on the bottom.
+  if (state.planet.hasSea && thingTypes_get(thing.type).floats && below < state.planet.seaLevel) below = state.planet.seaLevel;
   if (thing.vz === 0 && thing.z <= below) {
     thing.z = below;
     return 0;

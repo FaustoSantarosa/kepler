@@ -18,11 +18,33 @@ const SCATTER: [string, number][] = [
   ['healRoot', 8], ['copper', 15], ['oxygenBubble', 0], ['battery', 6], ['wood', 10], ['beam', 3],
 ];
 
+/** Things that only grow where there is air and a mild climate. */
+const LIVING = new Set(['tree', 'fruit', 'redBerry', 'healRoot', 'wood']);
+
+export function gameWorld_underSea(state: GameState, cell: number): boolean {
+  return state.planet.hasSea && state.ground[cell] < state.planet.seaLevel;
+}
+
+/** A dry, fairly flat cell for the ship (tries cells in seed order). */
+function gameWorld_landingCell(state: GameState): number {
+  const grid = state.grid;
+  let fallback = 0;
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const cell = gameRandom_below(grid.cellCount, state.header.seed, 0, attempt, gameRandom_PURPOSE.worldPlace);
+    if (gameWorld_underSea(state, cell)) continue;
+    fallback = cell;
+    const ring = hexGrid_ring(grid, cell, 3);
+    const heights = ring.map((c) => state.ground[c]);
+    if (Math.max(...heights) - Math.min(...heights) < 30 && !ring.some((c) => gameWorld_underSea(state, c))) return cell;
+  }
+  return fallback;
+}
+
 /** Puts the ship and the scattered things on the planet. Returns the ship's cell. */
 export function gameWorld_populate(state: GameState, scarcityPercent = 100): number {
   const seed = state.header.seed;
   const grid = state.grid;
-  const shipCell = gameRandom_below(grid.cellCount, seed, 0, 0, gameRandom_PURPOSE.worldPlace);
+  const shipCell = gameWorld_landingCell(state);
   const ship = gameState_spawn(state, thingTypes_id('ship'), shipCell, { facing: 0 });
   const keepClear = new Set(hexGrid_ring(grid, shipCell, 5));
 
@@ -36,6 +58,7 @@ export function gameWorld_populate(state: GameState, scarcityPercent = 100): num
   });
 
   let serial = 1;
+  const barren = state.planet.air === 'none' || state.planet.temperature < -40 || state.planet.temperature > 70;
   for (const [key, baseCount] of SCATTER) {
     const type = thingTypes_id(key);
     const count = Math.floor((baseCount * (key === 'tree' || key === 'menhir' || key === 'boulder' ? 100 : scarcityPercent)) / 100);
@@ -43,7 +66,8 @@ export function gameWorld_populate(state: GameState, scarcityPercent = 100): num
       serial++;
       const cell = gameRandom_below(grid.cellCount, seed, 0, serial, gameRandom_PURPOSE.worldPlace);
       if (keepClear.has(cell) && !thingTypes_get(type).standable) continue;
-      if (state.ground[cell] < 0) continue; // under the sea: phase 4 places sea life there
+      if (gameWorld_underSea(state, cell)) continue; // sea life is placed by the life generator
+      if (barren && LIVING.has(key)) continue;
       if (gameState_blocked(state, 1, cell, 0)) continue;
       const facing = gameRandom_below(12, seed, 0, serial, gameRandom_PURPOSE.worldKind) * 2;
       const thing = gameState_spawn(state, type, cell, { facing });

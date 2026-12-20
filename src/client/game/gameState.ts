@@ -7,6 +7,7 @@ import { config_GRAVITY, config_GRID_SUBDIVISION, config_Z_UNITS_PER_LAYER } fro
 import type { PeerProtocolEvent, PeerProtocolHeader, PeerProtocolPlayer, PeerProtocolSuit, PeerProtocolThing } from '../../shared/peerProtocol';
 import { peerProtocol_HEADER_FIELDS, peerProtocol_SUIT_FIELDS, peerProtocol_THING_FIELDS, peerProtocol_blank } from '../../shared/peerProtocol';
 import type { HexGrid } from './hexGrid';
+import type { WorldSystem } from './worldSystem';
 import { hexGrid_get, hexGrid_ring } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
 
@@ -14,10 +15,11 @@ export type GameStateThing = PeerProtocolThing;
 export type GameStateSuit = PeerProtocolSuit;
 export type GameStatePlayer = PeerProtocolPlayer;
 
-/** The planet the crew is on (derived from the seed by worldGen; never sent). */
+/** The planet the crew is on (derived from the seed by worldPlanet; never sent). */
 export interface GameStatePlanet {
-  /** z units per tick per tick. */
+  /** Subtract `gravity` z units/tick from vertical speed every `gravityEvery` ticks (low gravity = jump higher). */
   gravity: number;
+  gravityEvery: number;
   /** Air you can breathe without a helmet. */
   breathable: boolean;
   /** Oxygen in the environment (0 none … 3 rich): a tank can be recharged from it. */
@@ -26,10 +28,19 @@ export interface GameStatePlanet {
   temperature: number;
   /** 0 none … 9 deadly. */
   radiation: number;
-  /** Water surface in z units, or -1 for no sea. */
+  /** Water surface in z units (only when hasSea). */
   seaLevel: number;
+  hasSea: boolean;
   /** Ticks per full day. */
   dayTicks: number;
+  /** Voice interference from the core / storms, 0..3. */
+  interference: number;
+  layers: number;
+  hue: number;
+  air: string;
+  name: string;
+  /** Index in the system's bodies. */
+  bodyIndex: number;
 }
 
 export interface GameState {
@@ -45,6 +56,10 @@ export interface GameState {
   /** Derived from the seed: ground height of each cell (z units) on the surface layer. */
   ground: Int16Array;
   planet: GameStatePlanet;
+  /** Derived: the solar system (bodies on rails). */
+  system: WorldSystem;
+  /** Derived: ground material per cell (for drawing and what grows where). */
+  material: Uint8Array;
   /** What happened this tick (sent reliably, then cleared). */
   events: PeerProtocolEvent[];
 }
@@ -52,16 +67,21 @@ export interface GameState {
 /** Where a held thing is on its holder. */
 export const gameState_SLOT = { world: 0, left: 1, right: 2, tank: 3, helmet: 4, jetpack: 5, backpack: 6, storage: 7 } as const;
 
-export function gameState_create(seed: number, difficulty: number): GameState {
+export function gameState_create(seed: number, difficulty: number, subdivision = config_GRID_SUBDIVISION): GameState {
   const header = peerProtocol_blank(peerProtocol_HEADER_FIELDS);
   header.seed = seed;
   header.difficulty = difficulty;
   header.nextId = 1;
-  const grid = hexGrid_get(config_GRID_SUBDIVISION);
+  const grid = hexGrid_get(subdivision);
   return {
     header, crewName: '', grid, players: new Map(), things: new Map(), suits: new Map(), byCell: new Map(),
     ground: new Int16Array(grid.cellCount), events: [],
-    planet: { gravity: config_GRAVITY, breathable: false, oxygen: 1, temperature: 15, radiation: 0, seaLevel: -1, dayTicks: 20 * 60 * 4 },
+    planet: {
+      gravity: config_GRAVITY, gravityEvery: 1, breathable: false, oxygen: 1, temperature: 15, radiation: 0, seaLevel: 0, hasSea: false,
+      dayTicks: 20 * 60 * 4, interference: 0, layers: 1, hue: 120, air: 'none', name: '', bodyIndex: 1,
+    },
+    system: { bodies: [], landing: 1 },
+    material: new Uint8Array(grid.cellCount),
   };
 }
 

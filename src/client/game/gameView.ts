@@ -6,6 +6,8 @@ import { hexGrid_SCALE } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
 import { gameHands_target } from './gameHands';
 import { gameWorld_FULL } from './gameWorld';
+import { gameTrig_ONE, gameTrig_cos, gameTrig_sin } from './gameTrig';
+import { worldSystem_position, worldSystem_spin } from './worldSystem';
 
 /** The planet's fixed geometry (integers; render scales them). */
 export interface GameViewWorld {
@@ -37,7 +39,7 @@ export interface GameViewThing {
   playerId: string;
 }
 
-export function gameView_world(state: GameState, material?: Uint8Array): GameViewWorld {
+export function gameView_world(state: GameState): GameViewWorld {
   const grid: HexGrid = state.grid;
   const firstNeighbor = new Int32Array(grid.cellCount);
   for (let c = 0; c < grid.cellCount; c++) firstNeighbor[c] = grid.neighbors[c * 6];
@@ -47,7 +49,7 @@ export function gameView_world(state: GameState, material?: Uint8Array): GameVie
     triangles: grid.triangles,
     firstNeighbor,
     ground: state.ground,
-    material: material ?? new Uint8Array(grid.cellCount),
+    material: state.material,
   };
 }
 
@@ -120,4 +122,38 @@ export function gameView_suit(state: GameState, thingId: number): GameViewSuit |
 function gameView_slotKey(state: GameState, holder: number, slot: number): string {
   const thing = gameState_inSlot(state, holder, slot);
   return thing ? thingTypes_get(thing.type).key : '';
+}
+
+/** The sky seen from the planet's surface frame (planet at the origin, its spin undone). Integer world units. */
+export interface GameViewSky {
+  /** Direction to the star, length ~16384. */
+  sun: [number, number, number];
+  bodies: { position: [number, number, number]; size: number; color: number; isStar: boolean }[];
+}
+
+export function gameView_sky(state: GameState): GameViewSky {
+  const system = state.system;
+  const tick = state.header.tick;
+  const here = state.planet.bodyIndex;
+  if (system.bodies.length === 0) return { sun: [8000, 11000, 6000], bodies: [] };
+  const origin = worldSystem_position(system, here, tick);
+  const spin = worldSystem_spin(system, here, tick);
+  const cos = gameTrig_cos(spin);
+  const sin = gameTrig_sin(spin);
+  // Rotate around the planet's Y axis by -spin, so the surface stays still and the sky turns: day and night.
+  const gameView_toLocal = (p: [number, number, number]): [number, number, number] => {
+    const x = p[0] - origin[0];
+    const y = p[1] - origin[1];
+    const z = p[2] - origin[2];
+    return [Math.floor((x * cos + z * sin) / gameTrig_ONE), y, Math.floor((z * cos - x * sin) / gameTrig_ONE)];
+  };
+  const bodies: GameViewSky['bodies'] = [];
+  let sun: [number, number, number] = [0, 16384, 0];
+  for (const body of system.bodies) {
+    if (body.index === here) continue;
+    const local = gameView_toLocal(worldSystem_position(system, body.index, tick));
+    if (body.kind === 'star') sun = local;
+    bodies.push({ position: local, size: body.size, color: body.color, isStar: body.kind === 'star' });
+  }
+  return { sun, bodies };
 }

@@ -18,8 +18,8 @@ import { gamePause_tick } from './gamePause';
 const FALL_HURT_SPEED = 22;
 
 export function gameStep_tick(state: GameState): void {
-  const gravity = state.planet.gravity;
   state.header.tick++;
+  const gravity = state.header.tick % state.planet.gravityEvery === 0 ? state.planet.gravity : 0;
   if (state.header.gameOver) return; // frozen: the end stays on screen
   if (gamePause_tick(state)) return;
   state.header.activeTicks++;

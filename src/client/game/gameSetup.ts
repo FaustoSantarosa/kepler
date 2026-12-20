@@ -2,23 +2,32 @@
 import type { PeerProtocolHeader } from '../../shared/peerProtocol';
 import type { GameState } from './gameState';
 import { gameState_create } from './gameState';
+import { gameCrash_arrive, gameCrash_scarcity } from './gameCrash';
 import { gameWorld_addAstronaut, gameWorld_populate } from './gameWorld';
+import { worldPlanet_build } from './worldPlanet';
+import { worldSystem_generate } from './worldSystem';
 
 export interface GameSetupPlayer {
   id: string;
   name: string;
 }
 
-/** Everything that follows from the seed alone (never sent): the grid, the ground heights. No things. */
+/** Everything that follows from the seed alone (never sent): the solar system, the landing planet's grid and ground. No things. */
 export function gameSetup_base(header: Pick<PeerProtocolHeader, 'seed' | 'difficulty'>): GameState {
-  return gameState_create(header.seed, header.difficulty);
+  const system = worldSystem_generate(header.seed);
+  const body = system.bodies[system.landing];
+  const state = gameState_create(header.seed, header.difficulty, body.size);
+  state.system = system;
+  worldPlanet_build(state, body);
+  return state;
 }
 
 /** A brand-new flight: base + things + one astronaut per player (in seat order). */
 export function gameSetup_new(seed: number, difficulty: number, players: GameSetupPlayer[], crewName: string): GameState {
   const state = gameSetup_base({ seed, difficulty });
   state.crewName = crewName;
-  gameWorld_populate(state);
+  gameWorld_populate(state, gameCrash_scarcity(difficulty));
   for (const player of players) gameWorld_addAstronaut(state, player.id, player.name);
+  gameCrash_arrive(state);
   return state;
 }
