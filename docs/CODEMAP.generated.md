@@ -678,7 +678,7 @@ What a hand does: tap (use / grab / interact / punch), throw, drop. Depends on w
 Movement rules on the grid: turning in steps, hopping cell to cell, jumping and falling. Integers only.
 
 - **Layer:** client/game
-- **Exports:** `gameMove_offset`, `gameMove_FOLLOW`, `gameMove_walk`, `gameMove_driftStep`, `gameMove_turnSide`, `gameMove_hop`, `gameMove_tooHigh`, `gameMove_jump`, `gameMove_grounded`, `gameMove_fall`
+- **Exports:** `gameMove_offset`, `gameMove_FOLLOW`, `gameMove_LATCH`, `gameMove_walk`, `gameMove_driftStep`, `gameMove_turnSide`, `gameMove_hop`, `gameMove_tooHigh`, `gameMove_jump`, `gameMove_grounded`, `gameMove_fall`
 - **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts), [src/client/game/gameTrig.ts](../src/client/game/gameTrig.ts)
 - **Imported by:** [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/lifeWalk.ts](../src/client/game/lifeWalk.ts)
 

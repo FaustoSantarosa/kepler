@@ -4,10 +4,11 @@
 // them (a straight zig-zag). The renderer smooths every hop and rotation step. Walking into something bumps
 // (a bump event for the renderer, and a one-step turn to the side of the last turn).
 //
-// Heading follow (players): the walk direction is latched while the same W/A/S/D keys stay held, and an average of
-// the recent walk directions (the drift) is kept relative to the facing. When the drift points clearly elsewhere for
-// a while, the walker turns step by step toward it (and the camera behind it); the held keys keep walking the same
-// way while it turns. A few steps aside or back barely move the drift, so they turn nothing.
+// Heading follow (players): an average of the recent walk directions (the drift) is kept relative to the facing.
+// When it points clearly elsewhere for a while, the walker turns step by step toward it (and the camera behind it).
+// Keys always mean the same on screen (W ahead, S back…). Only during the turn do the held keys keep walking the same
+// way in the world; when it ends they stop until the keys change: S backs up, the walker turns round, then W goes on.
+// A few steps aside or back barely move the drift, so they turn nothing.
 import { config_HOP_TICKS, config_HOP_TICKS_SLOW, config_JUMP_SPEED, config_STEP_UP, config_TURN_TICKS, config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { GameState, GameStateSuit, GameStateThing } from './gameState';
@@ -37,6 +38,9 @@ export function gameMove_offset(keys: number): number | null {
  */
 export const gameMove_FOLLOW = { shift: 6, startSteps: 3, minLength: 6554, stopLength: 3277, turnTicks: 3 };
 
+/** suit.walkLatch: free = keys walk from the facing; turning = a follow turn holds the walk (walkOffset) the same way in the world; halted = the turn ended with the same keys still down: no walking until they change. */
+export const gameMove_LATCH = { free: 0, turning: 1, halted: 2 };
+
 const MOVE_KEYS = peerProtocol_KEY.forward | peerProtocol_KEY.back | peerProtocol_KEY.left | peerProtocol_KEY.right;
 
 /** One tick of walking/turning from held keys. `canWalk` false = immobilized (no oxygen…). With a suit: heading follow. */
@@ -55,16 +59,18 @@ export function gameMove_walk(state: GameState, thing: GameStateThing, keys: num
 
   let offset = gameMove_offset(keys);
   if (suit) {
-    if (turn !== 0) suit.driftTurn = 0; // steering by hand: the player chose the heading
+    if (turn !== 0) {
+      suit.driftTurn = 0; // steering by hand: the player chose the heading
+      if (suit.walkLatch === gameMove_LATCH.turning) suit.walkLatch = gameMove_LATCH.free;
+    }
     if ((keys & MOVE_KEYS) !== suit.walkKeys) {
       suit.walkKeys = keys & MOVE_KEYS;
-      suit.walkOffset = offset ?? 0;
+      suit.walkLatch = gameMove_LATCH.free;
     }
-    if (offset !== null) {
-      offset = suit.walkOffset;
-      gameMove_drift(suit, offset);
-    }
-    gameMove_follow(state, thing, suit);
+    if (offset !== null && suit.walkLatch === gameMove_LATCH.halted) offset = null;
+    else if (offset !== null && suit.walkLatch === gameMove_LATCH.turning) offset = suit.walkOffset;
+    if (offset !== null) gameMove_drift(suit, offset);
+    gameMove_follow(state, thing, suit, offset);
   }
   if (offset !== null && thing.cooldown === 0) {
     if (gameMove_hop(state, thing, thing.facing + offset)) {
@@ -102,16 +108,19 @@ export function gameMove_driftStep(suit: GameStateSuit): number {
 }
 
 /** Starts, continues or ends a heading-follow turn (see the file comment). */
-function gameMove_follow(state: GameState, thing: GameStateThing, suit: GameStateSuit): void {
+function gameMove_follow(state: GameState, thing: GameStateThing, suit: GameStateSuit, walking: number | null): void {
   const f = gameMove_FOLLOW;
   const length = Math.round(Math.sqrt(suit.driftX * suit.driftX + suit.driftY * suit.driftY));
   const step = gameMove_driftStep(suit);
   if (suit.driftTurn === 0) {
-    if (Math.abs(step) >= f.startSteps && length >= f.minLength && (suit.walkKeys & MOVE_KEYS) !== 0) suit.driftTurn = 1;
-    else return;
+    if (walking === null || Math.abs(step) < f.startSteps || length < f.minLength) return;
+    suit.driftTurn = 1;
+    suit.walkLatch = gameMove_LATCH.turning;
+    suit.walkOffset = walking;
   }
   if (step === 0 || length < f.stopLength) {
     suit.driftTurn = 0;
+    if (suit.walkLatch === gameMove_LATCH.turning) suit.walkLatch = suit.walkKeys !== 0 ? gameMove_LATCH.halted : gameMove_LATCH.free;
     return;
   }
   if (state.header.tick % f.turnTicks !== 0) return;
