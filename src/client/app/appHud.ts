@@ -1,4 +1,5 @@
 // @file Glue for the in-flight overlays: HUD from the suit, pause menu, key bindings screen, game-over panel, event log.
+import { appActions_note } from './appActions';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { PeerProtocolEvent, PeerProtocolKeyName } from '../../shared/peerProtocol';
 import { gameEvents_KIND } from '../game/gameEvents';
@@ -72,7 +73,10 @@ export function appHud_frame(time: number, context: AppHudContext): void {
     appFlight_blockKeys(false);
     return;
   }
-  for (const event of appFlight_takeEvents()) appHud_log(state, event);
+  for (const event of appFlight_takeEvents()) {
+    appActions_note(event);
+    appHud_log(state, event);
+  }
   const me = state.players.get(appFlight_myId());
 
   if (controlsOpen) {

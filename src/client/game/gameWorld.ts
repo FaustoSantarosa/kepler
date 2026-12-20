@@ -16,10 +16,11 @@ export const gameWorld_FULL = { oxygen: 3000, feeding: 6000, battery: 3000, fuel
 const SCATTER: [string, number][] = [
   ['tree', 90], ['menhir', 12], ['rock', 70], ['boulder', 25], ['dust', 160], ['fruit', 30], ['redBerry', 20],
   ['healRoot', 8], ['copper', 15], ['oxygenBubble', 0], ['battery', 6], ['wood', 10], ['beam', 3],
+  ['grass', 220], // last: appended, so older seeds keep the rest of their scatter
 ];
 
 /** Things that only grow where there is air and a mild climate. */
-const LIVING = new Set(['tree', 'fruit', 'redBerry', 'healRoot', 'wood']);
+const LIVING = new Set(['tree', 'fruit', 'redBerry', 'healRoot', 'wood', 'grass']);
 
 export function gameWorld_underSea(state: GameState, cell: number): boolean {
   return state.planet.hasSea && state.ground[cell] < state.planet.seaLevel;
@@ -77,7 +78,7 @@ function gameWorld_scatter(state: GameState, scarcityPercent: number, keepClear:
   const barren = state.planet.air === 'none' || state.planet.temperature < -40 || state.planet.temperature > 70;
   for (const [key, baseCount] of SCATTER) {
     const type = thingTypes_id(key);
-    const count = Math.floor((baseCount * (key === 'tree' || key === 'menhir' || key === 'boulder' ? 100 : scarcityPercent)) / 100);
+    const count = Math.floor((baseCount * (key === 'tree' || key === 'menhir' || key === 'boulder' || key === 'grass' ? 100 : scarcityPercent)) / 100);
     for (let i = 0; i < count; i++) {
       serial++;
       const cell = gameRandom_below(grid.cellCount, seed, 0, serial, gameRandom_PURPOSE.worldPlace);

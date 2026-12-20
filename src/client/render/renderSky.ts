@@ -30,6 +30,17 @@ export function renderSky_palette(hue: number, air: string): number[] {
   return [soil, renderSky_tint(45, 0.5, 0.7), renderSky_tint(hue + 20, 0.1, 0.58), renderSky_tint(210, 0.15, 0.94), renderSky_tint(hue + 180, 0.3, 0.42), renderSky_tint(hue, 0.12, 0.42)];
 }
 
+/** Grass color for a planet: green on Earth-like hues, shifted toward the planet's own hue elsewhere. */
+export function renderSky_grassColor(hue: number): number {
+  return renderSky_hsl((((100 + hue) / 2) % 360 + 360) % 360, 0.5, 0.4);
+}
+
+/** How many clouds an atmosphere has (none without air). */
+export function renderSky_cloudCount(air: string): number {
+  const byAir: Record<string, number> = { oxygen: 28, nitrogen: 22, methane: 34, co2: 40, none: 0 };
+  return byAir[air] ?? 20;
+}
+
 /** Sky color at full day for an atmosphere. */
 export function renderSky_color(air: string): number {
   const byAir: Record<string, number> = { oxygen: 0x6fa8dc, nitrogen: 0x8ab4d8, methane: 0xc0a060, co2: 0xd09070, none: 0x1a2040 };

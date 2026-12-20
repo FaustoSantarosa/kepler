@@ -105,7 +105,9 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | Change crew rules (joining, host, offline) | `src/server/lobbyRooms.ts` |
 | Add a crew/server message | `src/shared/protocol.ts`, `src/server/lobbyServer.ts`, `appSession_onServerMessage` |
 | Change the menus | `src/client/ui/menuScreen.ts` (looks) + `appSession_crewView` (what is shown) + `src/client/app/style.css` |
-| Change how things look in 3D | `src/client/render/renderWorld.ts` |
+| Change how things look in 3D | `src/client/render/renderWorld.ts` (lights, shadows, camera), `renderShapes.ts` (meshes) |
+| Change the astronaut's body or its animations | `src/client/render/renderActor.ts`; which event plays which animation: `src/client/app/appActions.ts` |
+| Change grass (blades, wind) or clouds | `src/client/render/renderGrass.ts`, `renderClouds.ts`; colors and counts per planet in `src/client/render/renderSky.ts` |
 | Change what is scattered on a new planet | `src/client/game/gameWorld.ts` |
 | Change the HUD / pause / game-over panels | `src/client/ui/hudScreen.ts`, `pauseScreen.ts`, glue in `src/client/app/appHud.ts` |
 | Swap the drawing library | `src/client/render/` only; keep `renderWorld_create`/`renderWorld_draw` and their types |

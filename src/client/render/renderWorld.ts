@@ -2,13 +2,17 @@
 //
 // Nothing outside this folder sees Three.js (decision 0006), so a different renderer only has to replace this folder.
 import * as THREE from 'three';
+import type { RenderActorAction } from './renderActor';
 import type { RenderBubblesBubble } from './renderBubbles';
 import { renderBubbles_init, renderBubbles_update } from './renderBubbles';
+import type { RenderCloudsLook } from './renderClouds';
+import { renderClouds_build, renderClouds_update } from './renderClouds';
+import { renderGrass_setLook, renderGrass_tick } from './renderGrass';
 import type { RenderShapesLook } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_build } from './renderTerrain';
 import type { RenderThingsThing } from './renderThings';
-import { renderThings_get, renderThings_init, renderThings_setFirstNeighbors, renderThings_setLooks, renderThings_update } from './renderThings';
+import { renderThings_get, renderThings_init, renderThings_play, renderThings_setFirstNeighbors, renderThings_setLooks, renderThings_update } from './renderThings';
 
 /** [x, y, z] */
 export type RenderWorldVec3 = [number, number, number];
@@ -19,6 +23,17 @@ export interface RenderWorldScene extends RenderTerrainInput {
   /** Sky color at full day (from the atmosphere). */
   skyColor: number;
   looks: Map<string, RenderShapesLook>;
+  /** Grass color (default green) and wind strength 0..1 (default 1; 0 = still air). */
+  grassColor?: number;
+  wind?: number;
+  /** Floating clouds; null or missing = clear sky. */
+  clouds?: RenderCloudsLook | null;
+}
+
+/** An action that just happened: plays its animation once on that thing. */
+export interface RenderWorldAction {
+  thingId: number;
+  action: RenderActorAction;
 }
 
 /** Other bodies and the star, in the planet's frame (world units). */
@@ -36,6 +51,8 @@ export interface RenderWorldFrame {
   overview?: { yaw: number; pitch: number; distance: number };
   /** NPC speech shown above things. */
   bubbles?: readonly RenderBubblesBubble[];
+  /** Actions since the last frame (each plays its animation once). */
+  actions?: readonly RenderWorldAction[];
 }
 
 export type RenderWorldThing = RenderThingsThing;
@@ -51,6 +68,8 @@ let planetGroup: THREE.Group | null = null;
 let thingsGroup: THREE.Group;
 let bodiesGroup: THREE.Group;
 let stars: THREE.Points;
+/** Half the width of the square the sun's shadows cover, around the viewer (world units). */
+const SHADOW_HALF_SIZE = 11;
 let radius = 10;
 let skyColor = new THREE.Color(0x6fa8dc);
 const nightColor = new THREE.Color(0x0a0e1e);
@@ -59,6 +78,8 @@ const raycaster = new THREE.Raycaster();
 export function renderWorld_create(container: HTMLElement): void {
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
   renderBubbles_init(container);
   scene = new THREE.Scene();
@@ -68,8 +89,17 @@ export function renderWorld_create(container: HTMLElement): void {
   ambient = new THREE.HemisphereLight(0xbfd8ff, 0x203040, 0.9);
   sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
   sun.position.set(30, 40, 20);
+  // One shadow-casting light (shadows are the expensive part): a box that follows the viewer.
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -SHADOW_HALF_SIZE;
+  sun.shadow.camera.right = sun.shadow.camera.top = SHADOW_HALF_SIZE;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 140;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
   lamp = new THREE.PointLight(0xfff0d0, 0, 14, 1.5);
-  scene.add(ambient, sun, lamp);
+  scene.add(ambient, sun, sun.target, lamp);
   thingsGroup = new THREE.Group();
   bodiesGroup = new THREE.Group();
   stars = renderWorld_stars();
@@ -85,6 +115,8 @@ export function renderWorld_setScene(world: RenderWorldScene): void {
   skyColor = new THREE.Color(world.skyColor);
   planetGroup = renderTerrain_build(world);
   scene.add(planetGroup);
+  renderClouds_build(scene, radius, world.clouds ?? null);
+  renderGrass_setLook(world.grassColor ?? 0x5a9a3a, world.wind ?? 1);
   renderThings_init(thingsGroup, world);
   renderThings_setFirstNeighbors(world.firstNeighbor);
   renderThings_setLooks(world.looks);
@@ -92,6 +124,9 @@ export function renderWorld_setScene(world: RenderWorldScene): void {
 
 export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   renderThings_update(frame.things, dt);
+  for (const a of frame.actions ?? []) renderThings_play(a.thingId, a.action);
+  renderGrass_tick(dt);
+  renderClouds_update(dt);
   const followed = frame.followId ? renderThings_get(frame.followId) : undefined;
   renderWorld_updateCamera(followed, 1 - Math.exp(-8 * dt), frame.overview);
   renderWorld_updateSky(frame.sky, followed);
@@ -132,7 +167,17 @@ function renderWorld_updateCamera(target: THREE.Object3D | undefined, blend: num
 /** Sun light, day/night sky color at the viewer's spot, other bodies far away. */
 function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Object3D | undefined): void {
   const sunDir = sky ? new THREE.Vector3(...sky.sunDirection).normalize() : new THREE.Vector3(0.5, 0.7, 0.4).normalize();
-  sun.position.copy(sunDir).multiplyScalar(100);
+  // The shadow box sits on the viewer (or the whole planet in the overview), the light far up the sun's direction.
+  const focus = viewer ? viewer.position : new THREE.Vector3();
+  const half = viewer ? SHADOW_HALF_SIZE : radius * 1.3;
+  const shadowCamera = sun.shadow.camera;
+  if (shadowCamera.right !== half) {
+    shadowCamera.left = shadowCamera.bottom = -half;
+    shadowCamera.right = shadowCamera.top = half;
+    shadowCamera.updateProjectionMatrix();
+  }
+  sun.target.position.copy(focus);
+  sun.position.copy(focus).addScaledVector(sunDir, 70);
   const up = viewer ? viewer.position.clone().normalize() : camera.position.clone().normalize();
   const daylight = THREE.MathUtils.clamp(up.dot(sunDir) * 3 + 0.3, 0, 1);
   (scene.background as THREE.Color).copy(nightColor).lerp(skyColor, daylight);

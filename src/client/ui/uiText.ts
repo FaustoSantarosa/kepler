@@ -155,7 +155,7 @@ const THINGS_ES: Record<string, string> = {
   astronaut: 'astronauta', rock: 'roca', boulder: 'peñasco', tree: 'árbol', menhir: 'menhir', dust: 'polvo', tank: 'tanque',
   ductTape: 'cinta', helmet: 'casco', backpack: 'mochila', battery: 'batería', fruit: 'fruta', redBerry: 'baya roja',
   healRoot: 'raíz curativa', oxygenBubble: 'burbuja de oxígeno', copper: 'cobre', ship: 'nave', wood: 'madera', spark: 'chispa',
-  torch: 'antorcha', jetpack: 'mochila cohete', beam: 'viga', robot: 'robot',
+  torch: 'antorcha', jetpack: 'mochila cohete', beam: 'viga', robot: 'robot', grass: 'hierba',
 };
 
 /** A thing type's display name ("ductTape" -> "duct tape"). Generated species pass their own name. */

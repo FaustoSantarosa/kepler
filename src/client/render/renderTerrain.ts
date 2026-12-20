@@ -42,7 +42,10 @@ export function renderTerrain_build(input: RenderTerrainInput): THREE.Group {
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.setIndex(new THREE.BufferAttribute(input.triangles, 1));
   geometry.computeVertexNormals();
-  group.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 })));
+  const ground = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }));
+  ground.castShadow = true; // hills shade valleys, and the planet itself makes night
+  ground.receiveShadow = true;
+  group.add(ground);
 
   if (input.seaLevel !== null) {
     const sea = new THREE.Mesh(
@@ -50,6 +53,7 @@ export function renderTerrain_build(input: RenderTerrainInput): THREE.Group {
       new THREE.MeshStandardMaterial({ color: 0x2a6fb0, transparent: true, opacity: 0.55, roughness: 0.3, flatShading: true, depthWrite: false }),
     );
     sea.renderOrder = 2;
+    sea.receiveShadow = true;
     group.add(sea);
   }
   if (input.cloudLevel !== null) {

@@ -4,7 +4,7 @@ import type { GameState } from '../client/game/gameState';
 import { gameSetup_new } from '../client/game/gameSetup';
 import { gameView_sky, gameView_things, gameView_world } from '../client/game/gameView';
 import { thingTypes_get } from '../client/game/thingTypes';
-import { renderSky_color, renderSky_fromIntegers, renderSky_palette } from '../client/render/renderSky';
+import { renderSky_cloudCount, renderSky_color, renderSky_fromIntegers, renderSky_grassColor, renderSky_palette } from '../client/render/renderSky';
 import { renderWorld_create, renderWorld_draw, renderWorld_setScene } from '../client/render/renderWorld';
 
 const panel = document.getElementById('panel') as HTMLElement;
@@ -43,6 +43,9 @@ function labWorld_generate(seed: number, difficulty: number): void {
     cloudLevel: planet.layers >= 3 && planet.air !== 'none' ? 520 : null,
     skyColor: renderSky_color(planet.air),
     looks: new Map(),
+    grassColor: renderSky_grassColor(planet.hue),
+    wind: planet.air === 'none' ? 0 : 1,
+    clouds: { count: renderSky_cloudCount(planet.air), seed: seed + planet.bodyIndex * 7919, altitude: 4.5, color: 0xffffff },
   });
   labWorld_panel(seed, difficulty);
 }

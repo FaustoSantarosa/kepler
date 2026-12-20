@@ -73,6 +73,8 @@ export const thingTypes_FIXED: readonly ThingTypesDef[] = [
   thingTypes_def({ key: 'jetpack', maxHealth: 6, height: 20, heldAction: 'pack', hitDamage: 1 }),
   thingTypes_def({ key: 'beam', maxHealth: 9, height: 12, hands: 2, hitDamage: 4 }),
   thingTypes_def({ key: 'robot', intelligence: 3, maxHealth: 12, height: 80, standable: false, size: 'large', turnSteps: 12, deathResult: 'copper', deathCount: 2 }),
+  // A tuft of leaves. Life, but inert like a rock (intelligence 0): it does not grow or spread; wind is drawn only.
+  thingTypes_def({ key: 'grass', maxHealth: 1, height: 4, size: 'small', hitDamage: 0, floats: true }),
 ];
 
 let table: ThingTypesDef[] = [...thingTypes_FIXED];

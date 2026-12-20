@@ -82,7 +82,10 @@ flowchart LR
     src_client_net_voiceMic_ts["voiceMic"]
   end
   subgraph client_render["client/render"]
+    src_client_render_renderActor_ts["renderActor"]
     src_client_render_renderBubbles_ts["renderBubbles"]
+    src_client_render_renderClouds_ts["renderClouds"]
+    src_client_render_renderGrass_ts["renderGrass"]
     src_client_render_renderLineup_ts["renderLineup"]
     src_client_render_renderShapes_ts["renderShapes"]
     src_client_render_renderSky_ts["renderSky"]
@@ -99,6 +102,7 @@ flowchart LR
     src_client_ui_voiceButton_ts["voiceButton"]
   end
   subgraph client_app["client/app"]
+    src_client_app_appActions_ts["appActions"]
     src_client_app_appBubbles_ts["appBubbles"]
     src_client_app_appFlight_ts["appFlight"]
     src_client_app_appHud_ts["appHud"]
@@ -117,6 +121,9 @@ flowchart LR
     src_lab_labBiota_ts["labBiota"]
     src_lab_labWorld_ts["labWorld"]
   end
+  src_client_app_appActions_ts --> src_shared_peerProtocol_ts
+  src_client_app_appActions_ts --> src_client_game_gameEvents_ts
+  src_client_app_appActions_ts --> src_client_render_renderWorld_ts
   src_client_app_appBubbles_ts --> src_shared_peerProtocol_ts
   src_client_app_appBubbles_ts --> src_client_game_thingTypes_ts
   src_client_app_appBubbles_ts --> src_client_render_renderBubbles_ts
@@ -132,6 +139,7 @@ flowchart LR
   src_client_app_appFlight_ts --> src_client_game_gameSync_ts
   src_client_app_appFlight_ts --> src_client_input_inputKeys_ts
   src_client_app_appFlight_ts --> src_client_net_peerLink_ts
+  src_client_app_appHud_ts --> src_client_app_appActions_ts
   src_client_app_appHud_ts --> src_shared_peerProtocol_ts
   src_client_app_appHud_ts --> src_client_game_gameEvents_ts
   src_client_app_appHud_ts --> src_client_game_gameState_ts
@@ -176,6 +184,7 @@ flowchart LR
   src_client_app_appView_ts --> src_client_render_renderSky_ts
   src_client_app_appView_ts --> src_client_render_renderWorld_ts
   src_client_app_appView_ts --> src_client_app_appFlight_ts
+  src_client_app_appView_ts --> src_client_app_appActions_ts
   src_client_app_appView_ts --> src_client_app_appBubbles_ts
   src_client_app_appView_ts --> src_client_app_appLooks_ts
   src_client_app_appVoice_ts --> src_shared_protocol_ts
@@ -363,11 +372,17 @@ flowchart LR
   src_client_net_voiceLink_ts --> src_shared_config_ts
   src_client_net_voiceLink_ts --> src_shared_protocol_ts
   src_client_net_voiceLink_ts --> src_client_net_lobbySocket_ts
+  src_client_render_renderActor_ts --> src_client_render_renderShapes_ts
   src_client_render_renderLineup_ts --> src_client_render_renderShapes_ts
+  src_client_render_renderShapes_ts --> src_client_render_renderGrass_ts
   src_client_render_renderSky_ts --> src_client_render_renderWorld_ts
+  src_client_render_renderThings_ts --> src_client_render_renderActor_ts
   src_client_render_renderThings_ts --> src_client_render_renderShapes_ts
   src_client_render_renderThings_ts --> src_client_render_renderTerrain_ts
+  src_client_render_renderWorld_ts --> src_client_render_renderActor_ts
   src_client_render_renderWorld_ts --> src_client_render_renderBubbles_ts
+  src_client_render_renderWorld_ts --> src_client_render_renderClouds_ts
+  src_client_render_renderWorld_ts --> src_client_render_renderGrass_ts
   src_client_render_renderWorld_ts --> src_client_render_renderShapes_ts
   src_client_render_renderWorld_ts --> src_client_render_renderTerrain_ts
   src_client_render_renderWorld_ts --> src_client_render_renderThings_ts
@@ -399,6 +414,15 @@ flowchart LR
 
 ## Files
 
+### [src/client/app/appActions.ts](../src/client/app/appActions.ts)
+
+Turns game events into one-shot body animations for the renderer (who did it, which animation), queued until the next frame.
+
+- **Layer:** client/app
+- **Exports:** `appActions_note`, `appActions_take`
+- **Imports:** [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
+- **Imported by:** [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/app/appView.ts](../src/client/app/appView.ts)
+
 ### [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts)
 
 NPC speech: 'say' events become text bubbles for a few seconds (one per speaker, the newest wins).
@@ -423,7 +447,7 @@ Glue for the in-flight overlays: HUD from the suit, pause menu, key bindings scr
 
 - **Layer:** client/app
 - **Exports:** `appHud_loadBindings`, `appHud_actions`, `appHud_frame`, `appHud_minutes`, `AppHudContext`
-- **Imports:** [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts), [src/client/input/inputKeys.ts](../src/client/input/inputKeys.ts), [src/client/ui/hudScreen.ts](../src/client/ui/hudScreen.ts), [src/client/ui/pauseScreen.ts](../src/client/ui/pauseScreen.ts), [src/client/ui/uiText.ts](../src/client/ui/uiText.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/app/localMemory.ts](../src/client/app/localMemory.ts)
+- **Imports:** [src/client/app/appActions.ts](../src/client/app/appActions.ts), [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts), [src/client/input/inputKeys.ts](../src/client/input/inputKeys.ts), [src/client/ui/hudScreen.ts](../src/client/ui/hudScreen.ts), [src/client/ui/pauseScreen.ts](../src/client/ui/pauseScreen.ts), [src/client/ui/uiText.ts](../src/client/ui/uiText.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/app/localMemory.ts](../src/client/app/localMemory.ts)
 - **Imported by:** [src/client/app/appSession.ts](../src/client/app/appSession.ts)
 
 ### [src/client/app/appLooks.ts](../src/client/app/appLooks.ts)
@@ -468,7 +492,7 @@ Feeds the renderer: turns the flight's state into the plain scene/frame data ren
 
 - **Layer:** client/app
 - **Exports:** `appView_frame`, `appView_setScene`
-- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/render/renderSky.ts](../src/client/render/renderSky.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/app/appLooks.ts](../src/client/app/appLooks.ts)
+- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/render/renderSky.ts](../src/client/render/renderSky.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appActions.ts](../src/client/app/appActions.ts), [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/app/appLooks.ts](../src/client/app/appLooks.ts)
 - **Imported by:** [src/client/app/appSession.ts](../src/client/app/appSession.ts)
 
 ### [src/client/app/appVoice.ts](../src/client/app/appVoice.ts)
@@ -550,7 +574,7 @@ Kinds of one-time events (sent reliably to guests) and how to say them in a shor
 - **Layer:** client/game
 - **Exports:** `gameEvents_KIND`, `gameEvents_describe`
 - **Imports:** [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts)
-- **Imported by:** [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gamePause.ts](../src/client/game/gamePause.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameStory.ts](../src/client/game/gameStory.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts)
+- **Imported by:** [src/client/app/appActions.ts](../src/client/app/appActions.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gamePause.ts](../src/client/game/gamePause.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameStory.ts](../src/client/game/gameStory.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts)
 
 ### [src/client/game/gameHands.ts](../src/client/game/gameHands.ts)
 
@@ -867,6 +891,15 @@ This browser's microphone: asked for once, mutable; a missing or refused microph
 - **Imports:** —
 - **Imported by:** [src/client/app/appVoice.ts](../src/client/app/appVoice.ts)
 
+### [src/client/render/renderActor.ts](../src/client/render/renderActor.ts)
+
+The astronaut's body (capsule torso, arms, flat-footed legs, dodecahedron head) and its animations: walk, one per action.
+
+- **Layer:** client/render
+- **Exports:** `renderActor_HELMET_RADIUS`, `renderActor_build`, `renderActor_play`, `renderActor_update`, `RenderActorAction`
+- **Imports:** [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), `three`
+- **Imported by:** [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
+
 ### [src/client/render/renderBubbles.ts](../src/client/render/renderBubbles.ts)
 
 Text bubbles above things (NPC speech): HTML labels placed over the 3D view each frame. Plain data in.
@@ -875,6 +908,24 @@ Text bubbles above things (NPC speech): HTML labels placed over the 3D view each
 - **Exports:** `renderBubbles_init`, `renderBubbles_update`, `RenderBubblesBubble`
 - **Imports:** `three`
 - **Imported by:** [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
+
+### [src/client/render/renderClouds.ts](../src/client/render/renderClouds.ts)
+
+Low-poly clouds: puffs of flattened icosahedrons floating over the planet, drifting slowly and casting shadows.
+
+- **Layer:** client/render
+- **Exports:** `renderClouds_build`, `renderClouds_update`, `RenderCloudsLook`
+- **Imports:** `three`
+- **Imported by:** [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
+
+### [src/client/render/renderGrass.ts](../src/client/render/renderGrass.ts)
+
+Grass tufts: a group of leaf blades sharing one dome-shaped normal field, bent by one global wind in the vertex shader.
+
+- **Layer:** client/render
+- **Exports:** `renderGrass_build`, `renderGrass_setLook`, `renderGrass_tick`
+- **Imports:** `three`
+- **Imported by:** [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 
 ### [src/client/render/renderLineup.ts](../src/client/render/renderLineup.ts)
 
@@ -890,16 +941,16 @@ A turntable of thing shapes side by side (used by the biota lab): plain data in,
 Low-poly meshes for each thing type (and generated species from their look numbers). Built once per type, then cloned.
 
 - **Layer:** client/render
-- **Exports:** `renderShapes_material`, `renderShapes_build`, `renderShapes_astronaut`, `RenderShapesLook`
-- **Imports:** `three`
-- **Imported by:** [src/client/app/appLooks.ts](../src/client/app/appLooks.ts), [src/client/render/renderLineup.ts](../src/client/render/renderLineup.ts), [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
+- **Exports:** `renderShapes_material`, `renderShapes_build`, `RenderShapesLook`
+- **Imports:** [src/client/render/renderGrass.ts](../src/client/render/renderGrass.ts), `three`
+- **Imported by:** [src/client/app/appLooks.ts](../src/client/app/appLooks.ts), [src/client/render/renderActor.ts](../src/client/render/renderActor.ts), [src/client/render/renderLineup.ts](../src/client/render/renderLineup.ts), [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 
 ### [src/client/render/renderSky.ts](../src/client/render/renderSky.ts)
 
 Turns the game's integer sky (sun direction, bodies on rails) and a planet's hue into drawable floats and colors.
 
 - **Layer:** client/render
-- **Exports:** `renderSky_fromIntegers`, `renderSky_palette`, `renderSky_color`, `RenderSkyInput`
+- **Exports:** `renderSky_fromIntegers`, `renderSky_palette`, `renderSky_grassColor`, `renderSky_cloudCount`, `renderSky_color`, `RenderSkyInput`
 - **Imports:** [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 - **Imported by:** [src/client/app/appView.ts](../src/client/app/appView.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts)
 
@@ -917,8 +968,8 @@ The planet's ground drawn from the grid: one vertex per cell, the icosphere's tr
 Keeps one 3D object per visible thing and slides it smoothly from cell to cell and step to step.
 
 - **Layer:** client/render
-- **Exports:** `renderThings_init`, `renderThings_setLooks`, `renderThings_get`, `renderThings_update`, `renderThings_transform`, `renderThings_setFirstNeighbors`, `RenderThingsThing`
-- **Imports:** [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), [src/client/render/renderTerrain.ts](../src/client/render/renderTerrain.ts), `three`
+- **Exports:** `renderThings_init`, `renderThings_setLooks`, `renderThings_get`, `renderThings_play`, `renderThings_update`, `renderThings_transform`, `renderThings_setFirstNeighbors`, `RenderThingsThing`
+- **Imports:** [src/client/render/renderActor.ts](../src/client/render/renderActor.ts), [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), [src/client/render/renderTerrain.ts](../src/client/render/renderTerrain.ts), `three`
 - **Imported by:** [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 
 ### [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
@@ -926,9 +977,9 @@ Keeps one 3D object per visible thing and slides it smoothly from cell to cell a
 The renderer's whole contract: set up, set the planet scene, draw a frame (things, follow camera, sky). Plain data in.
 
 - **Layer:** client/render
-- **Exports:** `renderWorld_create`, `renderWorld_setScene`, `renderWorld_draw`, `RenderWorldVec3`, `RenderWorldScene`, `RenderWorldSky`, `RenderWorldFrame`, `RenderWorldThing`
-- **Imports:** [src/client/render/renderBubbles.ts](../src/client/render/renderBubbles.ts), [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), [src/client/render/renderTerrain.ts](../src/client/render/renderTerrain.ts), [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), `three`
-- **Imported by:** [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/render/renderSky.ts](../src/client/render/renderSky.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts)
+- **Exports:** `renderWorld_create`, `renderWorld_setScene`, `renderWorld_draw`, `RenderWorldVec3`, `RenderWorldScene`, `RenderWorldAction`, `RenderWorldSky`, `RenderWorldFrame`, `RenderWorldThing`
+- **Imports:** [src/client/render/renderActor.ts](../src/client/render/renderActor.ts), [src/client/render/renderBubbles.ts](../src/client/render/renderBubbles.ts), [src/client/render/renderClouds.ts](../src/client/render/renderClouds.ts), [src/client/render/renderGrass.ts](../src/client/render/renderGrass.ts), [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), [src/client/render/renderTerrain.ts](../src/client/render/renderTerrain.ts), [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), `three`
+- **Imported by:** [src/client/app/appActions.ts](../src/client/app/appActions.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/render/renderSky.ts](../src/client/render/renderSky.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts)
 
 ### [src/client/ui/hudScreen.ts](../src/client/ui/hudScreen.ts)
 
@@ -1081,7 +1132,7 @@ Binary messages between the crew host and guests over WebRTC. The host is the so
 - **Layer:** shared
 - **Exports:** `peerProtocol_KEY`, `peerProtocol_THING_FIELDS`, `peerProtocol_SUIT_FIELDS`, `peerProtocol_HEADER_FIELDS`, `peerProtocol_encode`, `peerProtocol_decode`, `peerProtocol_blank`, `peerProtocol_writeRecord`, `peerProtocol_readRecord`, `peerProtocol_writeList`, `peerProtocol_readList`, `PeerProtocolKeyName`, `PeerProtocolThing`, `PeerProtocolSuit`, `PeerProtocolHeader`, `PeerProtocolPlayer`, `PeerProtocolEvent`, `PeerProtocolKeyframe`, `PeerProtocolMotion`, `PeerProtocolEvents`, `PeerProtocolHostMessage`, `PeerProtocolGuestMessage`
 - **Imports:** [src/shared/byteBuffer.ts](../src/shared/byteBuffer.ts)
-- **Imported by:** [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gamePause.ts](../src/client/game/gamePause.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/client/game/gameSetup.ts](../src/client/game/gameSetup.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/input/inputKeys.ts](../src/client/input/inputKeys.ts)
+- **Imported by:** [src/client/app/appActions.ts](../src/client/app/appActions.ts), [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gamePause.ts](../src/client/game/gamePause.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/client/game/gameSetup.ts](../src/client/game/gameSetup.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/input/inputKeys.ts](../src/client/input/inputKeys.ts)
 
 ### [src/shared/protocol.ts](../src/shared/protocol.ts)
 

@@ -1,7 +1,9 @@
 // @file Keeps one 3D object per visible thing and slides it smoothly from cell to cell and step to step.
 import * as THREE from 'three';
+import type { RenderActorAction } from './renderActor';
+import { renderActor_build, renderActor_play, renderActor_update } from './renderActor';
 import type { RenderShapesLook } from './renderShapes';
-import { renderShapes_astronaut, renderShapes_build } from './renderShapes';
+import { renderShapes_build } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_cellDirection } from './renderTerrain';
 
@@ -27,14 +29,14 @@ interface RenderThingsEntry {
   seen: boolean;
 }
 
-/** Where worn/held things sit on their holder (local coordinates: +Y up, +Z forward, +X left). */
+/** Where worn/held things sit on a holder without anchors (local coordinates: +Y up, +Z forward, +X left). Astronauts carry anchors in hands and head (renderActor). */
 const SLOT_OFFSET: Record<number, [number, number, number]> = {
   1: [0.38, 0.75, 0.25], // left hand
   2: [-0.38, 0.75, 0.25], // right hand
-  3: [0.12, 0.85, -0.32], // tank
-  4: [0, 1.12, 0], // helmet
-  5: [0, 0.55, -0.32], // jetpack
-  6: [-0.12, 0.95, -0.34], // backpack
+  3: [0.1, 0.82, -0.27], // tank
+  4: [0, 0.925, 0], // helmet
+  5: [0, 0.6, -0.27], // jetpack
+  6: [-0.1, 0.9, -0.29], // backpack
 };
 
 const SMOOTHING = 14;
@@ -61,6 +63,23 @@ export function renderThings_get(id: number): THREE.Object3D | undefined {
   return entries.get(id)?.object;
 }
 
+/** Starts an action animation on a thing (ignored for things without a body to animate). */
+export function renderThings_play(id: number, action: RenderActorAction): void {
+  const entry = entries.get(id);
+  if (entry) renderActor_play(entry.object, action);
+}
+
+/** Solid things cast and receive shadows; see-through ones and grass only receive. */
+function renderThings_shadows(object: THREE.Object3D): void {
+  object.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const material = mesh.material as THREE.Material;
+    mesh.castShadow = !material.transparent && !mesh.userData.noShadowCast;
+    mesh.receiveShadow = true;
+  });
+}
+
 export function renderThings_update(things: readonly RenderThingsThing[], dt: number): void {
   const blend = 1 - Math.exp(-SMOOTHING * dt);
   for (const entry of entries.values()) entry.seen = false;
@@ -74,7 +93,8 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
     }
     const fresh = !entry;
     if (!entry) {
-      const object = thing.typeKey === 'astronaut' ? renderShapes_astronaut(renderThings_hue(thing.playerId)) : renderShapes_build(thing.typeKey, looks.get(thing.typeKey));
+      const object = thing.typeKey === 'astronaut' ? renderActor_build(renderThings_hue(thing.playerId)) : renderShapes_build(thing.typeKey, looks.get(thing.typeKey));
+      renderThings_shadows(object);
       entry = { object, typeKey: thing.typeKey, seen: true };
       entries.set(thing.id, entry);
       parent.add(object);
@@ -95,6 +115,7 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
     const dying = thing.maxHealth > 0 && thing.health === 0;
     if (dying && thing.typeKey === 'astronaut') entry.object.scale.set(1.2, 0.3, 1.2); // collapsed: the end
     else entry.object.scale.setScalar(dying ? 0.6 : 1);
+    renderActor_update(entry.object, dt);
   }
   for (const [id, entry] of entries) {
     if (entry.seen) continue;
@@ -142,10 +163,17 @@ function renderThings_placeHeld(object: THREE.Object3D, thing: RenderThingsThing
     return;
   }
   object.visible = true;
-  const offset = SLOT_OFFSET[thing.slot] ?? [0, 1, 0];
-  object.position.copy(holder.localToWorld(new THREE.Vector3(...offset)));
-  object.quaternion.copy(holder.quaternion);
-  object.scale.setScalar(thing.slot === 4 ? 1.35 : 0.8);
+  const anchor = (holder.userData.anchors as Record<number, THREE.Object3D> | undefined)?.[thing.slot];
+  if (anchor) {
+    holder.updateMatrixWorld(true);
+    anchor.getWorldPosition(object.position);
+    anchor.getWorldQuaternion(object.quaternion);
+  } else {
+    const offset = SLOT_OFFSET[thing.slot] ?? [0, 1, 0];
+    object.position.copy(holder.localToWorld(new THREE.Vector3(...offset)));
+    object.quaternion.copy(holder.quaternion);
+  }
+  object.scale.setScalar(thing.slot === 4 ? 1 : 0.8);
 }
 
 function renderThings_hue(playerId: string): number {

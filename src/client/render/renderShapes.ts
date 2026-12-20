@@ -1,5 +1,6 @@
 // @file Low-poly meshes for each thing type (and generated species from their look numbers). Built once per type, then cloned.
 import * as THREE from 'three';
+import { renderGrass_build } from './renderGrass';
 
 /** How a generated species looks (numbers from its genome). */
 export interface RenderShapesLook {
@@ -53,7 +54,14 @@ export function renderShapes_build(typeKey: string, look?: RenderShapesLook): TH
     case 'dust': g.add(renderShapes_mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.12, 6), 0xb59b6a, 0.06)); break;
     case 'tank': g.add(renderShapes_mesh(new THREE.CapsuleGeometry(0.1, 0.22, 3, 8), 0xd8dde6, 0.2)); break;
     case 'ductTape': g.add(renderShapes_mesh(new THREE.TorusGeometry(0.08, 0.035, 4, 10), 0xb0b4bb, 0.05)); break;
-    case 'helmet': g.add(renderShapes_mesh(new THREE.SphereGeometry(0.22, 10, 8), 0xf2f2f2, 0.2)); break;
+    case 'helmet': {
+      // Glass dodecahedron (the head shows through) on a white neck ring. Origin at its bottom (see renderActor).
+      const r = 0.195;
+      g.add(renderShapes_mesh(new THREE.DodecahedronGeometry(r), 0xcfe8ff, r, { opacity: 0.3, emissive: 0x0a1620 }));
+      g.add(renderShapes_mesh(new THREE.TorusGeometry(r * 0.62, 0.025, 4, 10).rotateX(Math.PI / 2), 0xf2f2f2, r * 0.25));
+      break;
+    }
+    case 'grass': g.add(renderGrass_build()); break;
     case 'backpack': g.add(renderShapes_mesh(new THREE.BoxGeometry(0.38, 0.4, 0.2), 0x55606e, 0.2)); break;
     case 'jetpack': g.add(renderShapes_mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.35, 8), 0x3a3f47, 0.18)); break;
     case 'battery': g.add(renderShapes_mesh(new THREE.BoxGeometry(0.12, 0.2, 0.12), 0xe0b030, 0.1, { emissive: 0x302000 })); break;
@@ -88,17 +96,6 @@ export function renderShapes_build(typeKey: string, look?: RenderShapesLook): TH
     }
     default: g.add(renderShapes_species(look ?? { shape: 0, hue: 300, size: 0.4 }));
   }
-  return g;
-}
-
-/** An astronaut in the player's color. */
-export function renderShapes_astronaut(hue: number): THREE.Object3D {
-  const g = new THREE.Group();
-  const suit = new THREE.Color().setHSL(hue, 0.55, 0.55).getHex();
-  g.add(renderShapes_mesh(new THREE.CapsuleGeometry(0.28, 0.75, 4, 10), suit, 0.66));
-  const visor = renderShapes_mesh(new THREE.BoxGeometry(0.3, 0.14, 0.12), 0x203040, 1.25, { emissive: 0x081420 });
-  visor.position.z = 0.24;
-  g.add(visor);
   return g;
 }
 
