@@ -50,7 +50,7 @@ export function lifeBrain_tick(state: GameState): void {
   const tick = state.header.tick;
   let counts: Map<number, number> | null = null;
   for (const thing of [...state.things.values()]) {
-    if (thing.holder !== 0 || thing.health <= 0 || !state.things.has(thing.id)) continue;
+    if (thing.holder !== 0 || thing.body !== 0 || thing.health <= 0 || !state.things.has(thing.id)) continue;
     const type = thingTypes_get(thing.type);
     if (type.intelligence < 1 || !type.key.startsWith('sp:')) continue;
     const species = lifeRelations_species(state, thing);

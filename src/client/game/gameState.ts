@@ -68,7 +68,7 @@ export interface GameState {
 }
 
 /** Where a held thing is on its holder. */
-export const gameState_SLOT = { world: 0, left: 1, right: 2, tank: 3, helmet: 4, jetpack: 5, backpack: 6, storage: 7 } as const;
+export const gameState_SLOT = { world: 0, left: 1, right: 2, tank: 3, helmet: 4, jetpack: 5, backpack: 6, storage: 7, aboard: 8 } as const;
 
 export function gameState_create(seed: number, difficulty: number, subdivision = config_GRID_SUBDIVISION): GameState {
   const header = peerProtocol_blank(peerProtocol_HEADER_FIELDS);
@@ -193,7 +193,7 @@ export function gameState_reindex(state: GameState): void {
   state.byCell.clear();
   const sorted = [...state.things.values()].sort((a, b) => a.id - b.id);
   state.things = new Map(sorted.map((t) => [t.id, t]));
-  for (const thing of sorted) if (thing.holder === 0) gameState_index(state, thing);
+  for (const thing of sorted) if (thing.holder === 0 && thing.body === 0) gameState_index(state, thing);
 }
 
 /** The astronaut thing of a player (undefined if removed). */

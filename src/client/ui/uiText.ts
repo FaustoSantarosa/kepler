@@ -58,6 +58,8 @@ const EN = {
   keyForward: 'Forward', keyBack: 'Back', keyLeft: 'Step left', keyRight: 'Step right', keyTurnLeft: 'Turn left',
   keyTurnRight: 'Turn right', keyJump: 'Jump / duck / jetpack', keyLeftHand: 'Left hand', keyRightHand: 'Right hand', keyPause: 'Pause',
   hintHelp: 'J/K: tap use · hold-release throw · hold drop · empty hold J tank / K backpack · J+K helmet · L jump',
+  aboardHint: 'In the ship · L take off (whole crew aboard) · J/K get out',
+  flightHint: 'Flying · W thrust · S brake · Q/E turn · L up · fuel {fuel} · {body} {distance} u · speed {speed}',
 };
 
 type UiTextKey = keyof typeof EN;
@@ -118,6 +120,8 @@ const ES: Record<UiTextKey, string> = {
   keyForward: 'Avanzar', keyBack: 'Retroceder', keyLeft: 'Paso izquierda', keyRight: 'Paso derecha', keyTurnLeft: 'Girar izquierda',
   keyTurnRight: 'Girar derecha', keyJump: 'Saltar / agacharse / cohete', keyLeftHand: 'Mano izquierda', keyRightHand: 'Mano derecha', keyPause: 'Pausa',
   hintHelp: 'J/K: toque usa · mantener y soltar lanza · mantener suelta · vacía: J tanque / K mochila · J+K casco · L salta',
+  aboardHint: 'En la nave · L despegar (toda la tripulación a bordo) · J/K salir',
+  flightHint: 'Volando · W empuje · S freno · Q/E girar · L arriba · combustible {fuel} · {body} {distance} u · velocidad {speed}',
 };
 
 let language: UiTextLanguage = typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('es') ? 'es' : 'en';

@@ -3,7 +3,7 @@ import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { PeerProtocolEvent, PeerProtocolKeyName } from '../../shared/peerProtocol';
 import { gameEvents_KIND } from '../game/gameEvents';
 import type { GameState } from '../game/gameState';
-import { gameView_suit } from '../game/gameView';
+import { gameView_flight, gameView_suit } from '../game/gameView';
 import { thingTypes_get } from '../game/thingTypes';
 import type { InputKeysBindings } from '../input/inputKeys';
 import { inputKeys_DEFAULT_BINDINGS, inputKeys_bindings, inputKeys_captureNext, inputKeys_setBindings } from '../input/inputKeys';
@@ -121,7 +121,7 @@ export function appHud_frame(time: number, context: AppHudContext): void {
     leftHand: suit.leftHand ? uiText_thing(suit.leftHand) : '',
     rightHand: suit.rightHand ? uiText_thing(suit.rightHand) : '',
     stored: suit.stored.map(uiText_thing),
-    hint: suit.target ? `→ ${uiText_thing(suit.target)}` : '',
+    hint: appHud_flightHint(state, me.thingId) ?? (suit.target ? `→ ${uiText_thing(suit.target)}` : ''),
     log: log.slice(-5),
   });
 }
@@ -159,4 +159,12 @@ function appHud_nameOf(state: GameState, thingId: number): string {
   for (const p of state.players.values()) if (p.thingId === thingId) return p.name;
   const thing = state.things.get(thingId);
   return thing ? uiText_thing(thingTypes_get(thing.type).key) : '?';
+}
+
+/** In the ship: what the keys do; flying: fuel, nearest body, speed. null when not aboard. */
+function appHud_flightHint(state: GameState, thingId: number): string | null {
+  const flight = gameView_flight(state, thingId);
+  if (!flight) return null;
+  if (!flight.flying) return uiText_t('aboardHint');
+  return uiText_t('flightHint', { fuel: flight.fuel, body: flight.nearest, distance: flight.distance, speed: flight.speed });
 }

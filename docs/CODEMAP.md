@@ -98,6 +98,7 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | Change save files / loading | `src/client/game/gameSave.ts` (format), `src/client/app/appSave.ts` (download, mail, seats) |
 | Change species generation / behavior / relations | `src/client/game/lifeSpecies.ts`, `lifeBrain.ts`, `lifeRelations.ts`; view them in the biota lab (`npm run lab` → `/biota.html`) |
 | Change the robot / NPC speech | `src/client/game/gameRobot.ts` (rules, phrase ids), `src/client/ui/uiPhrases.ts` (texts), `src/client/app/appBubbles.ts` |
+| Change ship flight, boarding, landing, travel | `src/client/game/gameShip.ts`, `gameTravel.ts`; ship numbers are header fields in `src/shared/peerProtocol.ts` |
 | Change the hall of fame | `src/shared/hallOfFame.ts` |
 | Add a test flag (`?something`) | `src/client/app/urlFlags.ts` (instructions at the top) + `docs/TESTING.md` |
 | Change crew rules (joining, host, offline) | `src/server/lobbyRooms.ts` |
@@ -123,6 +124,7 @@ All of these are checked by `npm run check`. Full rules and update checklist: [C
 
 - Only the surface layer is walkable (no holes, core or cloud floor yet).
 - A saved game lives only in the loader's browser until take-off.
+- One planet is simulated at a time: the crew must travel together (split crew not built).
 - No client-side prediction: a guest's own movement shows after a round trip to the host.
 - A background tab runs timers slowly, so a host in a hidden tab ticks slowly for everyone.
 - Players on very strict networks may fail to connect peer-to-peer (would need a TURN server).

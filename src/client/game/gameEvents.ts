@@ -32,6 +32,8 @@ export const gameEvents_KIND = {
   jetpack: 27, // a = astronaut
   say: 28, // a = speaker thing, b = phrase id
   born: 29, // a = new thing, b = parent
+  board: 30, // a = astronaut, b = ship
+  leave: 31, // a = astronaut, b = ship
 } as const;
 
 const NAMES = Object.fromEntries(Object.entries(gameEvents_KIND).map(([name, kind]) => [kind, name]));

@@ -17,6 +17,8 @@ export interface RenderThingsThing {
   health: number;
   maxHealth: number;
   playerId: string;
+  /** Flying (the ship in space): position from the planet's center in z units, planet frame. Replaces cell/z. */
+  space?: [number, number, number] | null;
 }
 
 interface RenderThingsEntry {
@@ -82,7 +84,7 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
       renderThings_placeHeld(entry.object, thing);
       continue;
     }
-    const target = renderThings_transform(thing);
+    const target = thing.space ? renderThings_spaceTransform(thing.space) : renderThings_transform(thing);
     if (fresh || entry.object.position.distanceTo(target.position) > 4) {
       entry.object.position.copy(target.position);
       entry.object.quaternion.copy(target.quaternion);
@@ -99,6 +101,13 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
     parent.remove(entry.object);
     entries.delete(id);
   }
+}
+
+/** A thing flying in space: at its position, "up" pointing away from the planet. */
+function renderThings_spaceTransform(space: [number, number, number]): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
+  const position = new THREE.Vector3(space[0], space[1], space[2]).multiplyScalar(world.zUnitSize);
+  const up = position.clone().normalize();
+  return { position, quaternion: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up) };
 }
 
 /** Target position and rotation of a thing lying in the world. */

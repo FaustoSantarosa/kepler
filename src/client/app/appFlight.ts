@@ -42,6 +42,7 @@ let pendingEvents: PeerProtocolEvent[] = [];
 /** Set by the app (pause menu, keys screen) to stop this browser's keys reaching the game. */
 let keysBlocked = false;
 let pulsedKeys = 0;
+let lastPlanetBody = -1;
 
 export function appFlight_isRunning(): boolean {
   return role !== null;
@@ -180,7 +181,10 @@ function appFlight_hostTick(): void {
     pendingEvents.push(...state.events);
     state.events = [];
   }
-  if (state.header.tick % config_KEYFRAME_TICKS === 0) peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);
+  // A new planet: guests must rebuild their world now (their motion packets are ignored until this keyframe).
+  const changedPlanet = state.header.planetBody !== lastPlanetBody;
+  lastPlanetBody = state.header.planetBody;
+  if (changedPlanet || state.header.tick % config_KEYFRAME_TICKS === 0) peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);
 }
 
 function appFlight_guestTick(): void {

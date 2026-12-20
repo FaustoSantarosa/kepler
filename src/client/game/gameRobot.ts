@@ -72,7 +72,7 @@ export function gameRobot_tick(state: GameState): void {
   const tick = state.header.tick;
   const robotType = thingTypes_id('robot');
   for (const robot of state.things.values()) {
-    if (robot.type !== robotType || robot.health <= 0 || robot.holder !== 0) continue;
+    if (robot.type !== robotType || robot.health <= 0 || robot.holder !== 0 || robot.body !== 0) continue;
     const ship = gameRobot_ship(state);
     const broken = ship ? ship.health < thingTypes_get(ship.type).maxHealth : false;
     if (ship && broken && (tick + robot.id) % gameRobot_TUNING.repairTicks === 0) gameRobot_repair(state, robot, ship);

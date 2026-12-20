@@ -40,10 +40,17 @@ function gameWorld_landingCell(state: GameState): number {
   return fallback;
 }
 
-/** Puts the ship and the scattered things on the planet. Returns the ship's cell. */
-export function gameWorld_populate(state: GameState, scarcityPercent = 100): number {
+/**
+ * Puts the ship and the scattered things on the planet. Returns the ship's cell.
+ * withShip false (a planet first reached by flying there): only the scattered things; returns -1.
+ */
+export function gameWorld_populate(state: GameState, scarcityPercent = 100, withShip = true): number {
   const seed = state.header.seed;
   const grid = state.grid;
+  if (!withShip) {
+    gameWorld_scatter(state, scarcityPercent, new Set());
+    return -1;
+  }
   const shipCell = gameWorld_landingCell(state);
   const ship = gameState_spawn(state, thingTypes_id('ship'), shipCell, { facing: 0 });
   const keepClear = new Set(hexGrid_ring(grid, shipCell, 5));
@@ -57,7 +64,16 @@ export function gameWorld_populate(state: GameState, scarcityPercent = 100): num
     if (key === 'tank') thing.value = gameWorld_FULL.oxygen;
   });
 
-  let serial = 1;
+  gameWorld_scatter(state, scarcityPercent, keepClear);
+  return ship.cell;
+}
+
+/** Landmarks and loose things from the seed (living ones only where there is air and a mild climate). */
+function gameWorld_scatter(state: GameState, scarcityPercent: number, keepClear: Set<number>): void {
+  const seed = state.header.seed;
+  const grid = state.grid;
+  const salt = state.planet.bodyIndex * 100000; // each planet gets its own scatter
+  let serial = 1 + salt;
   const barren = state.planet.air === 'none' || state.planet.temperature < -40 || state.planet.temperature > 70;
   for (const [key, baseCount] of SCATTER) {
     const type = thingTypes_id(key);
@@ -74,7 +90,6 @@ export function gameWorld_populate(state: GameState, scarcityPercent = 100): num
       if (thing.z > config_Z_UNITS_PER_LAYER - 64) gameState_remove(state, thing.id);
     }
   }
-  return ship.cell;
 }
 
 /** Adds an astronaut for a player next to the ship (first free cell), with a full suit and starting items. */

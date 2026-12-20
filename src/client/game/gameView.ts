@@ -37,6 +37,8 @@ export interface GameViewThing {
   maxHealth: number;
   /** For players: their stable id string, to pick a color; '' otherwise. */
   playerId: string;
+  /** The flying ship: z units from the planet's center, planet frame (spin undone); null on the ground. */
+  space: [number, number, number] | null;
 }
 
 export function gameView_world(state: GameState): GameViewWorld {
@@ -60,12 +62,17 @@ export function gameView_things(state: GameState): GameViewThing[] {
   const playerByThing = new Map<number, string>();
   for (const p of state.players.values()) playerByThing.set(p.thingId, p.id);
   const list: GameViewThing[] = [];
+  const hidden = new Set<number>(); // astronauts inside the ship: not drawn, nor what they wear
+  for (const t of state.things.values()) if (t.holder !== 0 && t.slot === gameState_SLOT.aboard) hidden.add(t.id);
+  const space = state.header.shipMode === 1 ? gameView_shipLocal(state) : null;
   for (const t of state.things.values()) {
+    if (t.body !== 0 || hidden.has(t.id) || hidden.has(t.holder)) continue;
     if (t.holder !== 0 && !VISIBLE_SLOTS.has(t.slot)) continue;
     const type = thingTypes_get(t.type);
     list.push({
       id: t.id, typeKey: type.key, cell: t.cell, layer: t.layer, z: t.z, facing: t.facing, holder: t.holder, slot: t.slot,
       health: t.health, maxHealth: type.maxHealth, playerId: playerByThing.get(t.id) ?? '',
+      space: space && type.key === 'ship' ? space : null,
     });
   }
   return list;
@@ -156,4 +163,45 @@ export function gameView_sky(state: GameState): GameViewSky {
     bodies.push({ position: local, size: body.size, color: body.color, isStar: body.kind === 'star' });
   }
   return { sun, bodies };
+}
+
+/** The flying ship's position from the current planet's center, in the planet frame (z units). */
+function gameView_shipLocal(state: GameState): [number, number, number] {
+  const h = state.header;
+  const here = state.planet.bodyIndex;
+  const origin = worldSystem_position(state.system, here, h.tick);
+  const spin = worldSystem_spin(state.system, here, h.tick);
+  const cos = gameTrig_cos(spin);
+  const sin = gameTrig_sin(spin);
+  const x = h.shipX - origin[0] * 64;
+  const y = h.shipY - origin[1] * 64;
+  const z = h.shipZ - origin[2] * 64;
+  return [Math.floor((x * cos + z * sin) / gameTrig_ONE), y, Math.floor((z * cos - x * sin) / gameTrig_ONE)];
+}
+
+export interface GameViewFlight {
+  flying: boolean;
+  fuel: number;
+  /** Nearest body's name, distance to its surface (world units) and the ship's speed relative to it (world units/s). */
+  nearest: string;
+  distance: number;
+  speed: number;
+}
+
+/** Ship numbers for the HUD when this astronaut is aboard; null otherwise. */
+export function gameView_flight(state: GameState, thingId: number): GameViewFlight | null {
+  const astro = state.things.get(thingId);
+  if (!astro || astro.slot !== gameState_SLOT.aboard || astro.holder === 0) return null;
+  const h = state.header;
+  if (h.shipMode !== 1) return { flying: false, fuel: h.shipFuel, nearest: state.planet.name, distance: 0, speed: 0 };
+  let best = { name: '', d: Infinity, speed: 0 };
+  for (const body of state.system.bodies) {
+    const p = worldSystem_position(state.system, body.index, h.tick);
+    const q = worldSystem_position(state.system, body.index, h.tick + 1);
+    const d = Math.hypot(h.shipX / 64 - p[0], h.shipY / 64 - p[1], h.shipZ / 64 - p[2]) - (body.kind === 'star' ? body.size : body.size / 2);
+    if (d >= best.d) continue;
+    const speed = Math.hypot(h.shipVX / 64 - (q[0] - p[0]), h.shipVY / 64 - (q[1] - p[1]), h.shipVZ / 64 - (q[2] - p[2])) * 20;
+    best = { name: body.name, d, speed };
+  }
+  return { flying: true, fuel: h.shipFuel, nearest: best.name, distance: Math.max(0, Math.round(best.d)), speed: Math.round(best.speed) };
 }

@@ -10,7 +10,8 @@ import { gameHands_hit } from './gameHands';
 import { hexGrid_closestSlot } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
 import { gameRules_damage, gameRules_tryFusion } from './gameRules';
-import { gameState_at, gameState_blocked, gameState_event, gameState_groundAt } from './gameState';
+import { gameState_SLOT, gameState_at, gameState_blocked, gameState_event, gameState_groundAt } from './gameState';
+import { gameShip_control, gameShip_tick } from './gameShip';
 import { gameRobot_tick } from './gameRobot';
 import { lifeBrain_hovers, lifeBrain_tick } from './lifeBrain';
 import { gameSurvival_tick } from './gameSurvival';
@@ -28,7 +29,10 @@ export function gameStep_tick(state: GameState): void {
 
   for (const player of state.players.values()) {
     const thing = state.things.get(player.thingId);
-    if (thing && thing.health > 0) {
+    const ship = thing && thing.holder !== 0 ? state.things.get(thing.holder) : undefined;
+    if (thing && ship && thing.health > 0 && thing.slot === gameState_SLOT.aboard) {
+      gameShip_control(state, player, thing, ship);
+    } else if (thing && thing.health > 0) {
       const suit = state.suits.get(thing.id);
       const canAct = !suit || suit.immobile === 0;
       gameControls_apply(state, player, thing, canAct);
@@ -37,11 +41,13 @@ export function gameStep_tick(state: GameState): void {
     player.prevKeys = player.keys;
   }
 
+  gameShip_tick(state);
   lifeBrain_tick(state);
   gameRobot_tick(state);
 
   for (const thing of [...state.things.values()]) {
-    if (thing.holder !== 0 || !state.things.has(thing.id)) continue;
+    if (thing.holder !== 0 || thing.body !== 0 || !state.things.has(thing.id)) continue;
+    if (state.header.shipMode === 1 && thingTypes_get(thing.type).key === 'ship') continue; // flying: gameShip moves it
     if (thing.flight > 0) gameStep_fly(state, thing);
     if (!state.things.has(thing.id) || lifeBrain_hovers(state, thing)) continue;
     const impact = gameMove_fall(state, thing, gravity);

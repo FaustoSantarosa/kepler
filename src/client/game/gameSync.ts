@@ -89,6 +89,7 @@ export function gameSync_fromKeyframe(keyframe: PeerProtocolKeyframe): GameState
 /** Guest: applies a motion packet (late or out-of-order packets are ignored). */
 export function gameSync_applyMotion(state: GameState, replica: GameSyncReplica, motion: PeerProtocolMotion): void {
   if (motion.header.tick <= replica.lastMotionTick || motion.header.tick < state.header.tick) return;
+  if (motion.header.planetBody !== state.header.planetBody) return; // the crew changed planet: wait for the keyframe
   replica.lastMotionTick = motion.header.tick;
   state.header = { ...motion.header };
   for (const t of motion.things) if (!replica.removed.has(t.id)) state.things.set(t.id, { ...t });

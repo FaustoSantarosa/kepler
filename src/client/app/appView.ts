@@ -1,6 +1,7 @@
 // @file Feeds the renderer: turns the flight's state into the plain scene/frame data render expects; resets on a new world.
 import { config_Z_UNIT_SIZE } from '../../shared/config';
 import type { GameState } from '../game/gameState';
+import { gameState_SLOT } from '../game/gameState';
 import { gameView_sky, gameView_things, gameView_world } from '../game/gameView';
 import { renderSky_color, renderSky_fromIntegers, renderSky_palette } from '../render/renderSky';
 import { renderWorld_draw, renderWorld_setScene } from '../render/renderWorld';
@@ -23,7 +24,9 @@ export function appView_frame(dt: number): void {
     appView_setScene(state);
   }
   const me = state.players.get(appFlight_myId());
-  renderWorld_draw({ things: gameView_things(state), followId: me?.thingId ?? 0, sky: renderSky_fromIntegers(gameView_sky(state)), bubbles: appBubbles_list() }, dt);
+  const mine = me ? state.things.get(me.thingId) : undefined;
+  const followId = mine && mine.holder !== 0 && mine.slot === gameState_SLOT.aboard ? mine.holder : (me?.thingId ?? 0); // aboard: follow the ship
+  renderWorld_draw({ things: gameView_things(state), followId, sky: renderSky_fromIntegers(gameView_sky(state)), bubbles: appBubbles_list() }, dt);
 }
 
 /** The scene for a state's planet (also used by labs through the same functions). */

@@ -16,6 +16,11 @@ const EN: Record<number, string> = {
   10: 'Friend. I will come with you.',
   11: 'Hello, travelers.',
   12: 'I cannot use a {thing}.',
+  13: 'Waiting for the whole crew to board.',
+  14: 'Ship too damaged to take off.',
+  15: 'No fuel.',
+  16: 'Take-off!',
+  17: 'Touchdown.',
 };
 
 const ES: Record<number, string> = {
@@ -31,6 +36,11 @@ const ES: Record<number, string> = {
   10: 'Amigo. Iré contigo.',
   11: 'Hola, viajeros.',
   12: 'No puedo usar {thing}.',
+  13: 'Esperando a que suba toda la tripulación.',
+  14: 'La nave está demasiado dañada para despegar.',
+  15: 'Sin combustible.',
+  16: '¡Despegue!',
+  17: 'Aterrizaje.',
 };
 
 /** The bubble text for a phrase id, with the named thing (already translated) filled in. */

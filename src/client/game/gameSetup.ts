@@ -4,6 +4,7 @@ import type { GameState } from './gameState';
 import { gameState_create } from './gameState';
 import { gameCrash_arrive, gameCrash_scarcity } from './gameCrash';
 import { gameWorld_addAstronaut, gameWorld_populate } from './gameWorld';
+import { gameShip_TUNING } from './gameShip';
 import { gameRobot_place } from './gameRobot';
 import { lifePlace_populate } from './lifePlace';
 import { lifeSpecies_generate, lifeSpecies_register } from './lifeSpecies';
@@ -16,10 +17,11 @@ export interface GameSetupPlayer {
 }
 
 /** Everything that follows from the seed alone (never sent): the solar system, species (types), the landing planet's grid and ground. No things. */
-export function gameSetup_base(header: Pick<PeerProtocolHeader, 'seed' | 'difficulty'>): GameState {
+export function gameSetup_base(header: Pick<PeerProtocolHeader, 'seed' | 'difficulty'> & Partial<Pick<PeerProtocolHeader, 'planetBody'>>): GameState {
   const system = worldSystem_generate(header.seed);
-  const body = system.bodies[system.landing];
+  const body = system.bodies[header.planetBody ? header.planetBody - 1 : system.landing] ?? system.bodies[system.landing];
   const state = gameState_create(header.seed, header.difficulty, body.size);
+  state.header.planetBody = body.index + 1;
   state.system = system;
   state.species = lifeSpecies_generate(header.seed, system);
   lifeSpecies_register(state.species);
@@ -31,6 +33,8 @@ export function gameSetup_base(header: Pick<PeerProtocolHeader, 'seed' | 'diffic
 export function gameSetup_new(seed: number, difficulty: number, players: GameSetupPlayer[], crewName: string): GameState {
   const state = gameSetup_base({ seed, difficulty });
   state.crewName = crewName;
+  state.header.visited = 1 << state.system.landing;
+  state.header.shipFuel = gameShip_TUNING.fuel;
   gameWorld_populate(state, gameCrash_scarcity(difficulty));
   gameRobot_place(state);
   lifePlace_populate(state);
