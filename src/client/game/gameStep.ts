@@ -14,6 +14,7 @@ import { gameState_SLOT, gameState_at, gameState_blocked, gameState_event, gameS
 import { gameShip_control, gameShip_tick } from './gameShip';
 import { gameRobot_tick } from './gameRobot';
 import { lifeBrain_hovers, lifeBrain_tick } from './lifeBrain';
+import { gameStory_tick } from './gameStory';
 import { gameSurvival_tick } from './gameSurvival';
 import { gamePause_tick } from './gamePause';
 
@@ -59,6 +60,7 @@ export function gameStep_tick(state: GameState): void {
   }
 
   gameSurvival_tick(state);
+  gameStory_tick(state);
 }
 
 /** A thrown thing moves one cell a tick along its facing; hitting something stops it and hurts what it hit. */

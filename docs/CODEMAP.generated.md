@@ -53,6 +53,7 @@ flowchart LR
     src_client_game_gameShip_ts["gameShip"]
     src_client_game_gameState_ts["gameState"]
     src_client_game_gameStep_ts["gameStep"]
+    src_client_game_gameStory_ts["gameStory"]
     src_client_game_gameSuit_ts["gameSuit"]
     src_client_game_gameSurvival_ts["gameSurvival"]
     src_client_game_gameSync_ts["gameSync"]
@@ -252,8 +253,16 @@ flowchart LR
   src_client_game_gameStep_ts --> src_client_game_gameShip_ts
   src_client_game_gameStep_ts --> src_client_game_gameRobot_ts
   src_client_game_gameStep_ts --> src_client_game_lifeBrain_ts
+  src_client_game_gameStep_ts --> src_client_game_gameStory_ts
   src_client_game_gameStep_ts --> src_client_game_gameSurvival_ts
   src_client_game_gameStep_ts --> src_client_game_gamePause_ts
+  src_client_game_gameStory_ts --> src_client_game_gameState_ts
+  src_client_game_gameStory_ts --> src_client_game_gameEvents_ts
+  src_client_game_gameStory_ts --> src_client_game_gameRandom_ts
+  src_client_game_gameStory_ts --> src_client_game_gameRules_ts
+  src_client_game_gameStory_ts --> src_client_game_hexGrid_ts
+  src_client_game_gameStory_ts --> src_client_game_lifeRelations_ts
+  src_client_game_gameStory_ts --> src_client_game_thingTypes_ts
   src_client_game_gameSuit_ts --> src_client_game_gameState_ts
   src_client_game_gameSuit_ts --> src_client_game_gameEvents_ts
   src_client_game_gameSuit_ts --> src_client_game_gameRandom_ts
@@ -499,7 +508,7 @@ Kinds of one-time events (sent reliably to guests) and how to say them in a shor
 - **Layer:** client/game
 - **Exports:** `gameEvents_KIND`, `gameEvents_describe`
 - **Imports:** [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts)
-- **Imported by:** [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gamePause.ts](../src/client/game/gamePause.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts)
+- **Imported by:** [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gamePause.ts](../src/client/game/gamePause.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameStory.ts](../src/client/game/gameStory.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts)
 
 ### [src/client/game/gameHands.ts](../src/client/game/gameHands.ts)
 
@@ -535,7 +544,7 @@ The world's random lookup: random(seed, tick, thingId, purpose). No hidden state
 - **Layer:** client/game
 - **Exports:** `gameRandom_PURPOSE`, `gameRandom_int`, `gameRandom_below`, `gameRandom_range`, `gameRandom_newSeed`
 - **Imports:** —
-- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/game/gameCrash.ts](../src/client/game/gameCrash.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/lifeSpecies.ts](../src/client/game/lifeSpecies.ts), [src/client/game/worldPlanet.ts](../src/client/game/worldPlanet.ts), [src/client/game/worldSystem.ts](../src/client/game/worldSystem.ts)
+- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/game/gameCrash.ts](../src/client/game/gameCrash.ts), [src/client/game/gameStory.ts](../src/client/game/gameStory.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/lifeSpecies.ts](../src/client/game/lifeSpecies.ts), [src/client/game/worldPlanet.ts](../src/client/game/worldPlanet.ts), [src/client/game/worldSystem.ts](../src/client/game/worldSystem.ts)
 
 ### [src/client/game/gameRecipes.ts](../src/client/game/gameRecipes.ts)
 
@@ -562,7 +571,7 @@ Rules every thing shares: damage, death (turning into its death result), fusion 
 - **Layer:** client/game
 - **Exports:** `gameRules_damage`, `gameRules_kill`, `gameRules_removeThing`, `gameRules_tryFusion`, `gameRules_craft`, `gameRules_worldCell`
 - **Imports:** [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/gameRecipes.ts](../src/client/game/gameRecipes.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/lifeRelations.ts](../src/client/game/lifeRelations.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts)
-- **Imported by:** [src/client/game/gameCrash.ts](../src/client/game/gameCrash.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts)
+- **Imported by:** [src/client/game/gameCrash.ts](../src/client/game/gameCrash.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameStory.ts](../src/client/game/gameStory.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts)
 
 ### [src/client/game/gameSave.ts](../src/client/game/gameSave.ts)
 
@@ -598,7 +607,7 @@ The flight's game state (integers only) and the basic operations every rule uses
 - **Layer:** client/game
 - **Exports:** `gameState_SLOT`, `gameState_create`, `gameState_cellKey`, `gameState_spawn`, `gameState_newSuit`, `gameState_remove`, `gameState_moveTo`, `gameState_setHolder`, `gameState_at`, `gameState_heldBy`, `gameState_inSlot`, `gameState_groundAt`, `gameState_blocked`, `gameState_event`, `gameState_reindex`, `gameState_playerThing`, `GameStateThing`, `GameStateSuit`, `GameStatePlayer`, `GameStatePlanet`, `GameState`
 - **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/worldSystem.ts](../src/client/game/worldSystem.ts), [src/client/game/lifeSpecies.ts](../src/client/game/lifeSpecies.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts)
-- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/app/appLooks.ts](../src/client/app/appLooks.ts), [src/client/app/appSave.ts](../src/client/app/appSave.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameCrash.ts](../src/client/game/gameCrash.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gamePause.ts](../src/client/game/gamePause.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/client/game/gameSetup.ts](../src/client/game/gameSetup.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/game/gameTravel.ts](../src/client/game/gameTravel.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/lifeRelations.ts](../src/client/game/lifeRelations.ts), [src/client/game/worldPlanet.ts](../src/client/game/worldPlanet.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts)
+- **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/app/appLooks.ts](../src/client/app/appLooks.ts), [src/client/app/appSave.ts](../src/client/app/appSave.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameCrash.ts](../src/client/game/gameCrash.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gamePause.ts](../src/client/game/gamePause.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameSave.ts](../src/client/game/gameSave.ts), [src/client/game/gameSetup.ts](../src/client/game/gameSetup.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameStory.ts](../src/client/game/gameStory.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/gameSync.ts](../src/client/game/gameSync.ts), [src/client/game/gameTravel.ts](../src/client/game/gameTravel.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/lifeRelations.ts](../src/client/game/lifeRelations.ts), [src/client/game/worldPlanet.ts](../src/client/game/worldPlanet.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts)
 
 ### [src/client/game/gameStep.ts](../src/client/game/gameStep.ts)
 
@@ -606,8 +615,17 @@ One game tick (host only): players' keys -> controls and walking, gravity, survi
 
 - **Layer:** client/game
 - **Exports:** `gameStep_tick`
-- **Imports:** [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/gamePause.ts](../src/client/game/gamePause.ts)
+- **Imports:** [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/gameStory.ts](../src/client/game/gameStory.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/gamePause.ts](../src/client/game/gamePause.ts)
 - **Imported by:** [src/client/app/appFlight.ts](../src/client/app/appFlight.ts)
+
+### [src/client/game/gameStory.ts](../src/client/game/gameStory.ts)
+
+Story systems over time (VISION.md, ROADMAP phase 10): desperation, interference storms, eruptions, a planet exploding.
+
+- **Layer:** client/game
+- **Exports:** `gameStory_TUNING`, `gameStory_tick`, `gameStory_interference`
+- **Imports:** [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/gameRandom.ts](../src/client/game/gameRandom.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/lifeRelations.ts](../src/client/game/lifeRelations.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts)
+- **Imported by:** [src/client/game/gameStep.ts](../src/client/game/gameStep.ts)
 
 ### [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts)
 
@@ -679,7 +697,7 @@ The hex grid on an icosphere: cells (one per vertex), neighbor tables, 24-step d
 - **Layer:** client/game
 - **Exports:** `hexGrid_SCALE`, `hexGrid_STEPS`, `hexGrid_get`, `hexGrid_neighborAngle`, `hexGrid_slotOf`, `hexGrid_closestSlot`, `hexGrid_carryFacing`, `hexGrid_wrap`, `hexGrid_angleDistance`, `hexGrid_distance2`, `hexGrid_ring`, `hexGrid_nearestCell`, `HexGrid`
 - **Imports:** —
-- **Imported by:** [src/client/game/gameCrash.ts](../src/client/game/gameCrash.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameTravel.ts](../src/client/game/gameTravel.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/lifeRelations.ts](../src/client/game/lifeRelations.ts), [src/client/game/worldPlanet.ts](../src/client/game/worldPlanet.ts)
+- **Imported by:** [src/client/game/gameCrash.ts](../src/client/game/gameCrash.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameStory.ts](../src/client/game/gameStory.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameTravel.ts](../src/client/game/gameTravel.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/lifeRelations.ts](../src/client/game/lifeRelations.ts), [src/client/game/worldPlanet.ts](../src/client/game/worldPlanet.ts)
 
 ### [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts)
 
@@ -706,7 +724,7 @@ Relations of living things to the crew (0 enmity … 7 neutral … 14 friendship
 - **Layer:** client/game
 - **Exports:** `lifeRelations_RANGE`, `lifeRelations_species`, `lifeRelations_isCrew`, `lifeRelations_hurt`, `lifeRelations_shared`
 - **Imports:** [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/lifeSpecies.ts](../src/client/game/lifeSpecies.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts)
-- **Imported by:** [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts)
+- **Imported by:** [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameStory.ts](../src/client/game/gameStory.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts)
 
 ### [src/client/game/lifeSpecies.ts](../src/client/game/lifeSpecies.ts)
 
@@ -724,7 +742,7 @@ The fixed thing types (astronaut, rock, dust, tank…): one row of numbers each.
 - **Layer:** client/game
 - **Exports:** `thingTypes_FIXED`, `thingTypes_get`, `thingTypes_id`, `thingTypes_count`, `thingTypes_setGenerated`, `thingTypes_defaults`, `ThingTypesSize`, `ThingTypesHeldAction`, `ThingTypesDef`
 - **Imports:** —
-- **Imported by:** [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/game/gameCrash.ts](../src/client/game/gameCrash.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/lifeRelations.ts](../src/client/game/lifeRelations.ts), [src/client/game/lifeSpecies.ts](../src/client/game/lifeSpecies.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts)
+- **Imported by:** [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/game/gameCrash.ts](../src/client/game/gameCrash.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gameRobot.ts](../src/client/game/gameRobot.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/gameStory.ts](../src/client/game/gameStory.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameSurvival.ts](../src/client/game/gameSurvival.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/lifeBrain.ts](../src/client/game/lifeBrain.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts), [src/client/game/lifeRelations.ts](../src/client/game/lifeRelations.ts), [src/client/game/lifeSpecies.ts](../src/client/game/lifeSpecies.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts)
 
 ### [src/client/game/worldPlanet.ts](../src/client/game/worldPlanet.ts)
 

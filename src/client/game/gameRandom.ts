@@ -15,6 +15,7 @@ export const gameRandom_PURPOSE = {
   species: 9,
   behavior: 10,
   crash: 11,
+  story: 12,
 } as const;
 
 /** A 32-bit unsigned integer. */

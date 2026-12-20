@@ -148,6 +148,9 @@ function appHud_log(state: GameState, event: PeerProtocolEvent): void {
     [K.eat]: `🍴 ${appHud_nameOf(state, event.a)}: ${uiText_thing(thingTypes_get(event.b).key)}`,
     [K.noOxygen]: `⚠ ${appHud_nameOf(state, event.a)}: O₂ 0`,
     [K.pause]: `❚❚ ${uiText_t('paused')}`,
+    [K.storm]: `⚡ ${uiText_t(event.a ? 'stormStart' : 'stormEnd')}`,
+    [K.eruption]: `▲ ${uiText_t('eruption')}`,
+    [K.explosion]: `✸ ${uiText_t('explosion', { body: state.system.bodies[event.a]?.name ?? '?' })}`,
   };
   const line = lines[event.kind];
   if (!line) return;

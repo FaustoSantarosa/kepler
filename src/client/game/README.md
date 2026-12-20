@@ -11,6 +11,7 @@
 - `lifeSpecies.ts` — the run's species from the seed (genome → generated thing types). `lifePlace.ts` — puts them on the landing planet. `lifeBrain.ts` — hunger, action priority, spreading, births. `lifeRelations.ts` — relation to the crew.
 - `gameRobot.ts` — the ship's robot: takes given things, repairs the ship, crafts, speaks (phrase ids).
 - `gameShip.ts` — board/leave, take-off, XYZ flight with gravity, landing. `gameTravel.ts` — changing planet (parking things, rebuilding the grid, first-visit fill).
+- `gameStory.ts` — story over time: desperation, interference storms, eruptions, a planet exploding.
 - `gameSave.ts` — save files: the keyframe in base64; seats when loading.
 - `gameSync.ts` — keyframe / motion / events for the network; a guest's copy. `gameView.ts` — plain data for drawing.
 

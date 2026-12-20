@@ -47,11 +47,13 @@ export type PeerProtocolSuit = Record<(typeof peerProtocol_SUIT_FIELDS)[number],
 export const peerProtocol_HEADER_FIELDS = [
   'tick', 'seed', 'nextId', 'difficulty', 'paused', 'gameOver', 'deadThingId', 'activeTicks', 'crashSeverity',
   'planetBody', 'visited', 'shipMode', 'shipX', 'shipY', 'shipZ', 'shipVX', 'shipVY', 'shipVZ', 'shipYaw', 'shipFuel',
+  'storm', 'destroyed',
 ] as const;
 /**
  * Flight-wide numbers. activeTicks = ticks not paused (the score).
  * planetBody = index + 1 of the body the crew is on (0 = the landing planet); visited = bit per body index populated.
  * Ship: shipMode 0 landed / 1 flying; position and speed in z units (1/64 world unit) in the system frame; yaw 1/4096 turn.
+ * storm = ticks of interference storm left; destroyed = bit per body index that exploded.
  * Things with body > 0 lie parked on body (body − 1): not simulated, not drawn, until the crew lands there again.
  */
 export type PeerProtocolHeader = Record<(typeof peerProtocol_HEADER_FIELDS)[number], number>;

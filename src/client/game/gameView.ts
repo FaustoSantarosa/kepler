@@ -157,7 +157,7 @@ export function gameView_sky(state: GameState): GameViewSky {
   const bodies: GameViewSky['bodies'] = [];
   let sun: [number, number, number] = [0, 16384, 0];
   for (const body of system.bodies) {
-    if (body.index === here) continue;
+    if (body.index === here || state.header.destroyed & (1 << body.index)) continue;
     const local = gameView_toLocal(worldSystem_position(system, body.index, tick));
     if (body.kind === 'star') sun = local;
     bodies.push({ position: local, size: body.size, color: body.color, isStar: body.kind === 'star' });

@@ -105,6 +105,7 @@ export function gameShip_tick(state: GameState): void {
   if (!ship) return;
   const tick = h.tick;
   for (const body of state.system.bodies) {
+    if (h.destroyed & (1 << body.index)) continue; // exploded: gone
     const p = worldSystem_position(state.system, body.index, tick);
     const dx = p[0] * 64 - h.shipX;
     const dy = p[1] * 64 - h.shipY;
