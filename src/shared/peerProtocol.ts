@@ -46,7 +46,7 @@ export const peerProtocol_SUIT_FIELDS = [
 ] as const;
 /**
  * The suit and body meters of an astronaut (player or NPC).
- * Heading follow (gameMove): walkKeys = W/A/S/D bits held, walkLatch = gameMove_LATCH (free / turning / halted),
+ * Heading follow (gameMove): walkKeys = W/A/S/D bits held, walkLatch = gameMove_LATCH (free / turning / ahead),
  * walkOffset = the walk held during a turn (24 steps, + = left, from the facing), driftX/driftY = recent walk directions
  * averaged (x forward, y left, 16384 = 1), driftTurn = 1 while turning.
  */

@@ -6,8 +6,9 @@
 //
 // Heading follow (players): an average of the recent walk directions (the drift) is kept relative to the facing.
 // When it points clearly elsewhere for a while, the walker turns step by step toward it (and the camera behind it).
-// Keys always mean the same on screen (W ahead, S back…). Only during the turn do the held keys keep walking the same
-// way in the world; when it ends they stop until the keys change: S backs up, the walker turns round, then W goes on.
+// Keys always mean the same on screen (W ahead, S back…), but keys held through a turn keep walking the same way in
+// the world, and after the turn they walk straight ahead (as W would) until they change: hold S, the walker backs up,
+// turns round and walks on that way.
 // A few steps aside or back barely move the drift, so they turn nothing.
 import { config_HOP_TICKS, config_HOP_TICKS_SLOW, config_JUMP_SPEED, config_STEP_UP, config_TURN_TICKS, config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
@@ -38,8 +39,8 @@ export function gameMove_offset(keys: number): number | null {
  */
 export const gameMove_FOLLOW = { shift: 6, startSteps: 3, minLength: 6554, stopLength: 3277, turnTicks: 3 };
 
-/** suit.walkLatch: free = keys walk from the facing; turning = a follow turn holds the walk (walkOffset) the same way in the world; halted = the turn ended with the same keys still down: no walking until they change. */
-export const gameMove_LATCH = { free: 0, turning: 1, halted: 2 };
+/** suit.walkLatch: free = keys walk from the facing; turning = a follow turn holds the walk (walkOffset) the same way in the world; ahead = the turn ended with the same keys still down: they walk straight ahead until they change. */
+export const gameMove_LATCH = { free: 0, turning: 1, ahead: 2 };
 
 const MOVE_KEYS = peerProtocol_KEY.forward | peerProtocol_KEY.back | peerProtocol_KEY.left | peerProtocol_KEY.right;
 
@@ -67,8 +68,7 @@ export function gameMove_walk(state: GameState, thing: GameStateThing, keys: num
       suit.walkKeys = keys & MOVE_KEYS;
       suit.walkLatch = gameMove_LATCH.free;
     }
-    if (offset !== null && suit.walkLatch === gameMove_LATCH.halted) offset = null;
-    else if (offset !== null && suit.walkLatch === gameMove_LATCH.turning) offset = suit.walkOffset;
+    if (offset !== null && suit.walkLatch !== gameMove_LATCH.free) offset = suit.walkOffset;
     if (offset !== null) gameMove_drift(suit, offset);
     gameMove_follow(state, thing, suit, offset);
   }
@@ -120,7 +120,10 @@ function gameMove_follow(state: GameState, thing: GameStateThing, suit: GameStat
   }
   if (step === 0 || length < f.stopLength) {
     suit.driftTurn = 0;
-    if (suit.walkLatch === gameMove_LATCH.turning) suit.walkLatch = suit.walkKeys !== 0 ? gameMove_LATCH.halted : gameMove_LATCH.free;
+    if (suit.walkLatch === gameMove_LATCH.turning) {
+      suit.walkLatch = suit.walkKeys !== 0 ? gameMove_LATCH.ahead : gameMove_LATCH.free;
+      suit.walkOffset = 0;
+    }
     return;
   }
   if (state.header.tick % f.turnTicks !== 0) return;
