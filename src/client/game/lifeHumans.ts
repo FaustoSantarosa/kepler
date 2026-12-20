@@ -28,7 +28,7 @@ export const lifeHumans_TUNING = {
   actEvery: 6,
   /** Rings from home (base or ship) they wander within; farther, they walk back. */
   homeRings: 8,
-  /** Tank change per action: refilled where the air or a base/ship is breathable, else breathed (1 a tick). */
+  /** Tank change per action: refilled where the air or a base/ship is breathable, else breathed (1 every 3 ticks, like the player). actEvery must stay a multiple of 3. */
   refillPerAct: 120,
   /** Below this tank level they go home, and help nobody. */
   lowOxygen: 1000,
@@ -58,7 +58,7 @@ function lifeHumans_breathe(state: GameState, npc: GameStateThing): boolean {
   const T = lifeHumans_TUNING;
   const tank = gameState_inSlot(state, npc.id, gameState_SLOT.tank);
   const air = state.planet.breathable || gameSuit_nearBreathableShip(state, npc);
-  if (tank) tank.value = air ? Math.min(gameWorld_FULL.oxygen, tank.value + T.refillPerAct) : Math.max(0, tank.value - T.actEvery);
+  if (tank) tank.value = air ? Math.min(gameWorld_FULL.oxygen, tank.value + T.refillPerAct) : Math.max(0, tank.value - T.actEvery / 3);
   if (air || (tank && tank.value > 0)) return true;
   if (Math.floor(state.header.tick / T.actEvery) % T.suffocateActs === 0) gameRules_damage(state, npc, 1, 0);
   return state.things.has(npc.id) && npc.health > 0;

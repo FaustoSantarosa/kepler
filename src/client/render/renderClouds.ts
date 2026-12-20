@@ -1,9 +1,8 @@
-// @file Clouds: random blobs deformed in all three directions, floating over the planet, drifting and casting shadows.
+// @file Clouds: clusters of flattened spheres floating over the planet, drifting and casting shadows.
 //
 // Drawing only (they do not touch the rules): placed from a seed so every crew member sees the same sky.
-// Each cloud is a sphere pushed out into a few lobes, flattened at the bottom and warped by 3D noise, then stretched.
-// Normals are projected from a sphere around each cloud's center (not the bumpy surface), so a cloud shades as one
-// soft, flat mass. Its own small shader tints it by the light where the cloud is: sunlight (warm near sunset), sky
+// Each cloud is a row of 3-6 flattened spheres (puffs). Normals are projected from a sphere around each cloud's
+// center (not each puff's surface), so a cloud shades as one soft, flat mass. Its own small shader tints it by the light where the cloud is: sunlight (warm near sunset), sky
 // color from below, dark at night. All clouds are one mesh (one draw call).
 import * as THREE from 'three';
 
@@ -19,8 +18,8 @@ export interface RenderCloudsLook {
 
 /** Degrees per second the cloud shell turns. */
 const DRIFT = 0.6;
-/** Sphere detail each cloud starts from (3 = 1280 triangles). */
-const DETAIL = 3;
+/** Sphere detail of each puff (2 = 320 triangles). */
+const DETAIL = 2;
 
 let group: THREE.Group | null = null;
 let axis = new THREE.Vector3(0, 1, 0);
@@ -90,51 +89,45 @@ export function renderClouds_build(parent: THREE.Object3D, radius: number, look:
 
   const sphere = new THREE.IcosahedronGeometry(1, DETAIL);
   const base = sphere.getAttribute('position');
-  const perCloud = base.count;
-  const positions = new Float32Array(perCloud * look.count * 3);
+  const perPuff = base.count;
+  // Each cloud: a row of 3-6 flattened spheres (puffs), the same layout as the first clouds.
+  const clouds = Array.from({ length: look.count }, () => {
+    const size = 0.7 + renderClouds_rand() * 1.1;
+    const count = 3 + Math.floor(renderClouds_rand() * 4);
+    const puffs = Array.from({ length: count }, (_, k) => {
+      const r = size * (0.45 + renderClouds_rand() * 0.4);
+      const at = new THREE.Vector3((k - count / 2) * size * 0.55, renderClouds_rand() * size * 0.25, (renderClouds_rand() - 0.5) * size * 0.6);
+      return { r, at };
+    });
+    const up = new THREE.Vector3(renderClouds_rand() * 2 - 1, renderClouds_rand() * 2 - 1, renderClouds_rand() * 2 - 1).normalize();
+    const center = up.clone().multiplyScalar(radius + look.altitude + renderClouds_rand() * 1.5);
+    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), renderClouds_rand() * Math.PI * 2));
+    return { puffs, center, turn };
+  });
+  const total = clouds.reduce((sum, c) => sum + c.puffs.length, 0) * perPuff;
+  const positions = new Float32Array(total * 3);
   const normals = new Float32Array(positions.length);
   const centers = new Float32Array(positions.length);
   const d = new THREE.Vector3();
   const p = new THREE.Vector3();
   const n = new THREE.Vector3();
-  for (let i = 0; i < look.count; i++) {
-    const size = 0.7 + renderClouds_rand() * 1.1;
-    const stretch = new THREE.Vector3(size * (0.8 + renderClouds_rand() * 0.7), size * (0.3 + renderClouds_rand() * 0.2), size * (0.5 + renderClouds_rand() * 0.45));
-    // Lobes: directions the outline bulges toward (mostly sideways and up), each with its own strength and width.
-    const lobes = Array.from({ length: 3 + Math.floor(renderClouds_rand() * 4) }, () => ({
-      dir: new THREE.Vector3(renderClouds_rand() * 2 - 1, renderClouds_rand() * 1.2 - 0.2, renderClouds_rand() * 2 - 1).normalize(),
-      amount: 0.25 + renderClouds_rand() * 0.55,
-      sharp: 2 + renderClouds_rand() * 4,
-    }));
-    const noise = renderClouds_noise(Math.floor(renderClouds_rand() * 1e9));
-    const warp = 0.35 + renderClouds_rand() * 0.35;
-    const freq = 1.1 + renderClouds_rand() * 0.8;
-    const floor = -0.25 - renderClouds_rand() * 0.25;
-
-    const up = new THREE.Vector3(renderClouds_rand() * 2 - 1, renderClouds_rand() * 2 - 1, renderClouds_rand() * 2 - 1).normalize();
-    const center = up.clone().multiplyScalar(radius + look.altitude + renderClouds_rand() * 1.5);
-    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up)
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), renderClouds_rand() * Math.PI * 2));
-
-    for (let v = 0; v < perCloud; v++) {
-      d.fromBufferAttribute(base, v);
-      let r = 1;
-      for (const lobe of lobes) r += lobe.amount * Math.max(0, d.dot(lobe.dir)) ** lobe.sharp;
-      p.copy(d).multiplyScalar(r);
-      if (p.y < floor) p.y = floor + (p.y - floor) * 0.2; // flatter underside
-      // Warp in all three directions: three noise fields displace the point, so the silhouette is irregular.
-      const x = p.x * freq, y = p.y * freq, z = p.z * freq;
-      p.x += (noise(x, y, z) - 0.5) * warp * 2;
-      p.y += (noise(x + 17.3, y + 5.1, z - 9.7) - 0.5) * warp * 1.4;
-      p.z += (noise(x - 3.9, y + 21.7, z + 13.1) - 0.5) * warp * 2;
-      p.multiply(stretch);
-      // Normal projected from a sphere around the cloud's center: soft and flat, no bumps shown.
-      n.copy(p).normalize().applyQuaternion(turn);
-      p.applyQuaternion(turn).add(center);
-      const k = (i * perCloud + v) * 3;
-      positions.set([p.x, p.y, p.z], k);
-      normals.set([n.x, n.y, n.z], k);
-      centers.set([center.x, center.y, center.z], k);
+  let k = 0;
+  for (const cloud of clouds) {
+    // The middle of the puffs: normals point away from it.
+    const mid = cloud.puffs.reduce((m, puff) => m.add(puff.at), new THREE.Vector3()).divideScalar(cloud.puffs.length);
+    for (const puff of cloud.puffs) {
+      for (let v = 0; v < perPuff; v++) {
+        d.fromBufferAttribute(base, v);
+        p.set(d.x * puff.r, d.y * puff.r * 0.6, d.z * puff.r).add(puff.at);
+        // Normal projected from a sphere around the cloud's center: soft and flat, no bumps shown.
+        n.copy(p).sub(mid).normalize().applyQuaternion(cloud.turn);
+        p.applyQuaternion(cloud.turn).add(cloud.center);
+        positions.set([p.x, p.y, p.z], k);
+        normals.set([n.x, n.y, n.z], k);
+        centers.set([cloud.center.x, cloud.center.y, cloud.center.z], k);
+        k += 3;
+      }
     }
   }
   sphere.dispose();
@@ -163,25 +156,4 @@ export function renderClouds_setLight(sunDir: THREE.Vector3, sunColor: THREE.Col
   uniforms.uSkyColor.value.copy(skyColor);
   uniforms.uNightColor.value.copy(nightColor);
   uniforms.uAir.value = space ? 0 : 1;
-}
-
-/** Smooth 3D value noise in 0..1 from a seed (lattice hashed, trilinear with smoothstep). */
-function renderClouds_noise(seed: number): (x: number, y: number, z: number) => number {
-  const renderClouds_hash = (x: number, y: number, z: number): number => {
-    let h = (x * 374761393 + y * 668265263 + z * 2147483647 + seed * 1274126177) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
-  };
-  const renderClouds_fade = (t: number) => t * t * (3 - 2 * t);
-  return (x, y, z) => {
-    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
-    const u = renderClouds_fade(x - xi), v = renderClouds_fade(y - yi), w = renderClouds_fade(z - zi);
-    const renderClouds_lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-    const renderClouds_corner = (dx: number, dy: number, dz: number) => renderClouds_hash(xi + dx, yi + dy, zi + dz);
-    return renderClouds_lerp(
-      renderClouds_lerp(renderClouds_lerp(renderClouds_corner(0, 0, 0), renderClouds_corner(1, 0, 0), u), renderClouds_lerp(renderClouds_corner(0, 1, 0), renderClouds_corner(1, 1, 0), u), v),
-      renderClouds_lerp(renderClouds_lerp(renderClouds_corner(0, 0, 1), renderClouds_corner(1, 0, 1), u), renderClouds_lerp(renderClouds_corner(0, 1, 1), renderClouds_corner(1, 1, 1), u), v),
-      w,
-    );
-  };
 }

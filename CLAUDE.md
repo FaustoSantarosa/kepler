@@ -35,4 +35,5 @@
 ## Git
 
 - One branch, `main`. Commit locally when asked. **Never push unless the user asks**: a push redeploys the online game.
+- Every push gets a new version: raise the patch in `package.json` (shown under the flight time, top right) before pushing, unless the current one was never pushed. 0.0.1 is the first.
 - `dev/` is local only (ignored by git): dashboard, tasks, settings.

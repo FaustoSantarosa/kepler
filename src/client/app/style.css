@@ -68,3 +68,4 @@ select { padding: 8px; border-radius: 8px; border: 1px solid #34407a; background
 .marker::before { content: ''; position: absolute; left: 50%; top: 0; width: 14px; height: 14px; margin-left: -8px; border: 1px solid #7fd4ff; border-radius: 50%; }
 .voice-button { position: absolute; bottom: 12px; left: 12px; padding: 6px 10px; font-size: 13px; }
 .voice-button.muted { background: #8a2b3a; }
+.version { position: fixed; top: 40px; right: 16px; z-index: 1000; font-size: 11px; opacity: 0.6; pointer-events: none; text-shadow: 0 1px 2px #000; }

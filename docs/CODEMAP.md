@@ -88,7 +88,7 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | I want to… | Go to |
 |---|---|
 | Change speed, planet size, crew size, tick rate, offline grace time | `src/shared/config.ts` |
-| Change how players move | `src/client/game/gameMove.ts` (hop, bump into obstacles, jump, fall); speeds in `src/shared/config.ts`; animals/NPCs going around obstacles: `lifeWalk_step` / `lifeWalk_follow` in `src/client/game/lifeWalk.ts`; the bump's lunge: `renderActor.ts` (astronauts), `renderThings.ts` (others) |
+| Change how players move | `src/client/game/gameMove.ts` (hop, what is too high to step onto (`gameMove_tooHigh`; terrain never is), bump into obstacles, jump, fall); speeds in `src/shared/config.ts`; animals/NPCs going around obstacles: `lifeWalk_step` / `lifeWalk_follow` in `src/client/game/lifeWalk.ts`; the bump's lunge: `renderActor.ts` (astronauts), `renderThings.ts` (others) |
 | Change hand keys and gestures | `src/client/game/gameControls.ts`, `gameHands.ts`, `gameSuit.ts` |
 | Change meters (oxygen, food, battery…) | `src/client/game/gameSurvival.ts` |
 | Add a thing type | `src/client/game/thingTypes.ts` + a shape in `src/client/render/renderShapes.ts` + names in `src/client/ui/uiText.ts` |

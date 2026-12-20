@@ -39,7 +39,7 @@ export const config_HOP_TICKS = 2;
 export const config_HOP_TICKS_SLOW = 3;
 /** Ticks between rotation steps while Q/E are held (24 steps -> a full turn in 2.4 s). */
 export const config_TURN_TICKS = 2;
-/** Highest step (z units) an astronaut walks up without jumping. A rock (16) yes, a boulder (48) no. */
+/** Highest thing (z units) a walker steps onto without jumping. A rock (16) yes, a boulder (48) no. Terrain never limits. */
 export const config_STEP_UP = 20;
 /** Upward speed of a jump, z units per tick. Apex = v(v+1)/2 / gravity. */
 export const config_JUMP_SPEED = 12;

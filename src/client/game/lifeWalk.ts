@@ -2,11 +2,10 @@
 //
 // Bumping into something starts following it, always to the same side (gameMove_turnSide), so walkers get around
 // obstacles instead of turning back and forth in front of them.
-import { config_STEP_UP } from '../../shared/config';
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_blocked, gameState_event, gameState_groundAt, gameState_moveTo } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
-import { gameMove_turnSide } from './gameMove';
+import { gameMove_tooHigh, gameMove_turnSide } from './gameMove';
 import { hexGrid_carryFacing, hexGrid_closestSlot, hexGrid_distance2, hexGrid_neighborAngle, hexGrid_wrap } from './hexGrid';
 import type { LifeSpeciesDef } from './lifeSpecies';
 import { lifePlace_FLY_HEIGHT, lifePlace_fits } from './lifePlace';
@@ -84,11 +83,11 @@ function lifeWalk_follow(state: GameState, thing: GameStateThing, species: LifeS
   return true;
 }
 
-/** Can step onto the cell: free, where the species lives, not too high for walkers. */
+/** Can step onto the cell: free, where the species lives, no thing too high in the way for walkers (terrain is always climbable). */
 function lifeWalk_canEnter(state: GameState, thing: GameStateThing, species: LifeSpeciesDef | undefined, next: number): boolean {
   if (next < 0 || (species && !lifePlace_fits(state, species, next)) || gameState_blocked(state, thing.layer, next, thing.id)) return false;
   if (species && species.habitat !== 'land') return true;
-  return gameState_groundAt(state, thing.layer, next, thing.id) - thing.z <= config_STEP_UP;
+  return !gameMove_tooHigh(state, thing, next);
 }
 
 /** The neighbor of a cell closest to (sign 1) or farthest from (sign −1) a target, free or not. */

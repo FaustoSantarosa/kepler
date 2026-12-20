@@ -12,7 +12,8 @@ import { thingTypes_get } from './thingTypes';
 
 /** Tunables (ticks are 1/20 s). */
 const SURVIVAL = {
-  breathPerTick: 1,
+  /** Breathe 1 oxygen from the tank every this many ticks (a full tank lasts FULL.oxygen x this). */
+  breathEvery: 3,
   leakPerTick: 6,
   /** Without air, lose 1 health every this many ticks (15 health -> ~11 s). */
   suffocateEvery: 15,
@@ -63,7 +64,7 @@ function gameSurvival_breathe(state: GameState, astro: GameStateThing, suit: Gam
     .find((t) => t && thingTypes_get(t.type).key === 'tank');
   let breathing: boolean;
   if (suit.helmetOn) {
-    const use = SURVIVAL.breathPerTick + (suit.suitBroken ? SURVIVAL.leakPerTick : 0);
+    const use = (tick % SURVIVAL.breathEvery === 0 ? 1 : 0) + (suit.suitBroken ? SURVIVAL.leakPerTick : 0);
     breathing = !!tank && tank.value > 0 && tank.health > 0;
     if (tank) tank.value = Math.max(0, tank.value - use);
   } else {

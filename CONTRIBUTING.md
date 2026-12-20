@@ -31,6 +31,8 @@ Why these rules: [docs/decisions/0002-naming-and-layers.md](docs/decisions/0002-
 
 **Before every commit:** `npm run check`. (The pre-commit hook in `.githooks/` runs it for you.)
 
+**Before every push:** raise `version` in `package.json` by one patch step (0.0.1 → 0.0.2), unless that version was never pushed, and commit it. The game shows it under the flight time (top right) on every screen, so players can tell which push they are running.
+
 **Added something to the game state** → it must also go into the snapshot (`gameState_toSnapshot`, `peerProtocol.ts`) and be restored by `gameState_fromSnapshot`, or it is lost when the host changes.
 
 **Added a test flag** → follow the comment at the top of `src/client/app/urlFlags.ts` and add it to the table in `docs/TESTING.md`.

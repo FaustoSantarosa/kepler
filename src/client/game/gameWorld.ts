@@ -9,7 +9,7 @@ import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { hexGrid_distance2, hexGrid_neighborAngle, hexGrid_ring } from './hexGrid';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
-/** Full meters. Oxygen 3000 ticks = 2.5 minutes of breathing from a full tank (tuned in gameSurvival.ts). */
+/** Full meters. Oxygen 3000 = 7.5 minutes of breathing (1 every 3 ticks) from a full tank (tuned in gameSurvival.ts). */
 export const gameWorld_FULL = { oxygen: 3000, feeding: 6000, battery: 3000, fuel: 400 } as const;
 
 /** How many of each loose thing a planet gets (before difficulty scarcity). */

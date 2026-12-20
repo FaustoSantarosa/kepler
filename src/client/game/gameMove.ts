@@ -70,14 +70,23 @@ export function gameMove_hop(state: GameState, thing: GameStateThing, dir: numbe
   const slot = hexGrid_closestSlot(grid, thing.cell, hexGrid_wrap(dir), thing.parity);
   const next = grid.neighbors[thing.cell * 6 + slot];
   if (next < 0 || gameState_blocked(state, thing.layer, next, thing.id)) return false;
+  if (gameMove_tooHigh(state, thing, next)) return false;
   const nextGround = gameState_groundAt(state, thing.layer, next, thing.id);
-  if (nextGround - thing.z > config_STEP_UP) return false;
   const facing = hexGrid_carryFacing(grid, thing.cell, slot, thing.facing);
   gameState_moveTo(state, thing, next);
   thing.facing = thingTypes_get(thing.type).turnSteps === 24 ? facing : facing & ~1;
   thing.parity ^= 1;
   if (thing.z < nextGround) thing.z = nextGround;
   return true;
+}
+
+/**
+ * True when stepping onto `next` needs a jump: something lying there (a boulder, a crate) rises more than
+ * config_STEP_UP above both the walker and the terrain. Terrain alone never blocks: any slope or cliff is climbable.
+ */
+export function gameMove_tooHigh(state: GameState, thing: GameStateThing, next: number): boolean {
+  const terrain = thing.layer === 1 ? state.ground[next] : 0;
+  return gameState_groundAt(state, thing.layer, next, thing.id) - Math.max(thing.z, terrain) > config_STEP_UP;
 }
 
 /** Starts a jump when standing. Returns true if it jumped. */

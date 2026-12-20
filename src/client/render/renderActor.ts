@@ -70,8 +70,9 @@ export function renderActor_build(hue: number, withLamp = true): THREE.Object3D 
   const eye = renderShapes_material(0x111111);
 
   const S = BODY_SCALE;
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2 * S, 0.18 * S, 4, 10), suit);
-  torso.position.y = 0.54 * S;
+  // Top at 0.83 * S; the bottom reaches below the hips so the legs' tops sit hidden inside.
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2 * S, 0.25 * S, 4, 10), suit);
+  torso.position.y = 0.505 * S;
   body.add(torso);
 
   const head = new THREE.Group();
@@ -105,9 +106,9 @@ export function renderActor_build(hue: number, withLamp = true): THREE.Object3D 
     body.add(pivot);
     return pivot;
   };
-  // Arms: a bit deeper front-to-back (Z) than wide side-to-side (X). Gloves: the same section as the arms.
-  const armGeometry = new THREE.CapsuleGeometry(0.065, 0.2, 3, 8).translate(0, -0.17, 0).scale(0.85 * S, S, 1.2 * S);
-  const gloveGeometry = new THREE.CapsuleGeometry(0.065, 0.05, 3, 8).translate(0, -0.36, 0).scale(0.85 * S, S, 1.2 * S);
+  // Arms: thick, a bit deeper front-to-back (Z) than side-to-side (X). Gloves: the same section as the arms.
+  const armGeometry = new THREE.CapsuleGeometry(0.065, 0.2, 3, 8).translate(0, -0.17, 0).scale(1.15 * S, S, 1.4 * S);
+  const gloveGeometry = new THREE.CapsuleGeometry(0.065, 0.05, 3, 8).translate(0, -0.36, 0).scale(1.15 * S, S, 1.4 * S);
   const anchors: Record<number, THREE.Object3D> = {};
   const arms = [1, -1].map((side) => {
     const g = new THREE.Mesh(gloveGeometry, glove);
@@ -165,18 +166,17 @@ export function renderActor_update(object: THREE.Object3D, dt: number, crouch = 
   rig.walkPhase += speed * dt * 7;
   const swing = Math.sin(rig.walkPhase) * rig.walkAmount;
 
-  // Rest pose + walk.
-  rig.legL.rotation.x = swing * 0.6;
-  rig.legR.rotation.x = -swing * 0.6;
-  rig.legL.rotation.z = rig.legR.rotation.z = 0;
-  rig.armL.rotation.x = -swing * 0.45;
-  rig.armR.rotation.x = swing * 0.45;
-  rig.armL.rotation.z = ARM_REST;
-  rig.armR.rotation.z = -ARM_REST;
-  rig.torso.rotation.set(0, 0, 0);
-  rig.head.rotation.set(0, 0, 0);
-  rig.body.rotation.set(0, 0, 0);
-  rig.body.position.set(0, Math.abs(Math.sin(rig.walkPhase)) * 0.04 * rig.walkAmount, 0);
+  // Rest pose + walk: legs and arms swing front-back, each arm against its leg; the shoulders (torso) turn with the
+  // arms, against the hips. The body bobs up as the legs pass, rolls a little and leans forward.
+  const pass = Math.abs(Math.cos(rig.walkPhase)) * rig.walkAmount;
+  rig.legL.rotation.set(swing * 0.85, 0, 0);
+  rig.legR.rotation.set(-swing * 0.85, 0, 0);
+  rig.armL.rotation.set(-swing * 1.0, 0, ARM_REST);
+  rig.armR.rotation.set(swing * 1.0, 0, -ARM_REST);
+  rig.torso.rotation.set(0, -swing * 0.15, 0);
+  rig.body.rotation.set(0.1 * rig.walkAmount, 0, Math.cos(rig.walkPhase) * 0.04 * rig.walkAmount);
+  rig.head.rotation.set(-0.06 * rig.walkAmount, 0, 0);
+  rig.body.position.set(0, pass * 0.08, 0);
   rig.body.scale.set(1, 1, 1);
   rig.legL.scale.y = rig.legR.scale.y = 1;
   // Going down eases in; springing back up (the jump's push-off) is fast.
