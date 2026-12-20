@@ -8,7 +8,7 @@ import { gameShip_TUNING } from './gameShip';
 import { gameRobot_place } from './gameRobot';
 import { lifePlace_populate } from './lifePlace';
 import { lifeSpecies_generate, lifeSpecies_register } from './lifeSpecies';
-import { worldPlanet_build } from './worldPlanet';
+import { gamePlanets_enter } from './gamePlanets';
 import { worldSystem_generate } from './worldSystem';
 
 export interface GameSetupPlayer {
@@ -25,7 +25,7 @@ export function gameSetup_base(header: Pick<PeerProtocolHeader, 'seed' | 'diffic
   state.system = system;
   state.species = lifeSpecies_generate(header.seed, system);
   lifeSpecies_register(state.species);
-  worldPlanet_build(state, body);
+  gamePlanets_enter(state, body.index + 1);
   return state;
 }
 

@@ -9,8 +9,9 @@
 - `gameRandom.ts` — `random(seed, tick, thingId, purpose)`. `gameEvents.ts` — one-time event kinds.
 - `gameSetup.ts` / `gameWorld.ts` — a new flight from the seed: world base, things, astronauts with suits.
 - `lifeSpecies.ts` — the run's species from the seed (genome → generated thing types). `lifePlace.ts` — puts them on the landing planet. `lifeBrain.ts` — hunger, action priority, spreading, births. `lifeRelations.ts` — relation to the crew.
+- `gameGrass.ts` — each planet's grass kinds from the seed (0–3: blades, height, bend, tips, colors, grounds) and tufts per cell; never stored.
 - `gameRobot.ts` — the ship's robot: takes given things, repairs the ship, crafts, speaks (phrase ids).
-- `gameShip.ts` — board/leave, take-off, XYZ flight with gravity, landing. `gameTravel.ts` — changing planet (parking things, rebuilding the grid, first-visit fill).
+- `gameShip.ts` — board/leave, take-off, XYZ flight with gravity, landing. `gameTravel.ts` — the ship landing on another planet (moving what is aboard, first-visit fill). `gamePlanets.ts` — split crew: which planets are simulated, loading and entering each planet's world (decision 0011).
 - `gameStory.ts` — story over time: desperation, interference storms, eruptions, a planet exploding.
 - `gameSave.ts` — save files: the keyframe in base64; seats when loading.
 - `gameSync.ts` — keyframe / motion / events for the network; a guest's copy. `gameView.ts` — plain data for drawing.
@@ -25,5 +26,6 @@
 - Only the **host** runs `gameStep_tick`. Guests keep a copy from keyframes + motion + events.
 - The keyframe (`gameSync_keyframe`) must carry the whole state: a guest that becomes host carries on from its copy. Add a field = append it to the `*_FIELDS` lists in `shared/peerProtocol.ts`.
 - Every rule must accept pentagon cells (5 neighbors).
+- Several planets can be loaded at once: a rule acts only on things with `body === state.here` (the entered world), or on the same body as the thing it acts on. Never compare cells of things on different bodies.
 
 **Start reading:** `gameStep.ts`, then `gameState.ts`.

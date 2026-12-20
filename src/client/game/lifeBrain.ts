@@ -50,7 +50,7 @@ export function lifeBrain_tick(state: GameState): void {
   const tick = state.header.tick;
   let counts: Map<number, number> | null = null;
   for (const thing of [...state.things.values()]) {
-    if (thing.holder !== 0 || thing.body !== 0 || thing.health <= 0 || !state.things.has(thing.id)) continue;
+    if (thing.holder !== 0 || thing.body !== state.here || thing.health <= 0 || !state.things.has(thing.id)) continue;
     const type = thingTypes_get(thing.type);
     if (type.intelligence < 1 || !type.key.startsWith('sp:')) continue;
     const species = lifeRelations_species(state, thing);
@@ -234,7 +234,7 @@ function lifeBrain_room(state: GameState, species: LifeSpeciesDef, counts: Map<n
 
 function lifeBrain_counts(state: GameState): Map<number, number> {
   const counts = new Map<number, number>();
-  for (const thing of state.things.values()) if (thing.health > 0) counts.set(thing.type, (counts.get(thing.type) ?? 0) + 1);
+  for (const thing of state.things.values()) if (thing.health > 0 && thing.body === state.here) counts.set(thing.type, (counts.get(thing.type) ?? 0) + 1);
   return counts;
 }
 
@@ -244,7 +244,7 @@ function lifeBrain_nearestCrew(state: GameState, thing: GameStateThing): GameSta
   let bestDist = Infinity;
   for (const player of state.players.values()) {
     const astro = state.things.get(player.thingId);
-    if (!astro || astro.health <= 0 || astro.holder !== 0 || astro.layer !== thing.layer) continue;
+    if (!astro || astro.health <= 0 || astro.holder !== 0 || astro.body !== thing.body || astro.layer !== thing.layer) continue;
     if (!lifeRelations_isCrew(state, astro.id)) continue;
     const d = lifeBrain_hops(state, thing.cell, astro.cell);
     if (d <= lifeBrain_TUNING.senseRings && d < bestDist) {

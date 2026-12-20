@@ -2,6 +2,8 @@
 //
 // A guest keeps a full copy of the state (built from keyframes + motion + events), so it can draw everything and,
 // if the host drops, carry on as host from exactly that copy.
+// Interest (split crew): motion carries only the things on the guest's own planet; the keyframe carries every planet,
+// so a guest's copy of the other planets is as fresh as the last keyframe (enough for a handover).
 import { config_MOTION_REPEAT_TICKS } from '../../shared/config';
 import type { PeerProtocolEvents, PeerProtocolKeyframe, PeerProtocolMotion } from '../../shared/peerProtocol';
 import { peerProtocol_SUIT_FIELDS, peerProtocol_THING_FIELDS } from '../../shared/peerProtocol';
@@ -9,6 +11,7 @@ import type { GameState } from './gameState';
 import { gameState_reindex } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameSetup_base } from './gameSetup';
+import { gamePlanets_home } from './gamePlanets';
 
 /** Host side: when each thing/suit last changed, to send only recent changes. */
 export interface GameSyncTracker {
@@ -74,13 +77,21 @@ export function gameSync_motion(state: GameState, tracker: GameSyncTracker): Pee
   return { t: 'motion', header: { ...state.header }, things, suits };
 }
 
+/** Host: the part of a motion packet a guest on planet `body` needs (things there and their suits). */
+export function gameSync_motionFor(state: GameState, motion: PeerProtocolMotion, body: number): PeerProtocolMotion {
+  const things = motion.things.filter((t) => t.body === body);
+  const suits = motion.suits.filter((s) => state.things.get(s.thingId)?.body === body);
+  return { t: 'motion', header: motion.header, things, suits };
+}
+
 /** Guest: a whole new copy from a keyframe (the world base is rebuilt from the seed). */
 export function gameSync_fromKeyframe(keyframe: PeerProtocolKeyframe): GameState {
   const state = gameSetup_base(keyframe.header);
   state.header = { ...keyframe.header };
   state.crewName = keyframe.crewName;
   for (const p of keyframe.players) state.players.set(p.id, { ...p });
-  for (const t of keyframe.things) state.things.set(t.id, { ...t });
+  const home = gamePlanets_home(state);
+  for (const t of keyframe.things) state.things.set(t.id, { ...t, body: t.body || home }); // old saves: 0 = the ship's planet
   for (const s of keyframe.suits) state.suits.set(s.thingId, { ...s });
   gameState_reindex(state);
   return state;

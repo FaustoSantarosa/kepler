@@ -103,7 +103,7 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
       let object: THREE.Object3D;
       if (instanced) object = new THREE.Object3D();
       else {
-        object = thing.typeKey === 'astronaut' ? renderActor_build(renderThings_hue(thing.playerId)) : renderShapes_build(thing.typeKey, looks.get(thing.typeKey));
+        object = thing.typeKey === 'astronaut' ? renderActor_build(renderThings_hue(thing.playerId), thing.playerId !== '') : renderShapes_build(thing.typeKey, looks.get(thing.typeKey));
         renderThings_shadows(object);
         parent.add(object);
       }

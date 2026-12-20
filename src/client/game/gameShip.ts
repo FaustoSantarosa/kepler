@@ -2,7 +2,7 @@
 //
 // WORLD.md §1: in space the ship moves freely in integer fixed-point XYZ (z units, 1/64 world unit), system frame.
 // Ship numbers live in the header (shipMode, shipX…, shipFuel), so they travel in every motion packet and keyframe.
-// The crew travels together: the ship takes off only when every living crew member is aboard (split crew: later).
+// Split crew: the ship takes off with whoever is aboard; the others stay on the planet (and keep being simulated).
 // Pilot = the first player aboard in seat order. Keys in flight: W thrust, S brake, Q/E turn, L (jump) thrust away
 // from the nearest body. Landing on another body switches the simulated planet (gameTravel).
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
@@ -10,6 +10,7 @@ import type { GameState, GameStatePlayer, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_blocked, gameState_event, gameState_groundAt, gameState_setHolder } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRules_damage } from './gameRules';
+import { gamePlanets_enter } from './gamePlanets';
 import { gameTravel_bodyPoint, gameTravel_land } from './gameTravel';
 import { gameTrig_ONE, gameTrig_cos, gameTrig_sin } from './gameTrig';
 import { hexGrid_ring } from './hexGrid';
@@ -32,7 +33,7 @@ export const gameShip_TUNING = {
 } as const;
 
 /** Phrases the ship's computer says (bubbles over the ship). Continues gameRobot_PHRASE. */
-export const gameShip_PHRASE = { waitCrew: 13, tooDamaged: 14, noFuel: 15, takeOff: 16, landed: 17 } as const;
+export const gameShip_PHRASE = { /** No longer said (the ship leaves with whoever is aboard); kept so ids stay stable. */ waitCrew: 13, tooDamaged: 14, noFuel: 15, takeOff: 16, landed: 17 } as const;
 
 export function gameShip_find(state: GameState): GameStateThing | undefined {
   const type = thingTypes_id('ship');
@@ -103,6 +104,7 @@ export function gameShip_tick(state: GameState): void {
   if (h.shipMode !== 1) return;
   const ship = gameShip_find(state);
   if (!ship) return;
+  gamePlanets_enter(state, ship.body);
   const tick = h.tick;
   for (const body of state.system.bodies) {
     if (h.destroyed & (1 << body.index)) continue; // exploded: gone
@@ -146,17 +148,14 @@ function gameShip_pilot(state: GameState, ship: GameStateThing): GameStatePlayer
 
 function gameShip_takeOff(state: GameState, ship: GameStateThing): void {
   const type = thingTypes_get(ship.type);
-  const everyone = [...state.players.values()].every((p) => {
-    const astro = state.things.get(p.thingId);
-    return !astro || astro.health <= 0 || (astro.holder === ship.id && astro.slot === gameState_SLOT.aboard);
-  });
-  const phrase = !everyone ? gameShip_PHRASE.waitCrew : ship.health * 2 < type.maxHealth ? gameShip_PHRASE.tooDamaged : state.header.shipFuel <= 0 ? gameShip_PHRASE.noFuel : 0;
+  const phrase = ship.health * 2 < type.maxHealth ? gameShip_PHRASE.tooDamaged : state.header.shipFuel <= 0 ? gameShip_PHRASE.noFuel : 0;
   if (phrase) {
     gameState_event(state, gameEvents_KIND.say, ship.id, phrase);
     return;
   }
   const h = state.header;
-  const body = h.planetBody ? h.planetBody - 1 : state.system.landing;
+  const body = ship.body - 1;
+  h.planetBody = ship.body;
   const tick = h.tick;
   const center = worldSystem_position(state.system, body, tick);
   const next = worldSystem_position(state.system, body, tick + 1);
@@ -195,7 +194,7 @@ function gameShip_burn(state: GameState): void {
   if (!ship) return;
   for (const player of state.players.values()) {
     const astro = state.things.get(player.thingId);
-    if (astro && astro.health > 0) gameRules_damage(state, astro, astro.health, ship.id);
+    if (astro && astro.health > 0 && astro.holder === ship.id && astro.slot === gameState_SLOT.aboard) gameRules_damage(state, astro, astro.health, ship.id);
   }
 }
 

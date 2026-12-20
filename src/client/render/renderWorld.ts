@@ -3,11 +3,13 @@
 // Nothing outside this folder sees Three.js (decision 0006), so a different renderer only has to replace this folder.
 import * as THREE from 'three';
 import type { RenderActorAction } from './renderActor';
+import { renderActor_setNight } from './renderActor';
 import type { RenderBubblesBubble } from './renderBubbles';
 import { renderBubbles_init, renderBubbles_update } from './renderBubbles';
 import type { RenderCloudsLook } from './renderClouds';
 import { renderClouds_build, renderClouds_update } from './renderClouds';
-import { renderGrass_field, renderGrass_setLook, renderGrass_tick } from './renderGrass';
+import type { RenderGrassField } from './renderGrass';
+import { renderGrass_field, renderGrass_groundTint, renderGrass_setWind, renderGrass_tick } from './renderGrass';
 import type { RenderShapesLook } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_build } from './renderTerrain';
@@ -20,13 +22,12 @@ export type RenderWorldVec3 = [number, number, number];
 /** The planet: given when a flight starts (or the crew lands somewhere else). */
 export interface RenderWorldScene extends RenderTerrainInput {
   firstNeighbor: Int32Array;
-  /** Per cell: grass tufts (0..3). */
-  grass?: Uint8Array;
+  /** The planet's grass kinds and tufts per cell; missing = no grass. */
+  grass?: RenderGrassField;
   /** Sky color at full day (from the atmosphere). */
   skyColor: number;
   looks: Map<string, RenderShapesLook>;
-  /** Grass color (default green) and wind strength 0..1 (default 1; 0 = still air). */
-  grassColor?: number;
+  /** Wind strength 0..1 for grass (default 1; 0 = still air). */
   wind?: number;
   /** Floating clouds; null or missing = clear sky. */
   clouds?: RenderCloudsLook | null;
@@ -64,8 +65,6 @@ let scene: THREE.Scene;
 let camera: THREE.PerspectiveCamera;
 let sun: THREE.DirectionalLight;
 let ambient: THREE.HemisphereLight;
-/** The suit lamp: lights the ground around the player at night. */
-let lamp: THREE.PointLight;
 let planetGroup: THREE.Group | null = null;
 let thingsGroup: THREE.Group;
 let bodiesGroup: THREE.Group;
@@ -105,8 +104,7 @@ export function renderWorld_create(container: HTMLElement): void {
   sun.shadow.camera.far = 140;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
-  lamp = new THREE.PointLight(0xfff0d0, 0, 14, 1.5);
-  scene.add(ambient, sun, sun.target, lamp);
+  scene.add(ambient, sun, sun.target);
   thingsGroup = new THREE.Group();
   bodiesGroup = new THREE.Group();
   stars = renderWorld_stars();
@@ -120,12 +118,12 @@ export function renderWorld_setScene(world: RenderWorldScene): void {
   if (planetGroup) scene.remove(planetGroup);
   radius = world.radius;
   skyColor = new THREE.Color(world.skyColor);
-  planetGroup = renderTerrain_build(world);
+  planetGroup = renderTerrain_build({ ...world, tint: world.grass ? renderGrass_groundTint(world.grass, world.ground.length) : undefined });
   const grass = world.grass ? renderGrass_field(world, world.grass) : null;
   if (grass) planetGroup.add(grass);
   scene.add(planetGroup);
   renderClouds_build(scene, radius, world.clouds ?? null);
-  renderGrass_setLook(world.grassColor ?? 0x5a9a3a, world.wind ?? 1);
+  renderGrass_setWind(world.wind ?? 1);
   renderThings_init(thingsGroup, world);
   renderThings_setFirstNeighbors(world.firstNeighbor);
   renderThings_setLooks(world.looks);
@@ -191,13 +189,10 @@ function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Object3
   const up = viewer ? viewer.position.clone().normalize() : camera.position.clone().normalize();
   const daylight = THREE.MathUtils.clamp(up.dot(sunDir) * 3 + 0.3, 0, 1);
   (scene.background as THREE.Color).copy(nightColor).lerp(skyColor, daylight);
-  sun.intensity = 0.15 + 2.2 * daylight;
-  ambient.intensity = 0.55 + 0.4 * daylight;
-  lamp.intensity = (1 - daylight) * 30;
-  if (viewer) {
-    const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(viewer.quaternion);
-    lamp.position.copy(viewer.position).addScaledVector(up, 2).addScaledVector(forward, 1.5);
-  }
+  // At night the crew's helmet lamps are the main lights (renderActor); sky and sun stay faint.
+  sun.intensity = 0.05 + 2.3 * daylight;
+  ambient.intensity = 0.3 + 0.65 * daylight;
+  renderActor_setNight(1 - daylight);
   (stars.material as THREE.PointsMaterial).opacity = 1 - daylight;
 
   const bodies = sky?.bodies ?? [];

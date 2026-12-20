@@ -73,6 +73,8 @@ export function renderShapes_build(typeKey: string, look?: RenderShapesLook): TH
       const r = 0.28; // = renderActor_HELMET_RADIUS
       g.add(renderShapes_mesh(new THREE.DodecahedronGeometry(r), 0xcfe8ff, r, { opacity: 0.3, emissive: 0x0a1620 }));
       g.add(renderShapes_mesh(new THREE.TorusGeometry(r * 0.62, 0.025, 4, 10).rotateX(Math.PI / 2), 0xf2f2f2, r * 0.25));
+      // Antenna: a thin triangular prism on the left side, leaning slightly out and back.
+      g.add(renderShapes_mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 3).rotateZ(-0.12).rotateX(-0.1).translate(r * 0.85, 0, -0.04), 0xd8dce2, r * 1.45));
       break;
     }
     case 'grass': g.add(renderGrass_build()); break;

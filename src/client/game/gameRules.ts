@@ -53,7 +53,7 @@ export function gameRules_tryFusion(state: GameState, thing: GameStateThing): bo
   const key = thingTypes_get(thing.type).key;
   for (const cell of hexGrid_ring(state.grid, thing.cell, 1)) {
     for (const other of state.things.values()) {
-      if (other.id === thing.id || other.holder !== 0 || other.cell !== cell || other.layer !== thing.layer) continue;
+      if (other.id === thing.id || other.holder !== 0 || other.body !== thing.body || other.cell !== cell || other.layer !== thing.layer) continue;
       const fusion = gameRecipes_fusion(key, thingTypes_get(other.type).key);
       if (!fusion) continue;
       const at = thing.cell;

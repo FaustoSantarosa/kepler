@@ -5,7 +5,9 @@ import type { HexGrid } from './hexGrid';
 import { hexGrid_SCALE } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
 import { gameHands_target } from './gameHands';
-import { gameWorld_FULL, gameWorld_grass } from './gameWorld';
+import { gameWorld_FULL } from './gameWorld';
+import type { GameGrassField } from './gameGrass';
+import { gameGrass_field } from './gameGrass';
 import { gameTrig_ONE, gameTrig_cos, gameTrig_sin } from './gameTrig';
 import { worldSystem_position, worldSystem_spin } from './worldSystem';
 
@@ -20,8 +22,8 @@ export interface GameViewWorld {
   ground: Int16Array;
   /** Per cell: a small integer biome/material id for coloring (0 = default ground). */
   material: Uint8Array;
-  /** Per cell: grass tufts growing there (0..3), from the seed. */
-  grass: Uint8Array;
+  /** The planet's grass kinds and, per cell, which kind and how many tufts (from the seed). */
+  grass: GameGrassField;
 }
 
 export interface GameViewThing {
@@ -54,7 +56,7 @@ export function gameView_world(state: GameState): GameViewWorld {
     firstNeighbor,
     ground: state.ground,
     material: state.material,
-    grass: gameWorld_grass(state),
+    grass: gameGrass_field(state),
   };
 }
 
@@ -69,7 +71,7 @@ export function gameView_things(state: GameState): GameViewThing[] {
   for (const t of state.things.values()) if (t.holder !== 0 && t.slot === gameState_SLOT.aboard) hidden.add(t.id);
   const space = state.header.shipMode === 1 ? gameView_shipLocal(state) : null;
   for (const t of state.things.values()) {
-    if (t.body !== 0 || hidden.has(t.id) || hidden.has(t.holder)) continue;
+    if (t.body !== state.here || hidden.has(t.id) || hidden.has(t.holder)) continue;
     if (t.holder !== 0 && !VISIBLE_SLOTS.has(t.slot)) continue;
     const type = thingTypes_get(t.type);
     list.push({

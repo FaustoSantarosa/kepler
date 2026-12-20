@@ -1,6 +1,7 @@
 // @file The running flight in this browser: the host simulates and broadcasts, a guest keeps a copy and sends keys; handover.
 //
-// Host:  every tick -> own keys + guests' latest keys -> gameStep -> motion (fast) + events (reliable) to all guests;
+// Host:  every tick -> own keys + guests' latest keys -> gameStep -> motion (fast, only the guest's planet) + events
+//        (reliable) to all guests;
 //        a keyframe (reliable) every config_KEYFRAME_TICKS and to each guest whose link opens.
 // Guest: every tick -> own keys to the host. Keeps a full copy of the state from keyframes + motion + events.
 // If the host drops, the server names a new host; that guest carries on from its copy.
@@ -14,7 +15,8 @@ import type { GameState } from '../game/gameState';
 import { gamePause_pause } from '../game/gamePause';
 import { gameStep_tick } from '../game/gameStep';
 import type { GameSyncReplica, GameSyncTracker } from '../game/gameSync';
-import { gameSync_applyEvents, gameSync_applyMotion, gameSync_fromKeyframe, gameSync_keyframe, gameSync_motion, gameSync_replica, gameSync_tracker } from '../game/gameSync';
+import { gameSync_applyEvents, gameSync_applyMotion, gameSync_fromKeyframe, gameSync_keyframe, gameSync_motion, gameSync_motionFor, gameSync_replica, gameSync_tracker } from '../game/gameSync';
+import { gamePlanets_focus, gamePlanets_of } from '../game/gamePlanets';
 import { inputKeys_read } from '../input/inputKeys';
 import { peerLink_broadcast, peerLink_send } from '../net/peerLink';
 
@@ -68,6 +70,7 @@ export function appFlight_startAsHost(me: string, players: AppFlightPlayer[], op
   appFlight_stop();
   myId = me;
   state = options.loaded ?? gameSetup_new(options.seed ?? gameRandom_newSeed(), options.difficulty, players, options.crewName);
+  gamePlanets_focus(state, me);
   appFlight_setRole('host', me);
   peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);
 }
@@ -83,6 +86,7 @@ export function appFlight_setHost(newHostId: string, players: AppFlightPlayer[])
   if (!role || newHostId === hostId) return;
   if (newHostId === myId) {
     if (!state) state = gameSetup_new(gameRandom_newSeed(), 1, players, ''); // never got a keyframe: start fresh
+    gamePlanets_focus(state, myId);
     appFlight_setRole('host', myId);
     peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);
   } else {
@@ -120,8 +124,10 @@ export function appFlight_onPeerMessage(peerId: string, data: Uint8Array): void 
   if (role !== 'guest' || peerId !== hostId) return;
   if (message.t === 'keyframe') {
     if (!state || message.header.tick >= state.header.tick || message.header.seed !== state.header.seed) state = gameSync_fromKeyframe(message);
+    gamePlanets_focus(state, myId);
   } else if (message.t === 'motion' && state) {
     gameSync_applyMotion(state, replica, message);
+    gamePlanets_focus(state, myId);
   } else if (message.t === 'events' && state) {
     gameSync_applyEvents(state, replica, message);
     pendingEvents.push(...message.events);
@@ -175,13 +181,17 @@ function appFlight_hostTick(): void {
     if (state.header.paused) player.ready = 1; // offline players never block the others
   }
   gameStep_tick(state);
-  peerLink_broadcast(peerProtocol_encode(gameSync_motion(state, tracker)), false);
+  gamePlanets_focus(state, myId); // this browser draws its own player's planet
+  const motion = gameSync_motion(state, tracker);
+  for (const player of state.players.values()) {
+    if (player.id !== myId) peerLink_send(player.id, peerProtocol_encode(gameSync_motionFor(state, motion, gamePlanets_of(state, player.id))), false);
+  }
   if (state.events.length > 0) {
     peerLink_broadcast(peerProtocol_encode({ t: 'events', tick: state.header.tick, events: state.events }), true);
     pendingEvents.push(...state.events);
     state.events = [];
   }
-  // A new planet: guests must rebuild their world now (their motion packets are ignored until this keyframe).
+  // The ship reached a new planet: guests must rebuild their world now (their motion packets are ignored until this keyframe).
   const changedPlanet = state.header.planetBody !== lastPlanetBody;
   lastPlanetBody = state.header.planetBody;
   if (changedPlanet || state.header.tick % config_KEYFRAME_TICKS === 0) peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);

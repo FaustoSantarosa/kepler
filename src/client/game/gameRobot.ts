@@ -42,7 +42,7 @@ export const gameRobot_TUNING = {
 
 /** One robot next to the ship at the start (ring 3, first free cell in neighbor order). */
 export function gameRobot_place(state: GameState): void {
-  const ship = gameRobot_ship(state);
+  const ship = gameRobot_ship(state, state.here);
   if (!ship) return;
   const cell = hexGrid_ring(state.grid, ship.cell, 3).find((c) => !hexGrid_ring(state.grid, ship.cell, 2).includes(c)) ?? ship.cell;
   gameState_spawn(state, thingTypes_id('robot'), cell, { facing: 0, value: 0 });
@@ -72,8 +72,8 @@ export function gameRobot_tick(state: GameState): void {
   const tick = state.header.tick;
   const robotType = thingTypes_id('robot');
   for (const robot of state.things.values()) {
-    if (robot.type !== robotType || robot.health <= 0 || robot.holder !== 0 || robot.body !== 0) continue;
-    const ship = gameRobot_ship(state);
+    if (robot.type !== robotType || robot.health <= 0 || robot.holder !== 0 || robot.body !== state.here) continue;
+    const ship = gameRobot_ship(state, robot.body);
     const broken = ship ? ship.health < thingTypes_get(ship.type).maxHealth : false;
     if (ship && broken && (tick + robot.id) % gameRobot_TUNING.repairTicks === 0) gameRobot_repair(state, robot, ship);
     if (!broken && (tick + robot.id) % gameRobot_TUNING.craftTicks === 0) gameRobot_craft(state, robot);
@@ -139,9 +139,10 @@ function gameRobot_keyOf(thing: GameStateThing): string {
   return thingTypes_get(thing.type).key;
 }
 
-function gameRobot_ship(state: GameState): GameStateThing | undefined {
+/** The ship, when it is on this planet (body index + 1). */
+function gameRobot_ship(state: GameState, body: number): GameStateThing | undefined {
   const shipType = thingTypes_id('ship');
-  for (const thing of state.things.values()) if (thing.type === shipType) return thing;
+  for (const thing of state.things.values()) if (thing.type === shipType && thing.body === body) return thing;
   return undefined;
 }
 
@@ -149,7 +150,7 @@ function gameRobot_crewNear(state: GameState, robot: GameStateThing): boolean {
   const limit = (gameRobot_TUNING.hearRings + 0.5) ** 2 * 256;
   for (const player of state.players.values()) {
     const astro = state.things.get(player.thingId);
-    if (astro && astro.health > 0 && hexGrid_distance2(state.grid, astro.cell, robot.cell) <= limit) return true;
+    if (astro && astro.health > 0 && astro.body === robot.body && hexGrid_distance2(state.grid, astro.cell, robot.cell) <= limit) return true;
   }
   return false;
 }

@@ -1,7 +1,7 @@
 // @file One game tick (host only): players' keys -> controls and walking, gravity, survival, then remember the keys.
 //
-// Fixed order, so every browser that replays the same keys gets the same state: players in seat order,
-// then things in id order.
+// Fixed order, so every browser that replays the same keys gets the same state: planets in body order (only those
+// with a crew member on them, gamePlanets), and on each one players in seat order, then things in id order.
 import type { GameState, GameStateThing } from './gameState';
 import { gameControls_apply } from './gameControls';
 import { gameEvents_KIND } from './gameEvents';
@@ -17,19 +17,36 @@ import { lifeBrain_hovers, lifeBrain_tick } from './lifeBrain';
 import { gameStory_tick } from './gameStory';
 import { gameSurvival_tick } from './gameSurvival';
 import { gamePause_tick } from './gamePause';
+import { gamePlanets_enter, gamePlanets_simulated } from './gamePlanets';
 
 /** Landing faster than this (z units per tick) hurts. */
 const FALL_HURT_SPEED = 22;
 
 export function gameStep_tick(state: GameState): void {
   state.header.tick++;
-  const gravity = state.header.tick % state.planet.gravityEvery === 0 ? state.planet.gravity : 0;
   if (state.header.gameOver) return; // frozen: the end stays on screen
   if (gamePause_tick(state)) return;
   state.header.activeTicks++;
 
+  const planets = gamePlanets_simulated(state);
+  for (const body of planets) {
+    gamePlanets_enter(state, body);
+    gameStep_players(state);
+  }
+  for (const player of state.players.values()) player.prevKeys = player.keys;
+  gameShip_tick(state); // may land the ship on another planet: that one is simulated from now on
+  for (const body of gamePlanets_simulated(state)) {
+    gamePlanets_enter(state, body);
+    gameStep_planet(state);
+  }
+  gameStory_tick(state);
+}
+
+/** Keys of the players on the entered planet. */
+function gameStep_players(state: GameState): void {
   for (const player of state.players.values()) {
     const thing = state.things.get(player.thingId);
+    if (!thing || thing.body !== state.here) continue;
     const ship = thing && thing.holder !== 0 ? state.things.get(thing.holder) : undefined;
     if (thing && ship && thing.health > 0 && thing.slot === gameState_SLOT.aboard) {
       gameShip_control(state, player, thing, ship);
@@ -39,15 +56,17 @@ export function gameStep_tick(state: GameState): void {
       gameControls_apply(state, player, thing, canAct);
       gameMove_walk(state, thing, player.keys, canAct && (!suit || suit.ducking === 0));
     }
-    player.prevKeys = player.keys;
   }
+}
 
-  gameShip_tick(state);
+/** Everything else on the entered planet: life, the robot, thrown and falling things, survival. */
+function gameStep_planet(state: GameState): void {
+  const gravity = state.header.tick % state.planet.gravityEvery === 0 ? state.planet.gravity : 0;
   lifeBrain_tick(state);
   gameRobot_tick(state);
 
   for (const thing of [...state.things.values()]) {
-    if (thing.holder !== 0 || thing.body !== 0 || !state.things.has(thing.id)) continue;
+    if (thing.holder !== 0 || thing.body !== state.here || !state.things.has(thing.id)) continue;
     if (state.header.shipMode === 1 && thingTypes_get(thing.type).key === 'ship') continue; // flying: gameShip moves it
     if (thing.flight > 0) gameStep_fly(state, thing);
     if (!state.things.has(thing.id) || lifeBrain_hovers(state, thing)) continue;
@@ -60,7 +79,6 @@ export function gameStep_tick(state: GameState): void {
   }
 
   gameSurvival_tick(state);
-  gameStory_tick(state);
 }
 
 /** A thrown thing moves one cell a tick along its facing; hitting something stops it and hurts what it hit. */

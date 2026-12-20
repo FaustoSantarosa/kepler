@@ -20,7 +20,7 @@ export const lifePlace_FLY_HEIGHT = 120;
 
 export function lifePlace_populate(state: GameState): void {
   const landing = state.planet.bodyIndex;
-  const shipCell = [...state.things.values()].find((t) => thingTypes_get(t.type).key === 'ship')?.cell ?? -1;
+  const shipCell = [...state.things.values()].find((t) => thingTypes_get(t.type).key === 'ship' && t.body === state.here)?.cell ?? -1;
   const keepClear = new Set(shipCell >= 0 ? hexGrid_ring(state.grid, shipCell, 5) : []);
   let serial = 50000;
   for (const species of state.species) {

@@ -1,7 +1,8 @@
 // @file The astronaut's body (capsule torso, arms, flat-footed legs, dodecahedron head) and its animations: walk, one per action.
 //
-// Sizes: with the dodecahedron helmet on, the top is at 1.315 units, the height of the old one-capsule body without it.
-// A caricature: big head, short legs and arms, small torso.
+// Sizes: legs end at HIP_Y; everything above sits LEG_CUT lower than the first version (shorter legs), and the head
+// sinks a little more into the torso (HEAD_SINK). A caricature: big head, short legs and arms, small torso.
+// Crew astronauts carry a helmet lamp (a spot light casting shadows): the main light at night (renderActor_setNight).
 import * as THREE from 'three';
 import { renderShapes_material, renderShapes_smooth } from './renderShapes';
 
@@ -12,6 +13,8 @@ interface RenderActorRig {
   body: THREE.Group;
   torso: THREE.Object3D;
   head: THREE.Object3D;
+  /** The helmet lamp (crew only). */
+  lamp: THREE.SpotLight | null;
   armL: THREE.Object3D;
   armR: THREE.Object3D;
   legL: THREE.Object3D;
@@ -32,14 +35,22 @@ const DURATION: Record<RenderActorAction, number> = {
 /** Where the helmet sits on the head (its origin is its bottom). */
 export const renderActor_HELMET_RADIUS = 0.28;
 const HEAD_RADIUS = 0.2;
-const HEAD_Y = 1.315 - renderActor_HELMET_RADIUS;
-const SHOULDER_Y = 0.79;
-const HIP_Y = 0.32;
+/** How much shorter the legs are than the first version (everything above moves down by it). */
+const LEG_CUT = 0.05;
+/** How much deeper the head sits in the torso. */
+const HEAD_SINK = 0.06;
+const HEAD_Y = 1.315 - renderActor_HELMET_RADIUS - LEG_CUT - HEAD_SINK;
+const SHOULDER_Y = 0.79 - LEG_CUT;
+const HIP_Y = 0.32 - LEG_CUT;
+/** Helmet lamp brightness at full night. */
+const LAMP_INTENSITY = 45;
+/** 0 day … 1 night, set by renderWorld each frame. */
+let night = 0;
 /** Arms tilt out this much from straight down (radians); shoulders sit inside the torso. */
 const ARM_REST = 0.2;
 
 /** A new astronaut in the player's color. Anchors for held things: userData.anchors[slot]. */
-export function renderActor_build(hue: number): THREE.Object3D {
+export function renderActor_build(hue: number, withLamp = true): THREE.Object3D {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -50,7 +61,7 @@ export function renderActor_build(hue: number): THREE.Object3D {
   const eye = renderShapes_material(0x111111);
 
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.18, 4, 10), suit);
-  torso.position.y = 0.59;
+  torso.position.y = 0.59 - LEG_CUT;
   body.add(torso);
 
   const head = new THREE.Group();
@@ -62,6 +73,20 @@ export function renderActor_build(hue: number): THREE.Object3D {
     head.add(e);
   }
   body.add(head);
+  let lamp: THREE.SpotLight | null = null;
+  if (withLamp) {
+    // On the helmet's front, just outside the glass, so the astronaut's own head never shadows it.
+    lamp = new THREE.SpotLight(0xfff2dc, 0, 18, 0.8, 0.6, 1.2);
+    lamp.position.set(0, 0.1, renderActor_HELMET_RADIUS + 0.04);
+    lamp.target.position.set(0, -1.6, 3);
+    lamp.castShadow = true;
+    lamp.shadow.mapSize.set(512, 512);
+    lamp.shadow.camera.near = 0.1;
+    lamp.shadow.bias = -0.0006;
+    lamp.shadow.normalBias = 0.02;
+    lamp.visible = false;
+    head.add(lamp, lamp.target);
+  }
 
   const renderActor_limb = (x: number, y: number, mesh: THREE.Object3D, end: THREE.Object3D): THREE.Group => {
     const pivot = new THREE.Group();
@@ -70,7 +95,8 @@ export function renderActor_build(hue: number): THREE.Object3D {
     body.add(pivot);
     return pivot;
   };
-  const armGeometry = new THREE.CapsuleGeometry(0.065, 0.2, 3, 8).translate(0, -0.17, 0);
+  // Arms: a bit deeper front-to-back (Z) than wide side-to-side (X).
+  const armGeometry = new THREE.CapsuleGeometry(0.065, 0.2, 3, 8).scale(0.85, 1, 1.2).translate(0, -0.17, 0);
   const gloveGeometry = new THREE.CapsuleGeometry(0.075, 0.05, 3, 8).translate(0, -0.36, 0);
   const anchors: Record<number, THREE.Object3D> = {};
   const arms = [1, -1].map((side) => {
@@ -92,12 +118,17 @@ export function renderActor_build(hue: number): THREE.Object3D {
   head.add(helmetAnchor);
   anchors[4] = helmetAnchor;
   const rig: RenderActorRig = {
-    body, torso, head, armL: arms[0], armR: arms[1], legL: legs[0], legR: legs[1],
+    body, torso, head, lamp, armL: arms[0], armR: arms[1], legL: legs[0], legR: legs[1],
     action: null, actionTime: 0, walkPhase: 0, walkAmount: 0, last: null,
   };
   root.userData.rig = rig;
   root.userData.anchors = anchors;
   return root;
+}
+
+/** How dark it is where the viewer stands (0 day … 1 night): helmet lamps follow it. */
+export function renderActor_setNight(level: number): void {
+  night = level;
 }
 
 /** Starts a one-shot animation (restarts it if the same one is running). */
@@ -112,6 +143,10 @@ export function renderActor_play(object: THREE.Object3D, action: RenderActorActi
 export function renderActor_update(object: THREE.Object3D, dt: number): void {
   const rig = object.userData.rig as RenderActorRig | undefined;
   if (!rig || dt <= 0) return;
+  if (rig.lamp) {
+    rig.lamp.visible = night > 0.02; // off by day: no shadow map rendered for it
+    rig.lamp.intensity = night * LAMP_INTENSITY;
+  }
   const moved = rig.last ? rig.last.distanceTo(object.position) : 0;
   rig.last = (rig.last ?? new THREE.Vector3()).copy(object.position);
   const speed = moved > 1 ? 0 : moved / dt; // a jump in position (respawn, teleport) is not walking

@@ -3,6 +3,8 @@
 // Records are the protocol's records (shared/peerProtocol.ts), so the keyframe IS the state: nothing extra to copy.
 // Things are kept in id order (Map insertion order); rules visit them in that order, so every browser agrees.
 // `byCell` and `ground` are derived (rebuilt from the records), never sent.
+// Split crew: every planet a crew member is on has its own loaded world (grid, ground, index) in `worlds`; the rules
+// work on the entered one (`grid`, `ground`, `planet`, `byCell`, `here` point at it; see gamePlanets_enter).
 import { config_GRAVITY, config_GRID_SUBDIVISION, config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import type { PeerProtocolEvent, PeerProtocolHeader, PeerProtocolPlayer, PeerProtocolSuit, PeerProtocolThing } from '../../shared/peerProtocol';
 import { peerProtocol_HEADER_FIELDS, peerProtocol_SUIT_FIELDS, peerProtocol_THING_FIELDS, peerProtocol_blank } from '../../shared/peerProtocol';
@@ -44,8 +46,23 @@ export interface GameStatePlanet {
   bodyIndex: number;
 }
 
+/** One loaded planet: everything derived from the seed for it, plus the index of its lying things. */
+export interface GameStateWorld {
+  /** Body index + 1 (0 = a placeholder before the first planet is built). */
+  body: number;
+  grid: HexGrid;
+  ground: Int16Array;
+  material: Uint8Array;
+  planet: GameStatePlanet;
+  byCell: Map<number, number[]>;
+}
+
 export interface GameState {
   header: PeerProtocolHeader;
+  /** Loaded planets by body index + 1. */
+  worlds: Map<number, GameStateWorld>;
+  /** Body index + 1 of the entered world: the rules (and drawing) act on things with this body. */
+  here: number;
   crewName: string;
   grid: HexGrid;
   players: Map<string, GameStatePlayer>;
@@ -75,18 +92,42 @@ export function gameState_create(seed: number, difficulty: number, subdivision =
   header.seed = seed;
   header.difficulty = difficulty;
   header.nextId = 1;
-  const grid = hexGrid_get(subdivision);
-  return {
-    header, crewName: '', grid, players: new Map(), things: new Map(), suits: new Map(), byCell: new Map(),
-    ground: new Int16Array(grid.cellCount), events: [],
-    planet: {
-      gravity: config_GRAVITY, gravityEvery: 1, breathable: false, oxygen: 1, temperature: 15, radiation: 0, seaLevel: 0, hasSea: false,
-      dayTicks: 20 * 60 * 4, interference: 0, layers: 1, hue: 120, air: 'none', name: '', bodyIndex: 1,
-    },
+  const world = gameState_newWorld(0, hexGrid_get(subdivision));
+  const state: GameState = {
+    header, worlds: new Map([[0, world]]), here: 0, crewName: '', grid: world.grid, players: new Map(), things: new Map(), suits: new Map(),
+    byCell: world.byCell, ground: world.ground, events: [], planet: world.planet,
     system: { bodies: [], landing: 1 },
     species: [],
-    material: new Uint8Array(grid.cellCount),
+    material: world.material,
   };
+  return state;
+}
+
+/** An empty world for a body (filled by worldPlanet_build once entered). */
+export function gameState_newWorld(body: number, grid: HexGrid): GameStateWorld {
+  return {
+    body, grid, byCell: new Map(), ground: new Int16Array(grid.cellCount), material: new Uint8Array(grid.cellCount),
+    planet: {
+      gravity: config_GRAVITY, gravityEvery: 1, breathable: false, oxygen: 1, temperature: 15, radiation: 0, seaLevel: 0, hasSea: false,
+      dayTicks: 20 * 60 * 4, interference: 0, layers: 1, hue: 120, air: 'none', name: '', bodyIndex: Math.max(0, body - 1),
+    },
+  };
+}
+
+/** Points the rules at a loaded world. Fields replaced wholesale while it was entered are kept in the world first. */
+export function gameState_use(state: GameState, world: GameStateWorld): void {
+  const old = state.worlds.get(state.here);
+  if (old) {
+    old.planet = state.planet;
+    old.ground = state.ground;
+    old.material = state.material;
+  }
+  state.here = world.body;
+  state.grid = world.grid;
+  state.ground = world.ground;
+  state.material = world.material;
+  state.planet = world.planet;
+  state.byCell = world.byCell;
 }
 
 export function gameState_cellKey(layer: number, cell: number): number {
@@ -100,6 +141,7 @@ export function gameState_spawn(state: GameState, type: number, cell: number, fi
   thing.type = type;
   thing.cell = cell;
   thing.layer = 1;
+  thing.body = state.here;
   thing.health = thingTypes_get(type).maxHealth;
   Object.assign(thing, fields);
   if (!fields.z && thing.holder === 0) thing.z = gameState_groundAt(state, thing.layer, cell, 0);
@@ -188,12 +230,17 @@ export function gameState_event(state: GameState, kind: number, a = 0, b = 0, c 
   state.events.push({ kind, a, b, c });
 }
 
-/** Rebuilds the derived index after loading a keyframe. */
+/** Rebuilds the derived index of every loaded world (after a keyframe, or things changing planet). */
 export function gameState_reindex(state: GameState): void {
-  state.byCell.clear();
   const sorted = [...state.things.values()].sort((a, b) => a.id - b.id);
   state.things = new Map(sorted.map((t) => [t.id, t]));
-  for (const thing of sorted) if (thing.holder === 0 && thing.body === 0) gameState_index(state, thing);
+  const entered = state.worlds.get(state.here);
+  for (const world of state.worlds.values()) {
+    gameState_use(state, world);
+    state.byCell.clear();
+    for (const thing of sorted) if (thing.holder === 0 && thing.body === world.body) gameState_index(state, thing);
+  }
+  if (entered) gameState_use(state, entered);
 }
 
 /** The astronaut thing of a player (undefined if removed). */

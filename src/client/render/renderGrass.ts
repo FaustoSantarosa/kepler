@@ -1,15 +1,22 @@
-// @file Grass tufts: a group of leaf blades sharing one dome-shaped normal field, bent by one global wind in the vertex shader.
-// The planet's grass is one instanced mesh (thousands of tufts, one draw call).
+// @file The planet's grass: one instanced mesh per grass kind (blades + tip faces, two materials), bent by one global wind.
 //
-// Shared normals: every vertex's normal points out of a soft dome over the tuft (not the blade's own face), so a tuft
-// shades as one mass and all tufts light alike (RENDERING.md, "projected normals for foliage").
-// Wind: one uniform for all grass (direction in world space, strength, time); blades bend more toward the tip.
+// Kinds come from the seed (gameGrass); their tuft geometry from renderGrassShape. Wind: one uniform for all grass
+// (direction in world space, strength, time); each kind sways by its own height and stiffness, more toward the tip.
+// The ground under grass takes the blades' color (renderGrass_groundTint), so a meadow looks full.
 import * as THREE from 'three';
+import type { RenderGrassShapeKind } from './renderGrassShape';
+import { renderGrassShape_build } from './renderGrassShape';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_cellDirection } from './renderTerrain';
 
-const BLADES = 9;
-const HEIGHT = 0.32;
+export type RenderGrassKind = RenderGrassShapeKind;
+
+/** The planet's grass: kinds, and per cell which kind (index + 1, 0 = none) and how many tufts. */
+export interface RenderGrassField {
+  kinds: RenderGrassKind[];
+  kind: Uint8Array;
+  count: Uint8Array;
+}
 
 const uniforms = {
   uTime: { value: 0 },
@@ -17,64 +24,92 @@ const uniforms = {
   uWind: { value: new THREE.Vector3(1, 0, 0.3) },
 };
 
-let geometry: THREE.BufferGeometry | null = null;
-let material: THREE.MeshStandardMaterial | null = null;
+/** The look of a lone `grass` thing (lineups, a thing placed by hand). */
+const DEFAULT_KIND: RenderGrassKind = {
+  shapeSeed: 7, blades: 9, height: 32, width: 40, levels: 3, profile: 0, spread: 10, lean: 15, bend: 20, stiffness: 50,
+  hue: 100, sat: 50, light: 40, tipShape: 0, tipEvery: 0, tipSize: 6, tipHue: 50, tipSat: 70, tipLight: 70, tipShine: 20,
+};
 
-/** One tuft (origin at its root, +Y up). All tufts share the geometry and the material. */
+/** What the last field built, freed when the planet changes. */
+let built: { geometry: THREE.BufferGeometry; materials: THREE.Material[] }[] = [];
+
+/** One tuft of the default kind. */
 export function renderGrass_build(): THREE.Object3D {
-  const mesh = new THREE.Mesh(renderGrass_geometry(), renderGrass_material());
+  const mesh = new THREE.Mesh(renderGrassShape_build(DEFAULT_KIND), renderGrass_materials(DEFAULT_KIND));
   mesh.userData.noShadowCast = true; // many thin blades: receive shadows only
   return mesh;
 }
 
-/** All the planet's grass: `grass[cell]` tufts per cell, each turned, shifted and sized by a hash of the cell (drawing only). */
-export function renderGrass_field(world: RenderTerrainInput, grass: Uint8Array): THREE.InstancedMesh | null {
-  let total = 0;
-  for (let c = 0; c < grass.length; c++) total += grass[c];
-  if (total === 0) return null;
-  const mesh = new THREE.InstancedMesh(renderGrass_geometry(), renderGrass_material(), total);
+/** All the planet's grass: one instanced mesh per kind; each tuft turned, shifted and sized by a hash of its cell. */
+export function renderGrass_field(world: RenderTerrainInput, field: RenderGrassField): THREE.Group | null {
+  for (const old of built) {
+    old.geometry.dispose();
+    for (const m of old.materials) m.dispose();
+  }
+  built = [];
+  if (field.kinds.length === 0) return null;
+  const group = new THREE.Group();
   const matrix = new THREE.Matrix4();
   const quaternion = new THREE.Quaternion();
+  const twist = new THREE.Quaternion();
   const position = new THREE.Vector3();
   const scale = new THREE.Vector3();
   const yAxis = new THREE.Vector3(0, 1, 0);
   const tangent = new THREE.Vector3();
   const bitangent = new THREE.Vector3();
-  let i = 0;
-  for (let c = 0; c < grass.length; c++) {
-    if (grass[c] === 0) continue;
-    const up = renderTerrain_cellDirection(world, c);
-    tangent.set(Math.abs(up.y) < 0.9 ? 0 : 1, Math.abs(up.y) < 0.9 ? 1 : 0, 0).cross(up).normalize();
-    bitangent.crossVectors(up, tangent);
-    const radius = world.radius + world.ground[c] * world.zUnitSize - 0.04; // roots slightly in the ground (it is not flat)
-    for (let k = 0; k < grass[c]; k++) {
-      const h = renderGrass_hash(c * 4 + k);
-      const angle = (h & 1023) / 1023 * Math.PI * 2;
-      const distance = k === 0 && grass[c] === 1 ? 0.06 : 0.1 + ((h >> 10) & 255) / 255 * 0.12;
-      position.copy(up).multiplyScalar(radius).addScaledVector(tangent, Math.cos(angle) * distance).addScaledVector(bitangent, Math.sin(angle) * distance);
-      quaternion.setFromUnitVectors(yAxis, up);
-      quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(yAxis, ((h >> 18) & 255) / 255 * Math.PI * 2));
-      scale.setScalar(0.75 + ((h >> 26) & 31) / 31 * 0.55);
-      mesh.setMatrixAt(i++, matrix.compose(position, quaternion, scale));
+  field.kinds.forEach((kind, k) => {
+    let total = 0;
+    for (let c = 0; c < field.kind.length; c++) if (field.kind[c] === k + 1) total += field.count[c];
+    if (total === 0) return;
+    const geometry = renderGrassShape_build(kind);
+    const materials = renderGrass_materials(kind);
+    built.push({ geometry, materials });
+    const mesh = new THREE.InstancedMesh(geometry, materials, total);
+    let i = 0;
+    for (let c = 0; c < field.kind.length; c++) {
+      if (field.kind[c] !== k + 1) continue;
+      const up = renderTerrain_cellDirection(world, c);
+      tangent.set(Math.abs(up.y) < 0.9 ? 0 : 1, Math.abs(up.y) < 0.9 ? 1 : 0, 0).cross(up).normalize();
+      bitangent.crossVectors(up, tangent);
+      const radius = world.radius + world.ground[c] * world.zUnitSize - 0.04; // roots slightly in the ground (it is not flat)
+      const n = field.count[c];
+      for (let t = 0; t < n; t++) {
+        const h = renderGrass_hash(c * 4 + t);
+        const angle = ((h & 1023) / 1023) * Math.PI * 2;
+        const distance = n === 1 ? 0.06 * ((h >> 10) & 3) : 0.1 + (((h >> 10) & 255) / 255) * 0.12;
+        position.copy(up).multiplyScalar(radius).addScaledVector(tangent, Math.cos(angle) * distance).addScaledVector(bitangent, Math.sin(angle) * distance);
+        quaternion.setFromUnitVectors(yAxis, up).multiply(twist.setFromAxisAngle(yAxis, (((h >> 18) & 255) / 255) * Math.PI * 2));
+        scale.setScalar(0.75 + (((h >> 26) & 31) / 31) * 0.55);
+        mesh.setMatrixAt(i++, matrix.compose(position, quaternion, scale));
+      }
     }
+    mesh.receiveShadow = true;
+    mesh.userData.noShadowCast = true;
+    mesh.frustumCulled = false; // spread over the whole planet
+    mesh.raycast = () => {}; // never blocks the camera
+    group.add(mesh);
+  });
+  return group;
+}
+
+/**
+ * Per cell [r, g, b, amount] (0..1): the color the ground takes under grass (darker than the blades, like their roots)
+ * and how much (more tufts = more), for renderTerrain.
+ */
+export function renderGrass_groundTint(field: RenderGrassField, cellCount: number): Float32Array {
+  const tint = new Float32Array(cellCount * 4);
+  const colors = field.kinds.map((k) => new THREE.Color().setHSL(k.hue / 360, k.sat / 100, (k.light / 100) * 0.75));
+  for (let c = 0; c < cellCount; c++) {
+    const kind = field.kind[c];
+    if (kind === 0) continue;
+    const color = colors[kind - 1];
+    tint.set([color.r, color.g, color.b, Math.min(0.8, 0.45 + field.count[c] * 0.12)], c * 4);
   }
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false; // spread over the whole planet
-  mesh.raycast = () => {}; // never blocks the camera
-  return mesh;
+  return tint;
 }
 
-function renderGrass_hash(n: number): number {
-  let x = (n * 2654435761) >>> 0;
-  x ^= x >>> 15;
-  x = Math.imul(x, 2246822519) >>> 0;
-  x ^= x >>> 13;
-  return x >>> 0;
-}
-
-/** The planet's grass color and wind strength (0..1, 0 without air). */
-export function renderGrass_setLook(color: number, windStrength: number): void {
-  renderGrass_material().color.setHex(color);
+/** Wind strength 0..1 (0 without air). */
+export function renderGrass_setWind(windStrength: number): void {
   uniforms.uWind.value.setLength(Math.max(0.0001, windStrength));
 }
 
@@ -86,52 +121,39 @@ export function renderGrass_tick(dt: number): void {
   uniforms.uWind.value.set(Math.cos(t), Math.sin(t * 0.7) * 0.4, Math.sin(t)).setLength(strength);
 }
 
-function renderGrass_geometry(): THREE.BufferGeometry {
-  if (geometry) return geometry;
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const colors: number[] = [];
-  let seed = 7;
-  const renderGrass_rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const renderGrass_vertex = (x: number, y: number, z: number, shade: number) => {
-    positions.push(x, y, z);
-    // Dome normal: up, leaning outward with distance from the tuft's center.
-    const n = new THREE.Vector3(x * 2.2, 1, z * 2.2).normalize();
-    normals.push(n.x, n.y, n.z);
-    colors.push(shade, shade, shade);
-  };
-  for (let i = 0; i < BLADES; i++) {
-    const angle = (i / BLADES) * Math.PI * 2 + renderGrass_rand();
-    const spread = 0.04 + renderGrass_rand() * 0.12;
-    const cx = Math.cos(angle) * spread;
-    const cz = Math.sin(angle) * spread;
-    const height = HEIGHT * (0.6 + renderGrass_rand() * 0.6);
-    const lean = 0.08 + renderGrass_rand() * 0.1;
-    const width = 0.035 + renderGrass_rand() * 0.02;
-    const side = angle + Math.PI / 2;
-    const wx = Math.cos(side) * width;
-    const wz = Math.sin(side) * width;
-    // A leaf: wide base, pointed tip leaning outward. Darker at the root.
-    renderGrass_vertex(cx - wx, 0, cz - wz, 0.55);
-    renderGrass_vertex(cx + wx, 0, cz + wz, 0.55);
-    renderGrass_vertex(cx + Math.cos(angle) * lean, height, cz + Math.sin(angle) * lean, 1.15);
-  }
-  geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.computeBoundingSphere();
-  return geometry;
+function renderGrass_hash(n: number): number {
+  let x = (n * 2654435761) >>> 0;
+  x ^= x >>> 15;
+  x = Math.imul(x, 2246822519) >>> 0;
+  x ^= x >>> 13;
+  return x >>> 0;
 }
 
-function renderGrass_material(): THREE.MeshStandardMaterial {
-  if (material) return material;
-  material = new THREE.MeshStandardMaterial({ color: 0x5a9a3a, vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 });
+/** [blade material, tip material] for a kind, both bent by the wind. */
+function renderGrass_materials(kind: RenderGrassKind): THREE.MeshStandardMaterial[] {
+  // How far a tip moves in full wind: taller grass moves more, stiff grass less.
+  const sway = 0.55 * (kind.height / 100) * (1.25 - kind.stiffness / 100);
+  const blade = new THREE.MeshStandardMaterial({
+    color: new THREE.Color().setHSL(kind.hue / 360, kind.sat / 100, kind.light / 100),
+    vertexColors: true, side: THREE.DoubleSide, roughness: 0.9,
+  });
+  const tipColor = new THREE.Color().setHSL(kind.tipHue / 360, kind.tipSat / 100, kind.tipLight / 100);
+  const tip = new THREE.MeshStandardMaterial({
+    color: tipColor, emissive: tipColor.clone().multiplyScalar(0.03), side: THREE.DoubleSide,
+    roughness: 0.95 - (kind.tipShine / 100) * 0.7, metalness: 0,
+  });
+  for (const material of [blade, tip]) renderGrass_wind(material, sway);
+  return [blade, tip];
+}
+
+function renderGrass_wind(material: THREE.MeshStandardMaterial, sway: number): void {
+  const uSway = { value: sway };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uWind = uniforms.uWind;
+    shader.uniforms.uSway = uSway;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec3 uWind;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec3 uWind;\nuniform float uSway;\nattribute float along;')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -144,12 +166,13 @@ function renderGrass_material(): THREE.MeshStandardMaterial {
           // World wind into this tuft's frame, keeping only the sideways part (local XZ).
           vec3 localWind = (vec4(uWind, 0.0) * tuftMatrix).xyz;
           localWind.y = 0.0;
-          float tip = clamp(position.y / ${HEIGHT.toFixed(3)}, 0.0, 1.5);
           float gust = 0.6 + 0.4 * sin(uTime * 1.3 + dot(root, vec3(0.7, 0.5, 0.9)));
           float flutter = sin(uTime * 7.0 + root.x * 3.0 + position.x * 20.0) * 0.15;
-          transformed += localWind * (tip * tip) * 0.16 * (gust + flutter);
+          vec3 push = localWind * (along * along) * uSway * (gust + flutter);
+          transformed += push;
+          transformed.y -= dot(push, push) * 1.5; // a bent blade gets lower, not longer
         }`,
       );
   };
-  return material;
+  material.customProgramCacheKey = () => 'grassWind';
 }

@@ -78,7 +78,7 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 3. Every change → server sends `room` (the whole crew) → `appSession_applyRoom` updates the screen and `appPeers_sync` opens/closes WebRTC links (host ↔ each online member).
 4. Host's button: **Flight solo** when alone (closes the crew, then solo) or **Take off** (enabled when every slot has a name). Host can **Make host** someone else.
 5. **Take off** → server sets phase `flying` → everyone's `appSession_applyRoom` starts `appFlight` as host or guest. Nobody new can join now.
-6. **Every tick (20/s)**: guest sends `input` to host; host steps `gameState` and sends the `state` snapshot to all.
+6. **Every tick (20/s)**: guest sends `input` to host; host steps every planet with a crew member on it (`gameStep_tick`, `gamePlanets`), sends each guest the motion of its own planet, events to all, and a keyframe of everything every few seconds.
 7. **Every frame**: `renderWorld_draw(appFlight_players())`. Drawing runs on animation frames, the game on its own timer: a slow frame never slows the game.
 8. **Someone leaves or drops** in flight → their character stays, idle (`appFlight_setIdle`). If it was the host, the server names the next online member host and that browser rebuilds the game from its last snapshot (`gameState_fromSnapshot`). Reopening the link rejoins the flight (not as host).
 9. **Abort mission** (host) or, later, game over → `endFlight` → phase `waiting` → everyone back in the waiting room, new friends can join.
@@ -100,6 +100,7 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | Change species generation / behavior / relations | `src/client/game/lifeSpecies.ts`, `lifeBrain.ts`, `lifeRelations.ts`; view them in the biota lab (`npm run lab` → `/biota.html`) |
 | Change the robot / NPC speech | `src/client/game/gameRobot.ts` (rules, phrase ids), `src/client/ui/uiPhrases.ts` (texts), `src/client/app/appBubbles.ts` |
 | Change ship flight, boarding, landing, travel | `src/client/game/gameShip.ts`, `gameTravel.ts`; ship numbers are header fields in `src/shared/peerProtocol.ts` |
+| Change which planets are simulated (split crew) or what each guest receives | `src/client/game/gamePlanets.ts`, `gameSync_motionFor` in `gameSync.ts` ([0011](decisions/0011-split-crew-worlds.md)) |
 | Change the hall of fame | `src/shared/hallOfFame.ts` |
 | Add a test flag (`?something`) | `src/client/app/urlFlags.ts` (instructions at the top) + `docs/TESTING.md` |
 | Change crew rules (joining, host, offline) | `src/server/lobbyRooms.ts` |
@@ -107,7 +108,7 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | Change the menus | `src/client/ui/menuScreen.ts` (looks) + `appSession_crewView` (what is shown) + `src/client/app/style.css` |
 | Change how things look in 3D | `src/client/render/renderWorld.ts` (lights, shadows, camera), `renderShapes.ts` (meshes) |
 | Change the astronaut's body or its animations | `src/client/render/renderActor.ts`; which event plays which animation: `src/client/app/appActions.ts` |
-| Change grass (blades, wind) or clouds | `src/client/render/renderGrass.ts`, `renderClouds.ts`; colors and cloud counts per planet in `src/client/render/renderSky.ts`; where grass grows and how much: `gameWorld_grass` in `src/client/game/gameWorld.ts` |
+| Change grass or clouds | Which grass kinds a planet gets (archetypes, ranges, colors, tips) and where they grow: `src/client/game/gameGrass.ts`. How a kind is built (blades, bending, tip shapes): `src/client/render/renderGrassShape.ts`; wind, materials and ground tint: `renderGrass.ts`. Clouds: `renderClouds.ts`, cloud counts per planet in `renderSky.ts` |
 | Change what is scattered on a new planet | `src/client/game/gameWorld.ts` |
 | Change the HUD / pause / game-over panels | `src/client/ui/hudScreen.ts`, `pauseScreen.ts`, glue in `src/client/app/appHud.ts` |
 | Swap the drawing library | `src/client/render/` only; keep `renderWorld_create`/`renderWorld_draw` and their types |
@@ -129,7 +130,7 @@ All of these are checked by `npm run check`. Full rules and update checklist: [C
 
 - Only the surface layer is walkable (no holes, core or cloud floor yet).
 - A saved game lives only in the loader's browser until take-off.
-- One planet is simulated at a time: the crew must travel together (split crew not built).
+- Only planets with a crew member on them are simulated; the others wait unchanged (no coarse simulation yet).
 - No client-side prediction: a guest's own movement shows after a round trip to the host.
 - A background tab runs timers slowly, so a host in a hidden tab ticks slowly for everyone.
 - Players on very strict networks may fail to connect peer-to-peer (would need a TURN server).

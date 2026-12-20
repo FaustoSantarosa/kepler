@@ -32,7 +32,7 @@ export function gameSurvival_tick(state: GameState): void {
   const tick = state.header.tick;
   for (const astro of state.things.values()) {
     const suit = state.suits.get(astro.id);
-    if (!suit || astro.health <= 0) continue;
+    if (!suit || astro.health <= 0 || astro.body !== state.here) continue;
     gameSurvival_breathe(state, astro, suit, tick);
     if (astro.health <= 0) continue;
 

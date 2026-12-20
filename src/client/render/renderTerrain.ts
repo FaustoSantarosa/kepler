@@ -15,6 +15,8 @@ export interface RenderTerrainInput {
   seaLevel: number | null;
   /** Ceiling layers above (cloud tops), drawn as a faint shell; null = none. */
   cloudLevel: number | null;
+  /** Optional per cell [r, g, b, amount 0..1]: a color mixed into the ground (grass over it). */
+  tint?: Float32Array;
 }
 
 /** Unit vector of a cell (float, for drawing). */
@@ -34,6 +36,8 @@ export function renderTerrain_build(input: RenderTerrainInput): THREE.Group {
     const r = input.radius + input.ground[c] * input.zUnitSize;
     vertices.set([dir.x * r, dir.y * r, dir.z * r], c * 3);
     color.setHex(input.palette[input.material[c]] ?? input.palette[0]);
+    const tint = input.tint;
+    if (tint && tint[c * 4 + 3] > 0) color.lerp(new THREE.Color(tint[c * 4], tint[c * 4 + 1], tint[c * 4 + 2]), tint[c * 4 + 3]);
     const shade = 0.85 + Math.min(0.3, Math.max(-0.3, input.ground[c] / 400));
     colors.set([color.r * shade, color.g * shade, color.b * shade], c * 3);
   }

@@ -7,6 +7,7 @@ import { gameState_at, gameState_event, gameState_spawn } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { gameRules_damage, gameRules_removeThing } from './gameRules';
+import { gamePlanets_enter, gamePlanets_simulated } from './gamePlanets';
 import { hexGrid_ring } from './hexGrid';
 import { lifeRelations_species } from './lifeRelations';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
@@ -34,10 +35,14 @@ export function gameStory_tick(state: GameState): void {
   if (h.storm > 0 && --h.storm === 0) gameState_event(state, gameEvents_KIND.storm, 0);
   if (h.activeTicks === 0 || h.activeTicks % gameStory_TUNING.everyTicks !== 0) return;
   const minute = Math.floor(h.activeTicks / gameStory_TUNING.everyTicks);
-  gameStory_desperation(state, minute);
-  gameStory_storm(state, minute);
-  gameStory_eruption(state, minute);
-  gameStory_explosion(state, minute);
+  const planets = gamePlanets_simulated(state);
+  gameStory_desperation(state, minute, planets);
+  for (const body of planets) {
+    gamePlanets_enter(state, body);
+    if (body === planets[0]) gameStory_storm(state, minute); // one storm counter for the whole system
+    gameStory_eruption(state, minute);
+  }
+  gameStory_explosion(state, minute, planets);
 }
 
 /** Interference now (0..4): the planet's own level, +1 during a storm. For the voice effects. */
@@ -49,10 +54,10 @@ function gameStory_roll(state: GameState, minute: number, salt: number): number 
   return gameRandom_below(100, state.header.seed, minute, salt, gameRandom_PURPOSE.story);
 }
 
-function gameStory_desperation(state: GameState, minute: number): void {
+function gameStory_desperation(state: GameState, minute: number, planets: number[]): void {
   if (minute % gameStory_TUNING.driftMinutes !== 0) return;
   for (const thing of state.things.values()) {
-    if (thing.body !== 0 || thing.health <= 0 || thing.relation <= 0) continue;
+    if (!planets.includes(thing.body) || thing.health <= 0 || thing.relation <= 0) continue;
     const species = lifeRelations_species(state, thing);
     if (!species || species.intelligence < 2) continue;
     if (thing.hunger >= gameStory_TUNING.desperateHunger || thing.species === 1) thing.relation--;
@@ -67,9 +72,10 @@ function gameStory_storm(state: GameState, minute: number): void {
 }
 
 function gameStory_eruption(state: GameState, minute: number): void {
-  if (state.planet.layers < 2 || gameStory_roll(state, minute, 2) >= gameStory_TUNING.eruptionChance) return;
+  const salt = state.here * 64; // each simulated planet rolls its own
+  if (state.planet.layers < 2 || gameStory_roll(state, minute, 2 + salt) >= gameStory_TUNING.eruptionChance) return;
   const grid = state.grid;
-  const cell = gameRandom_below(grid.cellCount, state.header.seed, minute, 3, gameRandom_PURPOSE.story);
+  const cell = gameRandom_below(grid.cellCount, state.header.seed, minute, 3 + salt, gameRandom_PURPOSE.story);
   const area = hexGrid_ring(grid, cell, gameStory_TUNING.eruptionRings);
   gameState_event(state, gameEvents_KIND.eruption, cell);
   const hit: GameStateThing[] = [];
@@ -80,18 +86,18 @@ function gameStory_eruption(state: GameState, minute: number): void {
   for (const thing of hit) if (state.things.has(thing.id)) gameRules_damage(state, thing, gameStory_TUNING.eruptionDamage, 0);
   const rock = thingTypes_id('rock');
   for (let i = 0; i < gameStory_TUNING.eruptionRocks; i++) {
-    const at = area[gameRandom_below(area.length, state.header.seed, minute, 10 + i, gameRandom_PURPOSE.story)];
+    const at = area[gameRandom_below(area.length, state.header.seed, minute, 10 + i + salt, gameRandom_PURPOSE.story)];
     const thrown = gameState_spawn(state, rock, at);
     thrown.z += 200; // falls back down (and may hurt what it lands on)
   }
 }
 
-function gameStory_explosion(state: GameState, minute: number): void {
+function gameStory_explosion(state: GameState, minute: number, planets: number[]): void {
   const h = state.header;
   if (minute < gameStory_TUNING.explosionAfterMinutes || h.destroyed !== 0) return;
   if (gameStory_roll(state, minute, 4) >= gameStory_TUNING.explosionChance) return;
-  const here = state.planet.bodyIndex;
-  const candidates = state.system.bodies.filter((b) => b.kind !== 'star' && b.index !== here);
+  // Never a planet with crew on it, nor the ship's.
+  const candidates = state.system.bodies.filter((b) => b.kind !== 'star' && !planets.includes(b.index + 1) && b.index + 1 !== h.planetBody);
   if (candidates.length === 0) return;
   const body = candidates[gameRandom_below(candidates.length, h.seed, minute, 5, gameRandom_PURPOSE.story)];
   h.destroyed |= 1 << body.index;

@@ -51,10 +51,11 @@ export const peerProtocol_HEADER_FIELDS = [
 ] as const;
 /**
  * Flight-wide numbers. activeTicks = ticks not paused (the score).
- * planetBody = index + 1 of the body the crew is on (0 = the landing planet); visited = bit per body index populated.
+ * planetBody = index + 1 of the body the ship is on (or took off from; 0 = the landing planet); visited = bit per body index populated.
  * Ship: shipMode 0 landed / 1 flying; position and speed in z units (1/64 world unit) in the system frame; yaw 1/4096 turn.
  * storm = ticks of interference storm left; destroyed = bit per body index that exploded.
- * Things with body > 0 lie parked on body (body − 1): not simulated, not drawn, until the crew lands there again.
+ * Every thing has body = index + 1 of the body it is on (old saves: 0 = the ship's planet). A planet is simulated
+ * only while a crew member is on it (the crew may be split); elsewhere its things wait unchanged.
  */
 export type PeerProtocolHeader = Record<(typeof peerProtocol_HEADER_FIELDS)[number], number>;
 
