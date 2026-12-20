@@ -7,6 +7,7 @@ import type { RenderActorAction } from './renderActor';
 import { renderActor_build, renderActor_hue, renderActor_play, renderActor_update } from './renderActor';
 import { renderBatches_draw, renderBatches_init } from './renderBatches';
 import { renderHeld_place } from './renderHeld';
+import { renderLight_solidCaster } from './renderLight';
 import { renderLights_has, renderLights_set } from './renderLights';
 import type { RenderMotion } from './renderMotion';
 import { renderMotion_create, renderMotion_moveTo, renderMotion_snap, renderMotion_step, renderMotion_turnTo } from './renderMotion';
@@ -117,7 +118,7 @@ export function renderThings_play(id: number, action: RenderActorAction, angle =
   else renderActor_play(entry.object, action, angle);
 }
 
-/** Solid things cast and receive shadows; see-through ones and grass only receive. */
+/** Solid things cast (sun-facing faces, renderLight_solidCaster) and receive shadows; see-through ones only receive. */
 function renderThings_shadows(object: THREE.Object3D): void {
   object.traverse((o) => {
     const mesh = o as THREE.Mesh;
@@ -125,6 +126,7 @@ function renderThings_shadows(object: THREE.Object3D): void {
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     mesh.castShadow = materials.every((m) => !m.transparent) && !mesh.userData.noShadowCast;
     mesh.receiveShadow = true;
+    if (mesh.castShadow) renderLight_solidCaster(materials);
   });
 }
 

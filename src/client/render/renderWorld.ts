@@ -11,7 +11,8 @@ import type { RenderCloudsLook } from './renderClouds';
 import { renderClouds_build, renderClouds_setLight, renderClouds_update } from './renderClouds';
 import { renderGas_init, renderGas_update } from './renderGas';
 import type { RenderGrassField } from './renderGrass';
-import { renderGrass_field, renderGrass_groundTint, renderGrass_setWind, renderGrass_tick } from './renderGrass';
+import { renderGrass_field, renderGrass_groundTint, renderGrass_shadows } from './renderGrass';
+import { renderGrassWind_set, renderGrassWind_tick } from './renderGrassWind';
 import type { RenderShapesLook } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_build } from './renderTerrain';
@@ -135,11 +136,11 @@ export function renderWorld_setScene(world: RenderWorldScene): void {
   radius = world.radius;
   skyColor = new THREE.Color(world.skyColor);
   planetGroup = renderTerrain_build({ ...world, tint: world.grass ? renderGrass_groundTint(world.grass, world.ground.length) : undefined });
-  const grass = world.grass ? renderGrass_field(world, world.grass) : null;
+  const grass = renderGrass_field(world, world.grass);
   if (grass) planetGroup.add(grass);
   frameGroup.add(planetGroup);
   renderClouds_build(frameGroup, radius, world.clouds ?? null);
-  renderGrass_setWind(world.wind ?? 1);
+  renderGrassWind_set(world.wind ?? 1);
   renderThings_init(thingsGroup, world);
   renderThings_setFirstNeighbors(world.firstNeighbor);
   renderThings_setLooks(world.looks);
@@ -158,7 +159,7 @@ export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   renderThings_update(frame.things, dt, orbits ? (system, nose) => renderOrbits_ship(orbits, t, system, nose) : null);
   for (const a of frame.actions ?? []) renderThings_play(a.thingId, a.action, a.angle);
   renderGas_update(dt);
-  renderGrass_tick(dt);
+  renderGrassWind_tick(dt);
   renderClouds_update(dt);
   const followed = frame.followId ? renderThings_get(frame.followId) : undefined;
   const view = followed ? renderCamera_worldPose(followed, thingsGroup) : undefined;
@@ -194,12 +195,15 @@ function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Vector3
     ambient.intensity = 0.25;
     renderActor_setNight(0);
     (stars.material as THREE.PointsMaterial).opacity = 1;
+    renderGrass_shadows(null);
   } else {
     const up = viewer ? viewer.clone().normalize() : camera.position.clone().normalize();
     const daylight = renderLight_daylight(up, sunDir);
     // At night the crew's chest lamps are the main lights (renderActorLamp); sky and sun stay faint.
     renderLight_surface({ sun, ambient }, daylight, scene.background as THREE.Color, skyColor, nightColor);
     (stars.material as THREE.PointsMaterial).opacity = 1 - daylight;
+    // Near grass casts sun shadows while the sun is up (at night the sun's shadows are too faint to see).
+    renderGrass_shadows(viewer && daylight > 0 ? viewer : null);
   }
 
   renderClouds_setLight(sunDir, sun.color, skyColor, nightColor, space);

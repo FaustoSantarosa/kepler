@@ -1,11 +1,18 @@
-// @file The planet's grass: one instanced mesh per grass kind (blades + tip faces, two materials), bent by one global wind.
+// @file The planet's grass: one instanced mesh per grass kind (blades + tip faces, two materials), and near tufts' sun shadows.
 //
-// Kinds come from the seed (gameGrass); their tuft geometry from renderGrassShape. Wind: one uniform for all grass
-// (direction in world space, strength, time); each kind sways by its own height and stiffness, more toward the tip.
+// Kinds come from the seed (gameGrass); their tuft geometry from renderGrassShape; the wind that bends them from
+// renderGrassWind.
 // The ground under grass takes the blades' color (renderGrass_groundTint), so a meadow looks full.
+//
+// Shadows: only tufts near the viewer cast, and only from the sun. Each kind has a second instanced mesh (the caster)
+// on the sun-only layer, refilled with the near tufts' matrices when the viewer moves (renderGrass_shadows); its depth
+// material bends with the same wind, so shadows sway with their blades. Casters shrink over the last stretch of reach,
+// so the edge of the shadowed patch fades instead of popping. All grass is in the main view; all grass receives.
 import * as THREE from 'three';
+import { renderLight_SUN_ONLY_LAYER } from './renderLight';
 import type { RenderGrassShapeKind } from './renderGrassShape';
 import { renderGrassShape_build } from './renderGrassShape';
+import { renderGrassWind_apply, renderGrassWind_depthMaterial, renderGrassWind_sway } from './renderGrassWind';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_cellDirection } from './renderTerrain';
 
@@ -18,36 +25,55 @@ export interface RenderGrassField {
   count: Uint8Array;
 }
 
-const uniforms = {
-  uTime: { value: 0 },
-  /** World-space wind direction times strength (0 = calm). */
-  uWind: { value: new THREE.Vector3(1, 0, 0.3) },
-};
-
 /** The look of a lone `grass` thing (lineups, a thing placed by hand). */
 const DEFAULT_KIND: RenderGrassKind = {
   shapeSeed: 7, blades: 9, height: 32, width: 40, levels: 3, profile: 0, spread: 10, lean: 15, bend: 20, stiffness: 50,
   hue: 100, sat: 50, light: 40, tipShape: 0, tipEvery: 0, tipSize: 6, tipHue: 50, tipSat: 70, tipLight: 70, tipShine: 20,
 };
 
-/** What the last field built, freed when the planet changes. */
-let built: { geometry: THREE.BufferGeometry; materials: THREE.Material[] }[] = [];
+/** Tufts nearer than this to the viewer (world units over the ground) cast sun shadows. */
+const SHADOW_REACH = 6;
+/** Over the last stretch of the reach, casters shrink to nothing (no visible edge). */
+const SHADOW_FADE = 2.5;
+/** The casters are refilled after the viewer moved this far. */
+const SHADOW_STEP = 0.3;
 
-/** One tuft of the default kind. */
+/** One grass kind on the planet: all its tufts (drawn), the near ones (cast), and which tufts each cell holds. */
+interface RenderGrassBuilt {
+  geometry: THREE.BufferGeometry;
+  materials: THREE.Material[];
+  all: THREE.InstancedMesh;
+  caster: THREE.InstancedMesh;
+  /** Cells with this kind, and where their tufts start in `all` (cells[i] holds starts[i] .. starts[i + 1] - 1). */
+  cells: Int32Array;
+  starts: Int32Array;
+}
+
+/** What the last field built, freed when the planet changes. */
+let built: RenderGrassBuilt[] = [];
+/** The field's frame, each cell's up direction (x, y, z per cell) and the planet's radius; null without grass. */
+let planet: { group: THREE.Group; ups: Float32Array; radius: number } | null = null;
+/** Where the casters were last filled (in the field's frame); null = none cast. */
+let castFrom: THREE.Vector3 | null = null;
+const scratch = new THREE.Vector3();
+
+/** One tuft of the default kind (a lone `grass` thing): casts a swaying shadow like any solid thing. */
 export function renderGrass_build(): THREE.Object3D {
   const mesh = new THREE.Mesh(renderGrassShape_build(DEFAULT_KIND), renderGrass_materials(DEFAULT_KIND));
-  mesh.userData.noShadowCast = true; // many thin blades: receive shadows only
+  mesh.customDepthMaterial = renderGrassWind_depthMaterial(DEFAULT_KIND); // its shadow sways too (renderBatches keeps it)
   return mesh;
 }
 
 /**
  * One cell's grass of a kind on flat ground (parametric lab): `count` tufts placed, turned and sized as on a planet
- * cell. Each tuft is its own mesh, blades and tips named for the hover text.
+ * cell. Each tuft is its own mesh, blades and tips named for the hover text; they cast swaying shadows, as near the
+ * viewer in the game.
  */
 export function renderGrass_patch(kind: RenderGrassKind, count: number, cell = 0): THREE.Group {
   const group = new THREE.Group();
   const geometry = renderGrassShape_build(kind);
   const materials = renderGrass_materials(kind);
+  const depth = renderGrassWind_depthMaterial(kind);
   for (let t = 0; t < count; t++) {
     const at = renderGrass_tuft(cell, t, count);
     const mesh = new THREE.Mesh(geometry, materials);
@@ -56,21 +82,29 @@ export function renderGrass_patch(kind: RenderGrassKind, count: number, cell = 0
     mesh.scale.setScalar(at.scale);
     mesh.name = `tuft${t + 1}`;
     mesh.userData.groupNames = ['blades', 'tips'];
-    mesh.userData.noShadowCast = true;
+    mesh.customDepthMaterial = depth;
     group.add(mesh);
   }
   return group;
 }
 
-/** All the planet's grass: one instanced mesh per kind; each tuft turned, shifted and sized by a hash of its cell. */
-export function renderGrass_field(world: RenderTerrainInput, field: RenderGrassField): THREE.Group | null {
+/**
+ * All the planet's grass (none: frees the last planet's): one instanced mesh per kind, each tuft turned, shifted and
+ * sized by a hash of its cell, plus its shadow caster.
+ */
+export function renderGrass_field(world: RenderTerrainInput, field: RenderGrassField | undefined): THREE.Group | null {
   for (const old of built) {
     old.geometry.dispose();
     for (const m of old.materials) m.dispose();
+    old.all.dispose();
+    old.caster.dispose();
   }
   built = [];
-  if (field.kinds.length === 0) return null;
+  planet = null;
+  castFrom = null;
+  if (!field || field.kinds.length === 0) return null;
   const group = new THREE.Group();
+  const ups = new Float32Array(field.kind.length * 3);
   const matrix = new THREE.Matrix4();
   const quaternion = new THREE.Quaternion();
   const twist = new THREE.Quaternion();
@@ -85,12 +119,16 @@ export function renderGrass_field(world: RenderTerrainInput, field: RenderGrassF
     if (total === 0) return;
     const geometry = renderGrassShape_build(kind);
     const materials = renderGrass_materials(kind);
-    built.push({ geometry, materials });
     const mesh = new THREE.InstancedMesh(geometry, materials, total);
+    const cells: number[] = [];
+    const starts: number[] = [];
     let i = 0;
     for (let c = 0; c < field.kind.length; c++) {
       if (field.kind[c] !== k + 1) continue;
+      cells.push(c);
+      starts.push(i);
       const up = renderTerrain_cellDirection(world, c);
+      ups.set([up.x, up.y, up.z], c * 3);
       tangent.set(Math.abs(up.y) < 0.9 ? 0 : 1, Math.abs(up.y) < 0.9 ? 1 : 0, 0).cross(up).normalize();
       bitangent.crossVectors(up, tangent);
       const radius = world.radius + world.ground[c] * world.zUnitSize - 0.04; // roots slightly in the ground (it is not flat)
@@ -103,13 +141,71 @@ export function renderGrass_field(world: RenderTerrainInput, field: RenderGrassF
         mesh.setMatrixAt(i++, matrix.compose(position, quaternion, scale));
       }
     }
+    starts.push(i);
     mesh.receiveShadow = true;
-    mesh.userData.noShadowCast = true;
+    mesh.userData.noShadowCast = true; // the caster below does it, near the viewer only
     mesh.frustumCulled = false; // spread over the whole planet
     mesh.raycast = () => {}; // never blocks the camera
-    group.add(mesh);
+    // The caster: same tufts (one draw, blades and tips together), seen only by the sun's shadow camera.
+    const caster = new THREE.InstancedMesh(geometry, materials[0], total);
+    caster.count = 0;
+    caster.castShadow = true;
+    const depth = renderGrassWind_depthMaterial(kind);
+    caster.customDepthMaterial = depth;
+    caster.layers.set(renderLight_SUN_ONLY_LAYER);
+    caster.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    caster.frustumCulled = false;
+    caster.raycast = () => {};
+    group.add(mesh, caster);
+    built.push({ geometry, materials: [...materials, depth], all: mesh, caster, cells: Int32Array.from(cells), starts: Int32Array.from(starts) });
   });
+  planet = { group, ups, radius: world.radius };
   return group;
+}
+
+/**
+ * Each frame: which tufts cast sun shadows. `focus` (world space) = the viewer on the surface by day; null = none
+ * (space, overview, night). Refills the casters only after the viewer moved SHADOW_STEP.
+ */
+export function renderGrass_shadows(focus: THREE.Vector3 | null): void {
+  if (!planet) return;
+  if (!focus) {
+    if (castFrom) for (const kind of built) kind.caster.count = 0;
+    castFrom = null;
+    return;
+  }
+  const local = planet.group.worldToLocal(scratch.copy(focus));
+  if (castFrom && castFrom.distanceToSquared(local) < SHADOW_STEP * SHADOW_STEP) return;
+  castFrom = (castFrom ?? new THREE.Vector3()).copy(local);
+  local.normalize();
+  const { ups, radius } = planet;
+  const nearest = Math.cos(SHADOW_REACH / radius);
+  for (const kind of built) {
+    const from = kind.all.instanceMatrix.array;
+    const to = kind.caster.instanceMatrix.array;
+    let n = 0;
+    for (let i = 0; i < kind.cells.length; i++) {
+      const c = kind.cells[i] * 3;
+      const along = local.x * ups[c] + local.y * ups[c + 1] + local.z * ups[c + 2];
+      if (along <= nearest) continue;
+      // Shrink about the root (the tuft's origin) over the last SHADOW_FADE of the reach.
+      const size = Math.min(1, (SHADOW_REACH - Math.acos(Math.min(1, along)) * radius) / SHADOW_FADE);
+      for (let t = kind.starts[i]; t < kind.starts[i + 1]; t++, n++) {
+        const a = t * 16;
+        const b = n * 16;
+        for (let e = 0; e < 12; e++) to[b + e] = from[a + e] * size;
+        to[b + 12] = from[a + 12];
+        to[b + 13] = from[a + 13];
+        to[b + 14] = from[a + 14];
+        to[b + 15] = 1;
+      }
+    }
+    kind.caster.count = n;
+    const attribute = kind.caster.instanceMatrix;
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0, n * 16);
+    attribute.needsUpdate = true;
+  }
 }
 
 /**
@@ -126,19 +222,6 @@ export function renderGrass_groundTint(field: RenderGrassField, cellCount: numbe
     tint.set([color.r, color.g, color.b, Math.min(0.8, 0.45 + field.count[c] * 0.12)], c * 4);
   }
   return tint;
-}
-
-/** Wind strength 0..1 (0 without air). */
-export function renderGrass_setWind(windStrength: number): void {
-  uniforms.uWind.value.setLength(Math.max(0.0001, windStrength));
-}
-
-/** Each frame: advance the wind (direction turns slowly so gusts come from changing sides). */
-export function renderGrass_tick(dt: number): void {
-  uniforms.uTime.value += dt;
-  const t = uniforms.uTime.value * 0.05;
-  const strength = uniforms.uWind.value.length();
-  uniforms.uWind.value.set(Math.cos(t), Math.sin(t * 0.7) * 0.4, Math.sin(t)).setLength(strength);
 }
 
 /** Where tuft t of the n on a cell sits (angle and distance from the cell's middle), its turn and its size. */
@@ -162,8 +245,6 @@ function renderGrass_hash(n: number): number {
 
 /** [blade material, tip material] for a kind, both bent by the wind. */
 function renderGrass_materials(kind: RenderGrassKind): THREE.MeshStandardMaterial[] {
-  // How far a tip moves in full wind: taller grass moves more, stiff grass less.
-  const sway = 0.55 * (kind.height / 100) * (1.25 - kind.stiffness / 100);
   const blade = new THREE.MeshStandardMaterial({
     color: new THREE.Color().setHSL(kind.hue / 360, kind.sat / 100, kind.light / 100),
     vertexColors: true, side: THREE.DoubleSide, roughness: 0.9,
@@ -173,37 +254,6 @@ function renderGrass_materials(kind: RenderGrassKind): THREE.MeshStandardMateria
     color: tipColor, emissive: tipColor.clone().multiplyScalar(0.03), side: THREE.DoubleSide,
     roughness: 0.95 - (kind.tipShine / 100) * 0.7, metalness: 0,
   });
-  for (const material of [blade, tip]) renderGrass_wind(material, sway);
+  for (const material of [blade, tip]) renderGrassWind_apply(material, renderGrassWind_sway(kind));
   return [blade, tip];
-}
-
-function renderGrass_wind(material: THREE.MeshStandardMaterial, sway: number): void {
-  const uSway = { value: sway };
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = uniforms.uTime;
-    shader.uniforms.uWind = uniforms.uWind;
-    shader.uniforms.uSway = uSway;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec3 uWind;\nuniform float uSway;\nattribute float along;')
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        {
-          mat4 tuftMatrix = modelMatrix;
-          #ifdef USE_INSTANCING
-            tuftMatrix = modelMatrix * instanceMatrix;
-          #endif
-          vec3 root = (tuftMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-          // World wind into this tuft's frame, keeping only the sideways part (local XZ).
-          vec3 localWind = (vec4(uWind, 0.0) * tuftMatrix).xyz;
-          localWind.y = 0.0;
-          float gust = 0.6 + 0.4 * sin(uTime * 1.3 + dot(root, vec3(0.7, 0.5, 0.9)));
-          float flutter = sin(uTime * 7.0 + root.x * 3.0 + position.x * 20.0) * 0.15;
-          vec3 push = localWind * (along * along) * uSway * (gust + flutter);
-          transformed += push;
-          transformed.y -= dot(push, push) * 1.5; // a bent blade gets lower, not longer
-        }`,
-      );
-  };
-  material.customProgramCacheKey = () => 'grassWind';
 }

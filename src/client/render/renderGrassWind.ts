@@ -1,0 +1,69 @@
+// @file The one wind that bends all grass: a vertex-shader patch for grass materials (drawn and shadow depth) and its uniforms.
+//
+// Wind: one uniform for all grass (direction in world space, strength, time); each kind sways by its own height and
+// stiffness, more toward the tip. The same patch goes on the shadow depth material, so shadows sway with their blades.
+import * as THREE from 'three';
+import type { RenderGrassShapeKind } from './renderGrassShape';
+
+const uniforms = {
+  uTime: { value: 0 },
+  /** World-space wind direction times strength (0 = calm). */
+  uWind: { value: new THREE.Vector3(1, 0, 0.3) },
+};
+
+/** Wind strength 0..1 (0 without air). */
+export function renderGrassWind_set(windStrength: number): void {
+  uniforms.uWind.value.setLength(Math.max(0.0001, windStrength));
+}
+
+/** Each frame: advance the wind (direction turns slowly so gusts come from changing sides). */
+export function renderGrassWind_tick(dt: number): void {
+  uniforms.uTime.value += dt;
+  const t = uniforms.uTime.value * 0.05;
+  const strength = uniforms.uWind.value.length();
+  uniforms.uWind.value.set(Math.cos(t), Math.sin(t * 0.7) * 0.4, Math.sin(t)).setLength(strength);
+}
+
+/** What a kind's tufts write into shadow maps: their depth, bent by the same wind as their blades. */
+export function renderGrassWind_depthMaterial(kind: RenderGrassShapeKind): THREE.MeshDepthMaterial {
+  const depth = new THREE.MeshDepthMaterial(); // as three.js's own shadow depth material
+  renderGrassWind_apply(depth, renderGrassWind_sway(kind));
+  return depth;
+}
+
+/** How far a tip moves in full wind: taller grass moves more, stiff grass less. */
+export function renderGrassWind_sway(kind: RenderGrassShapeKind): number {
+  return 0.55 * (kind.height / 100) * (1.25 - kind.stiffness / 100);
+}
+
+/** Bends a material's vertices with the wind (more toward the tip, by the geometry's `along`), `sway` = tip reach. */
+export function renderGrassWind_apply(material: THREE.Material, sway: number): void {
+  const uSway = { value: sway };
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uniforms.uTime;
+    shader.uniforms.uWind = uniforms.uWind;
+    shader.uniforms.uSway = uSway;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform vec3 uWind;\nuniform float uSway;\nattribute float along;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        {
+          mat4 tuftMatrix = modelMatrix;
+          #ifdef USE_INSTANCING
+            tuftMatrix = modelMatrix * instanceMatrix;
+          #endif
+          vec3 root = (tuftMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          // World wind into this tuft's frame, keeping only the sideways part (local XZ).
+          vec3 localWind = (vec4(uWind, 0.0) * tuftMatrix).xyz;
+          localWind.y = 0.0;
+          float gust = 0.6 + 0.4 * sin(uTime * 1.3 + dot(root, vec3(0.7, 0.5, 0.9)));
+          float flutter = sin(uTime * 7.0 + root.x * 3.0 + position.x * 20.0) * 0.15;
+          vec3 push = localWind * (along * along) * uSway * (gust + flutter);
+          transformed += push;
+          transformed.y -= dot(push, push) * 1.5; // a bent blade gets lower, not longer
+        }`,
+      );
+  };
+  material.customProgramCacheKey = () => 'grassWind';
+}

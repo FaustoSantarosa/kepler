@@ -4,6 +4,7 @@
 // smoothing work as before. A type's instance matrices are rewritten only when one of its things moved (dirty) or the
 // set of things changed: most things lie still, so most frames upload nothing.
 import * as THREE from 'three';
+import { renderLight_solidCaster } from './renderLight';
 import type { RenderShapesLook } from './renderShapes';
 import { renderShapes_build } from './renderShapes';
 
@@ -13,6 +14,8 @@ interface RenderBatchesPart {
   /** The part's place inside the thing (origin at its feet). */
   matrix: THREE.Matrix4;
   castShadow: boolean;
+  /** What it writes into shadow maps when not three's default (grass: bent by the wind). */
+  customDepthMaterial?: THREE.Material;
 }
 
 interface RenderBatchesBatch {
@@ -90,6 +93,7 @@ function renderBatches_batch(typeKey: string, needed: number): RenderBatchesBatc
       const mesh = new THREE.InstancedMesh(part.geometry, part.material, batch.capacity);
       mesh.castShadow = part.castShadow;
       mesh.receiveShadow = true;
+      if (part.customDepthMaterial) mesh.customDepthMaterial = part.customDepthMaterial;
       mesh.frustumCulled = false;
       mesh.boundingSphere = everywhere;
       parent.add(mesh);
@@ -109,7 +113,9 @@ function renderBatches_parts(typeKey: string): RenderBatchesPart[] {
     if (!mesh.isMesh) return;
     const material = mesh.material;
     const solid = (Array.isArray(material) ? material : [material]).every((m) => !m.transparent);
-    parts.push({ geometry: mesh.geometry, material, matrix: mesh.matrixWorld.clone(), castShadow: solid && !mesh.userData.noShadowCast });
+    const castShadow = solid && !mesh.userData.noShadowCast;
+    if (castShadow) renderLight_solidCaster(material);
+    parts.push({ geometry: mesh.geometry, material, matrix: mesh.matrixWorld.clone(), castShadow, customDepthMaterial: mesh.customDepthMaterial });
   });
   return parts;
 }

@@ -9,6 +9,9 @@ export interface RenderLightRig {
   ambient: THREE.HemisphereLight;
 }
 
+/** Layer seen only by the sun's shadow camera: not by the view camera, not by the chest lamps' shadows. */
+export const renderLight_SUN_ONLY_LAYER = 1;
+
 /** The sun (shadows in a square of ±halfSize around its target) and the sky fill, not yet added to a scene. */
 export function renderLight_create(halfSize: number): RenderLightRig {
   const ambient = new THREE.HemisphereLight(0xbfd8ff, 0x203040, 0.9);
@@ -23,7 +26,19 @@ export function renderLight_create(halfSize: number): RenderLightRig {
   sun.shadow.camera.far = 140;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
+  // Objects only on this layer are drawn into the sun's shadow map and nowhere else (the grass casters).
+  sun.shadow.camera.layers.enable(renderLight_SUN_ONLY_LAYER);
   return { sun, ambient };
+}
+
+/**
+ * A solid thing's materials write their sun-facing (front) faces into shadow maps. three.js writes back faces by
+ * default: then the ground under a rock's overhang compares against the rock's bottom, a hair above it, and shows a
+ * lit sliver between the rock and its shadow. The terrain keeps back faces (front faces would speckle every slope);
+ * two-sided materials (thin parts, grass) are left as they are.
+ */
+export function renderLight_solidCaster(materials: THREE.Material | THREE.Material[]): void {
+  for (const m of Array.isArray(materials) ? materials : [materials]) if (m.side === THREE.FrontSide) m.shadowSide = THREE.FrontSide;
 }
 
 /** Places the sun far up its direction from `focus` and sizes its shadow box. */
