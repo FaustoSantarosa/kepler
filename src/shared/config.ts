@@ -10,6 +10,12 @@ export const config_MAX_PLAYERS_PER_ROOM = 4;
 /** Room ids are long and random: the link is the only way in, so it must not be guessable. */
 export const config_ROOM_ID_LENGTH = 10;
 export const config_NICKNAME_MAX_LENGTH = 16;
+
+/** Longest crew name the host can type in the waiting room. */
+export const config_CREW_NAME_MAX_LENGTH = 24;
+
+/** Where the "mail" button at the end of a game sends the score. Empty = the player's mail app asks for an address. */
+export const config_DEVELOPER_EMAIL = '';
 /** Name used in solo flight when the nickname field is empty. */
 export const config_DEFAULT_NICKNAME = 'Pilot';
 /** How long a disconnected member keeps their seat in the waiting room, and an empty room stays alive. */

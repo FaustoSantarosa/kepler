@@ -8,6 +8,7 @@
 - `gameRules.ts` — damage, death results, fusion, crafting. `gameRecipes.ts` — fusion/crafting data. `thingTypes.ts` — the type table.
 - `gameRandom.ts` — `random(seed, tick, thingId, purpose)`. `gameEvents.ts` — one-time event kinds.
 - `gameSetup.ts` / `gameWorld.ts` — a new flight from the seed: world base, things, astronauts with suits.
+- `gameSave.ts` — save files: the keyframe in base64; seats when loading.
 - `gameSync.ts` — keyframe / motion / events for the network; a guest's copy. `gameView.ts` — plain data for drawing.
 
 **May import:** `shared`.

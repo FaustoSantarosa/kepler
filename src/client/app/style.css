@@ -53,3 +53,6 @@ button:disabled { opacity: 0.4; cursor: default; }
 .binds { display: flex; flex-direction: column; gap: 4px; }
 .bind-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .small { font-size: 12px; }
+.fame { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #161e48; text-align: center; }
+.fame p { margin: 4px 0 0; opacity: 0.75; }
+select { padding: 8px; border-radius: 8px; border: 1px solid #34407a; background: #0e1433; color: inherit; font: inherit; }

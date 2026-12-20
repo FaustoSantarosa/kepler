@@ -2,7 +2,7 @@
 //
 // This file decides nothing about the game or the network. appSession computes a "view" object
 // (who is listed, which button is enabled, its label) and calls menuScreen_show*; clicks go back through callbacks.
-import { config_NICKNAME_MAX_LENGTH } from '../../shared/config';
+import { config_CREW_NAME_MAX_LENGTH, config_NICKNAME_MAX_LENGTH } from '../../shared/config';
 
 export interface MenuScreenActions {
   onFlySolo: (name: string) => void;
@@ -12,6 +12,16 @@ export interface MenuScreenActions {
   onMakeHost: (memberId: string) => void;
   onLeave: () => void;
   onAbort: () => void;
+  /** A save file was picked on the start screen (its text). */
+  onLoadFile: (text: string, nickname: string) => void;
+  /** Host: crew name or difficulty changed. */
+  onSetCrew: (crewName: string, difficulty: number) => void;
+}
+
+export interface MenuScreenStartView {
+  prefillName: string;
+  /** Hall of fame: "CREW NAME - MINUTES" and the players, or null to hide it. */
+  fame: { title: string; players: string[] } | null;
 }
 
 export interface MenuScreenMember {
@@ -22,6 +32,8 @@ export interface MenuScreenMember {
   isYou: boolean;
   online: boolean;
   canMakeHost: boolean;
+  /** Host of a loaded game: the link that gives this empty seat to its player. */
+  seatLink: string | null;
 }
 
 export interface MenuScreenCrewView {
@@ -33,6 +45,12 @@ export interface MenuScreenCrewView {
   launch: { label: string; enabled: boolean } | null;
   /** Shown to guests instead of the launch button. */
   waitingText: string;
+  crewName: string;
+  difficulty: number;
+  /** Only the host edits the crew name and difficulty. */
+  canEditCrew: boolean;
+  /** A loaded game: no plain crew link (only seat links). */
+  loaded: boolean;
 }
 
 export interface MenuScreenFlightView {
@@ -49,6 +67,9 @@ const TEMPLATE = `
       <button type="button" data-ref="solo">Flight solo</button>
       <button type="submit" data-ref="crew">Wait for crew</button>
     </div>
+    <button type="button" class="secondary" data-ref="load">Load saved game</button>
+    <input type="file" accept=".json,.kepler,application/json" data-ref="file" hidden />
+    <div class="fame" data-ref="fame" hidden></div>
   </form>
 
   <div class="panel" data-view="crew" hidden>
@@ -57,6 +78,11 @@ const TEMPLATE = `
       <input data-ref="crewName" placeholder="Your nickname" maxlength="${config_NICKNAME_MAX_LENGTH}" autocomplete="off" />
       <button type="submit" data-ref="confirm">Confirm</button>
     </form>
+    <div class="row" data-ref="crewEdit">
+      <input data-ref="crewTitle" placeholder="Crew name" maxlength="${config_CREW_NAME_MAX_LENGTH}" autocomplete="off" />
+      <select data-ref="difficulty" title="Difficulty">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<option value="${n}">Difficulty ${n}</option>`).join('')}</select>
+    </div>
+    <p class="small" data-ref="crewInfo"></p>
     <ul class="crew-list" data-ref="members"></ul>
     <button type="button" class="secondary" data-ref="copy">Copy crew link</button>
     <button type="button" data-ref="launch"></button>
@@ -91,6 +117,18 @@ export function menuScreen_mount(container: HTMLElement, handlers: MenuScreenAct
     if (startName.value.trim()) actions.onWaitForCrew(startName.value.trim());
   });
   menuScreen_button('solo').addEventListener('click', () => actions.onFlySolo(startName.value.trim()));
+  const file = menuScreen_input('file');
+  menuScreen_button('load').addEventListener('click', () => file.click());
+  file.addEventListener('change', () => {
+    const picked = file.files?.[0];
+    file.value = '';
+    if (picked) void picked.text().then((text) => actions.onLoadFile(text, startName.value.trim()));
+  });
+  const crewTitle = menuScreen_input('crewTitle');
+  const difficulty = menuScreen_get('[data-ref="difficulty"]') as HTMLSelectElement;
+  const menuScreen_sendCrew = (): void => actions.onSetCrew(crewTitle.value.trim(), Number(difficulty.value));
+  crewTitle.addEventListener('change', menuScreen_sendCrew);
+  difficulty.addEventListener('change', menuScreen_sendCrew);
 
   const crewName = menuScreen_input('crewName');
   crewName.addEventListener('input', () => (menuScreen_button('confirm').disabled = crewName.value.trim() === ''));
@@ -106,9 +144,19 @@ export function menuScreen_mount(container: HTMLElement, handlers: MenuScreenAct
   menuScreen_button('leaveFlight').addEventListener('click', () => actions.onLeave());
 }
 
-export function menuScreen_showStart(prefillName: string): void {
+export function menuScreen_showStart(view: MenuScreenStartView): void {
+  const fame = menuScreen_get('[data-ref="fame"]');
+  fame.hidden = view.fame === null;
+  if (view.fame) {
+    const title = document.createElement('strong');
+    title.textContent = `Hall of fame: ${view.fame.title}`;
+    const players = document.createElement('p');
+    players.className = 'small';
+    players.textContent = view.fame.players.join(' · ');
+    fame.replaceChildren(title, players);
+  }
   const input = menuScreen_input('startName');
-  input.value = prefillName;
+  input.value = view.prefillName;
   input.dispatchEvent(new Event('input'));
   menuScreen_showView('start');
 }
@@ -123,6 +171,16 @@ export function menuScreen_showCrew(view: MenuScreenCrewView, prefillName: strin
     crewName.dispatchEvent(new Event('input'));
   }
   nameForm.hidden = view.myName !== null;
+
+  menuScreen_get('[data-ref="crewEdit"]').hidden = !view.canEditCrew;
+  const crewTitle = menuScreen_input('crewTitle');
+  const difficulty = menuScreen_get('[data-ref="difficulty"]') as HTMLSelectElement;
+  if (document.activeElement !== crewTitle) crewTitle.value = view.crewName;
+  if (document.activeElement !== difficulty) difficulty.value = String(view.difficulty);
+  const info = menuScreen_get('[data-ref="crewInfo"]');
+  info.hidden = view.canEditCrew;
+  info.textContent = `${view.crewName || 'Unnamed crew'} · Difficulty ${view.difficulty}${view.loaded ? ' · Saved game' : ''}`;
+  menuScreen_button('copy').hidden = view.loaded;
 
   const list = menuScreen_get('[data-ref="members"]');
   list.replaceChildren(...view.members.map(menuScreen_memberItem));
@@ -170,13 +228,26 @@ function menuScreen_memberItem(member: MenuScreenMember): HTMLLIElement {
     button.addEventListener('click', () => actions.onMakeHost(member.id));
     item.append(button);
   }
+  if (member.seatLink) {
+    const link = member.seatLink;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'secondary small';
+    button.textContent = 'Copy seat link';
+    button.addEventListener('click', () => menuScreen_copy(link, 'Seat link copied. Send it to this player.'));
+    item.append(button);
+  }
   return item;
 }
 
 function menuScreen_copyLink(): void {
-  navigator.clipboard.writeText(crewLink).then(
-    () => menuScreen_showMessage('Crew link copied. Send it to your friends.'),
-    () => menuScreen_showMessage(crewLink), // clipboard blocked: show it so it can be copied by hand
+  menuScreen_copy(crewLink, 'Crew link copied. Send it to your friends.');
+}
+
+function menuScreen_copy(text: string, done: string): void {
+  navigator.clipboard.writeText(text).then(
+    () => menuScreen_showMessage(done),
+    () => menuScreen_showMessage(text), // clipboard blocked: show it so it can be copied by hand
   );
 }
 

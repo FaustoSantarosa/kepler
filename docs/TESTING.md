@@ -39,3 +39,12 @@ So: test everything locally first. Push to GitHub (which redeploys) only when so
 - Tabs of one browser share the remembered nickname, so the second tab's name field starts with the first one's name: just change it.
 - Refreshing a tab keeps that tab's seat in the crew (rejoin). Closing a tab and reopening the link also rejoins, as long as no other tab joined that crew since.
 - A background tab runs its timers slowly: when testing as host, keep the host tab in front.
+
+## Saves and the time machine
+
+- In flight: pause (P) → "Save game" downloads `kepler-<crew>-<min>min.json`.
+- Start screen → "Load saved game": a one-player save flies solo at once; a crew save opens a waiting room with one named seat per player. As host, "Copy seat link" next to each empty seat, open it in another tab (`?room=<id>&seat=<token>`), take off. Seats nobody took lose their astronaut.
+
+## World lab (dev only, never deployed)
+
+- `npm run lab` → http://localhost:5174/world.html?seed=7 : planet, solar system table, drag to turn, wheel to zoom.

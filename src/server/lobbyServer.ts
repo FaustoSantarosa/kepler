@@ -15,6 +15,7 @@ import {
   lobbyRooms_join,
   lobbyRooms_leave,
   lobbyRooms_makeHost,
+  lobbyRooms_setCrew,
   lobbyRooms_setName,
   lobbyRooms_sweep,
   lobbyRooms_takeOff,
@@ -54,10 +55,15 @@ function lobbyServer_onMessage(connection: LobbyServerConnection, raw: string): 
       lobbyServer_detach(connection, 'leave');
       const name = lobbyServer_cleanName(message.name);
       if (!name) return lobbyServer_send(connection, { t: 'error', message: 'A nickname is needed to wait for a crew.' });
-      const created = lobbyRooms_create(name);
-      lobbyServer_attach(connection, created.room, created.member.id, created.member.rejoinToken);
+      const seats = Array.isArray(message.seats) ? message.seats.map(lobbyServer_cleanName).filter(Boolean) : [];
+      const created = lobbyRooms_create(name, seats, Number(message.mySeat) || 0);
+      const seatTokens = created.room.members.filter((m) => m.reserved).map((m) => ({ memberId: m.id, token: m.rejoinToken }));
+      lobbyServer_attach(connection, created.room, created.member.id, created.member.rejoinToken, seatTokens);
       break;
     }
+    case 'setCrew':
+      if (room && lobbyRooms_setCrew(room, me, message.crewName, message.difficulty)) lobbyServer_broadcastRoom(room);
+      break;
     case 'joinRoom': {
       lobbyServer_detach(connection, 'leave');
       const result = lobbyRooms_join(String(message.roomId), typeof message.rejoinToken === 'string' ? message.rejoinToken : null);
@@ -94,11 +100,17 @@ function lobbyServer_onMessage(connection: LobbyServerConnection, raw: string): 
   }
 }
 
-function lobbyServer_attach(connection: LobbyServerConnection, room: LobbyRoomsRoom, memberId: string, rejoinToken: string): void {
+function lobbyServer_attach(
+  connection: LobbyServerConnection,
+  room: LobbyRoomsRoom,
+  memberId: string,
+  rejoinToken: string,
+  seatTokens?: { memberId: string; token: string }[],
+): void {
   connection.roomId = room.id;
   connection.memberId = memberId;
   connectionsByMember.set(memberId, connection);
-  lobbyServer_send(connection, { t: 'joined', you: memberId, rejoinToken, room: lobbyRooms_toProtocol(room) });
+  lobbyServer_send(connection, { t: 'joined', you: memberId, rejoinToken, room: lobbyRooms_toProtocol(room), seatTokens });
   lobbyServer_broadcastRoom(room);
 }
 

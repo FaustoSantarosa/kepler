@@ -25,8 +25,14 @@ export interface ProtocolRoomState {
   roomId: string;
   phase: ProtocolPhase;
   hostId: string;
-  /** In order of arrival. */
+  /** In order of arrival (a loaded game: in seat order). */
   members: ProtocolMember[];
+  /** Set by the host in the waiting room. */
+  crewName: string;
+  /** 1..9 (crash severity, relations, scarcity). */
+  difficulty: number;
+  /** A saved game is loaded: only its named seats can join (with their seat links). */
+  loaded: boolean;
 }
 
 /** WebRTC handshake pieces. The server only forwards these; it never reads them. */
@@ -37,7 +43,8 @@ export type ProtocolSignalData =
 
 /** Browser -> server. */
 export type ProtocolClientMessage =
-  | { t: 'createRoom'; name: string }
+  | { t: 'createRoom'; name: string; seats?: string[]; mySeat?: number }
+  | { t: 'setCrew'; crewName: string; difficulty: number }
   | { t: 'joinRoom'; roomId: string; rejoinToken: string | null }
   | { t: 'setName'; name: string }
   | { t: 'leaveRoom' }
@@ -48,7 +55,7 @@ export type ProtocolClientMessage =
 
 /** Server -> browser. */
 export type ProtocolServerMessage =
-  | { t: 'joined'; you: string; rejoinToken: string; room: ProtocolRoomState }
+  | { t: 'joined'; you: string; rejoinToken: string; room: ProtocolRoomState; seatTokens?: { memberId: string; token: string }[] }
   | { t: 'room'; room: ProtocolRoomState }
   | { t: 'joinFailed'; reason: string }
   | { t: 'flightEnded'; reason: ProtocolEndReason }

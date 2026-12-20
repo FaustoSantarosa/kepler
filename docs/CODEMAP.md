@@ -87,14 +87,23 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | I want to… | Go to |
 |---|---|
 | Change speed, planet size, crew size, tick rate, offline grace time | `src/shared/config.ts` |
-| Change how players move | `src/client/game/gameState.ts` (`gameState_step`) |
-| Add something to the game state | `gameState.ts` + `peerProtocol.ts` snapshot (it must carry the whole state) + `gameState_fromSnapshot` |
+| Change how players move | `src/client/game/gameMove.ts` (hop, jump, fall); speeds in `src/shared/config.ts` |
+| Change hand keys and gestures | `src/client/game/gameControls.ts`, `gameHands.ts`, `gameSuit.ts` |
+| Change meters (oxygen, food, battery…) | `src/client/game/gameSurvival.ts` |
+| Add a thing type | `src/client/game/thingTypes.ts` + a shape in `src/client/render/renderShapes.ts` + names in `src/client/ui/uiText.ts` |
+| Add a recipe (fusion / crafting) | `src/client/game/gameRecipes.ts` |
+| Add a field to things/suits/header | `gameState.ts` + append to the `*_FIELDS` list in `src/shared/peerProtocol.ts` (keyframe must carry the whole state) |
+| Change planets, the solar system, terrain | `src/client/game/worldSystem.ts`, `worldPlanet.ts`; view them in the world lab (`npm run lab`) |
+| Change the crash and difficulty | `src/client/game/gameCrash.ts` |
+| Change save files / loading | `src/client/game/gameSave.ts` (format), `src/client/app/appSave.ts` (download, mail, seats) |
+| Change the hall of fame | `src/shared/hallOfFame.ts` |
 | Add a test flag (`?something`) | `src/client/app/urlFlags.ts` (instructions at the top) + `docs/TESTING.md` |
 | Change crew rules (joining, host, offline) | `src/server/lobbyRooms.ts` |
 | Add a crew/server message | `src/shared/protocol.ts`, `src/server/lobbyServer.ts`, `appSession_onServerMessage` |
 | Change the menus | `src/client/ui/menuScreen.ts` (looks) + `appSession_crewView` (what is shown) + `src/client/app/style.css` |
 | Change how things look in 3D | `src/client/render/renderWorld.ts` |
-| Add or move fixed world content (trees, rocks) | `src/client/game/worldLayout.ts` (where), `renderWorld.ts` (how it looks) |
+| Change what is scattered on a new planet | `src/client/game/gameWorld.ts` |
+| Change the HUD / pause / game-over panels | `src/client/ui/hudScreen.ts`, `pauseScreen.ts`, glue in `src/client/app/appHud.ts` |
 | Swap the drawing library | `src/client/render/` only; keep `renderWorld_create`/`renderWorld_draw` and their types |
 | Add a control (key, touch) | `src/client/input/` |
 | Change how it is hosted online | `render.yaml`, `src/server/main.ts`, `src/server/staticFiles.ts` |
@@ -110,7 +119,8 @@ All of these are checked by `npm run check`. Full rules and update checklist: [C
 
 ## 6. Known limits of this version
 
-- No health yet, so no game over: only the host's **Abort mission** ends a flight. The `gameOver` reason already exists in the protocol.
+- Only the surface layer is walkable (no holes, core or cloud floor yet).
+- A saved game lives only in the loader's browser until take-off.
 - No client-side prediction: a guest's own movement shows after a round trip to the host.
 - A background tab runs timers slowly, so a host in a hidden tab ticks slowly for everyone.
 - Players on very strict networks may fail to connect peer-to-peer (would need a TURN server).

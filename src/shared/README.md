@@ -1,6 +1,6 @@
 # shared — words both sides speak
 
-**What lives here:** numbers both client and server agree on (`config.ts`) and the exact shape of every message they exchange (`protocol.ts` for browser ↔ server, `peerProtocol.ts` for host ↔ guests).
+**What lives here:** numbers both client and server agree on (`config.ts`), the hand-edited hall of fame (`hallOfFame.ts`, read by the client; it lives here so it sits next to the other hand-edited settings) and the exact shape of every message they exchange (`protocol.ts` for browser ↔ server, `peerProtocol.ts` for host ↔ guests).
 
 **May import:** nothing outside this folder.
 **Used by:** everyone.

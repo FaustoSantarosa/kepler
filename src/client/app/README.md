@@ -5,7 +5,8 @@
 - `appSession.ts` — the conductor: reads the link, handles menu clicks and server messages, picks the mode (start / solo / crew) and the screen.
 - `appFlight.ts` — the running flight in this browser: host tick or guest tick, host handover mid-flight, idle members.
 - `appPeers.ts` — keeps WebRTC links matching the crew (host ↔ each online member).
-- `urlFlags.ts` — the address bar: `?room=<id>`, test flags like `?solo`.
+- `urlFlags.ts` — the address bar: `?room=<id>`, `&seat=<token>` (a saved game's seat), test flags like `?solo`.
+- `appSave.ts` — save download, end-of-game mail, the loaded game waiting to take off and its seat links.
 - `localMemory.ts` — what the browser remembers: nickname, rejoin tokens.
 - `style.css` — looks of the HTML overlay.
 

@@ -4,6 +4,7 @@
 //
 //   ?room=<id>   join that crew (the "copy link" button makes these)
 //   ?solo        start a solo flight immediately (same as ?room=solo)
+//   &seat=<token> with ?room: take that named seat of a saved game (the time machine's seat links)
 //
 // To add a flag: add a field to UrlFlags, read it in urlFlags_read, list it here and in
 // docs/TESTING.md, then use it where it matters (appSession.ts decides what each flag does).
@@ -13,18 +14,25 @@ export interface UrlFlags {
   /** A crew to join, or null. Never 'solo'. */
   roomId: string | null;
   solo: boolean;
+  /** A saved game's seat token, or null. */
+  seat: string | null;
 }
 
 export function urlFlags_read(): UrlFlags {
   const params = new URLSearchParams(location.search);
   const room = params.get('room');
   const solo = params.has('solo') || room === 'solo';
-  return { roomId: room && room !== 'solo' ? room : null, solo };
+  return { roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat') };
 }
 
 /** The link a crew member shares so friends land directly in the crew. */
 export function urlFlags_roomLink(roomId: string): string {
   return `${location.origin}${location.pathname}?room=${encodeURIComponent(roomId)}`;
+}
+
+/** A saved game's seat link: opens the crew and takes that seat. */
+export function urlFlags_seatLink(roomId: string, token: string): string {
+  return `${urlFlags_roomLink(roomId)}&seat=${encodeURIComponent(token)}`;
 }
 
 /**
@@ -35,6 +43,7 @@ export function urlFlags_setPlace(place: { roomId: string } | 'solo' | 'start'):
   const params = new URLSearchParams(location.search);
   params.delete('room');
   params.delete('solo');
+  params.delete('seat'); // used once; the token is remembered in localMemory
   if (place === 'solo') params.set('solo', '');
   else if (place !== 'start') params.set('room', place.roomId);
   const query = params.toString().replace(/=(&|$)/g, '$1'); // "?solo=" -> "?solo"
