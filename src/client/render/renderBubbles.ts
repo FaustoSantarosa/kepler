@@ -20,6 +20,8 @@ export function renderBubbles_init(container: HTMLElement): void {
 export function renderBubbles_update(
   bubbles: readonly RenderBubblesBubble[],
   objectOf: (id: number) => THREE.Object3D | undefined,
+  /** What placeholder objects with no parent (instanced things) are placed in. */
+  frame: THREE.Object3D,
   camera: THREE.Camera,
   width: number,
   height: number,
@@ -30,6 +32,7 @@ export function renderBubbles_update(
     const object = objectOf(bubble.thingId);
     if (!object) continue;
     object.localToWorld(point.set(0, 1.5, 0));
+    if (!object.parent) point.applyMatrix4(frame.matrixWorld);
     point.project(camera);
     if (point.z > 1 || Math.abs(point.x) > 1.2 || Math.abs(point.y) > 1.2) continue; // behind or off screen
     keep.add(bubble.thingId);

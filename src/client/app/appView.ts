@@ -2,8 +2,9 @@
 import { config_Z_UNIT_SIZE } from '../../shared/config';
 import type { GameState } from '../game/gameState';
 import { gameState_SLOT } from '../game/gameState';
-import { gameView_sky, gameView_things, gameView_world } from '../game/gameView';
-import { renderSky_cloudCount, renderSky_color, renderSky_fromIntegers, renderSky_palette } from '../render/renderSky';
+import { gameView_frameTurn, gameView_sky, gameView_things, gameView_world } from '../game/gameView';
+import { gameTrig_STEPS } from '../game/gameTrig';
+import { renderSky_cloudCount, renderSky_color, renderSky_fromIntegers, renderSky_palette, renderSky_trueScale } from '../render/renderSky';
 import { renderWorld_draw, renderWorld_setScene } from '../render/renderWorld';
 import { appFlight_myId, appFlight_state } from './appFlight';
 import { appActions_take } from './appActions';
@@ -12,6 +13,8 @@ import { appLooks_forState } from './appLooks';
 
 /** The world currently shown (seed + planet), so the scene is rebuilt only when the planet changes. */
 let shownWorld = '';
+/** Space view: the tick the frame was frozen at (take-off as this browser saw it); null when not flying aboard. */
+let spaceFrameTick: number | null = null;
 
 export function appView_frame(dt: number): void {
   const state = appFlight_state();
@@ -26,8 +29,15 @@ export function appView_frame(dt: number): void {
   }
   const me = state.players.get(appFlight_myId());
   const mine = me ? state.things.get(me.thingId) : undefined;
-  const followId = mine && mine.holder !== 0 && mine.slot === gameState_SLOT.aboard ? mine.holder : (me?.thingId ?? 0); // aboard: follow the ship
-  renderWorld_draw({ things: gameView_things(state), followId, sky: renderSky_fromIntegers(gameView_sky(state)), bubbles: appBubbles_list(), actions: appActions_take() }, dt);
+  const aboard = !!mine && mine.holder !== 0 && mine.slot === gameState_SLOT.aboard;
+  const followId = aboard && mine ? mine.holder : (me?.thingId ?? 0); // aboard: follow the ship
+  // Flying aboard: space view in a frame that stops turning with the planet left behind (view only, per browser).
+  const space = aboard && state.header.shipMode === 1;
+  if (!space) spaceFrameTick = null;
+  else if (spaceFrameTick === null) spaceFrameTick = state.header.tick;
+  const sky = spaceFrameTick === null ? renderSky_fromIntegers(gameView_sky(state)) : renderSky_trueScale(gameView_sky(state, spaceFrameTick));
+  const turn = spaceFrameTick === null ? 0 : (gameView_frameTurn(state, spaceFrameTick) * Math.PI * 2) / gameTrig_STEPS;
+  renderWorld_draw({ things: gameView_things(state), followId, sky, space, turn, bubbles: appBubbles_list(), actions: appActions_take() }, dt);
 }
 
 /** The scene for a state's planet (also used by labs through the same functions). */

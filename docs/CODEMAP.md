@@ -99,7 +99,8 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | Change save files / loading | `src/client/game/gameSave.ts` (format), `src/client/app/appSave.ts` (download, mail, seats) |
 | Change species generation / behavior / relations | `src/client/game/lifeSpecies.ts`, `lifeBrain.ts`, `lifeRelations.ts`; view them in the biota lab (`npm run lab` → `/biota.html`) |
 | Change the robot / NPC speech | `src/client/game/gameRobot.ts` (rules, phrase ids), `src/client/ui/uiPhrases.ts` (texts), `src/client/app/appBubbles.ts` |
-| Change ship flight, boarding, landing, travel | `src/client/game/gameShip.ts`, `gameTravel.ts`; ship numbers are header fields in `src/shared/peerProtocol.ts` |
+| Change ship flight, boarding, landing, travel, refuelling | `src/client/game/gameShip.ts`, `gameTravel.ts`; ship numbers are header fields in `src/shared/peerProtocol.ts` |
+| Change the space view (flying aboard) | frame and sky: `appView_frame` in `src/client/app/appView.ts`, `gameView_sky` / `gameView_frameTurn`; true-scale bodies `renderSky_trueScale`; camera `src/client/render/renderCamera.ts`; labels and heading line `renderMarkers.ts` |
 | Change which planets are simulated (split crew) or what each guest receives | `src/client/game/gamePlanets.ts`, `gameSync_motionFor` in `gameSync.ts` ([0011](decisions/0011-split-crew-worlds.md)) |
 | Change the hall of fame | `src/shared/hallOfFame.ts` |
 | Add a test flag (`?something`) | `src/client/app/urlFlags.ts` (instructions at the top) + `docs/TESTING.md` |

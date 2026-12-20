@@ -43,6 +43,8 @@ export interface GameViewThing {
   playerId: string;
   /** The flying ship: z units from the planet's center, planet frame (spin undone); null on the ground. */
   space: [number, number, number] | null;
+  /** The flying ship's nose (its yaw), unit direction × ONE in the same planet frame; null on the ground. */
+  spaceHeading: [number, number, number] | null;
 }
 
 export function gameView_world(state: GameState): GameViewWorld {
@@ -70,6 +72,7 @@ export function gameView_things(state: GameState): GameViewThing[] {
   const hidden = new Set<number>(); // astronauts inside the ship: not drawn, nor what they wear
   for (const t of state.things.values()) if (t.holder !== 0 && t.slot === gameState_SLOT.aboard) hidden.add(t.id);
   const space = state.header.shipMode === 1 ? gameView_shipLocal(state) : null;
+  const heading = state.header.shipMode === 1 ? gameView_shipHeading(state) : null;
   for (const t of state.things.values()) {
     if (t.body !== state.here || hidden.has(t.id) || hidden.has(t.holder)) continue;
     if (t.holder !== 0 && !VISIBLE_SLOTS.has(t.slot)) continue;
@@ -78,6 +81,7 @@ export function gameView_things(state: GameState): GameViewThing[] {
       id: t.id, typeKey: type.key, cell: t.cell, layer: t.layer, z: t.z, facing: t.facing, holder: t.holder, slot: t.slot,
       health: t.health, maxHealth: type.maxHealth, playerId: playerByThing.get(t.id) ?? '',
       space: space && type.key === 'ship' ? space : null,
+      spaceHeading: heading && type.key === 'ship' ? heading : null,
     });
   }
   return list;
@@ -140,16 +144,21 @@ function gameView_slotKey(state: GameState, holder: number, slot: number): strin
 export interface GameViewSky {
   /** Direction to the star, length ~16384. */
   sun: [number, number, number];
-  bodies: { position: [number, number, number]; size: number; color: number; isStar: boolean }[];
+  bodies: { position: [number, number, number]; size: number; color: number; isStar: boolean; name: string }[];
 }
 
-export function gameView_sky(state: GameState): GameViewSky {
+/**
+ * The sky around the current planet. `frameTick` picks the planet's spin used for the frame: the current tick on the
+ * ground (the surface stays still, the sky turns); while flying, the take-off tick, so space stops turning with the
+ * planet left behind (the renderer turns that planet by gameView_frameTurn instead).
+ */
+export function gameView_sky(state: GameState, frameTick = state.header.tick): GameViewSky {
   const system = state.system;
   const tick = state.header.tick;
   const here = state.planet.bodyIndex;
   if (system.bodies.length === 0) return { sun: [8000, 11000, 6000], bodies: [] };
   const origin = worldSystem_position(system, here, tick);
-  const spin = worldSystem_spin(system, here, tick);
+  const spin = worldSystem_spin(system, here, frameTick);
   const cos = gameTrig_cos(spin);
   const sin = gameTrig_sin(spin);
   // Rotate around the planet's Y axis by -spin, so the surface stays still and the sky turns: day and night.
@@ -165,9 +174,31 @@ export function gameView_sky(state: GameState): GameViewSky {
     if (body.index === here || state.header.destroyed & (1 << body.index)) continue;
     const local = gameView_toLocal(worldSystem_position(system, body.index, tick));
     if (body.kind === 'star') sun = local;
-    bodies.push({ position: local, size: body.size, color: body.color, isStar: body.kind === 'star' });
+    bodies.push({ position: local, size: body.size, color: body.color, isStar: body.kind === 'star', name: body.name });
   }
   return { sun, bodies };
+}
+
+/**
+ * How far the current planet turned since `frameTick` (1/4096 turns, as a turn about the planet's Y axis that takes
+ * the planet frame now into the planet frame at `frameTick`). 0 when frameTick is now.
+ */
+export function gameView_frameTurn(state: GameState, frameTick: number): number {
+  const here = state.planet.bodyIndex;
+  if (state.system.bodies.length === 0) return 0;
+  return worldSystem_spin(state.system, here, frameTick) - worldSystem_spin(state.system, here, state.header.tick);
+}
+
+/** The flying ship's nose: its yaw in the system's horizontal plane, turned into the planet frame (× ONE). */
+function gameView_shipHeading(state: GameState): [number, number, number] {
+  const yaw = state.header.shipYaw;
+  const x = gameTrig_cos(yaw);
+  const z = gameTrig_sin(yaw);
+  if (state.system.bodies.length === 0) return [x, 0, z];
+  const spin = worldSystem_spin(state.system, state.planet.bodyIndex, state.header.tick);
+  const cos = gameTrig_cos(spin);
+  const sin = gameTrig_sin(spin);
+  return [Math.floor((x * cos + z * sin) / gameTrig_ONE), 0, Math.floor((z * cos - x * sin) / gameTrig_ONE)];
 }
 
 /** The flying ship's position from the current planet's center, in the planet frame (z units). */

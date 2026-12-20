@@ -13,6 +13,9 @@ import { renderGrass_field, renderGrass_groundTint, renderGrass_setWind, renderG
 import type { RenderShapesLook } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_build } from './renderTerrain';
+import { renderCamera_follow, renderCamera_setSpace, renderCamera_space, renderCamera_worldPose } from './renderCamera';
+import { renderMarkers_init, renderMarkers_update } from './renderMarkers';
+import type { RenderMarkersBody } from './renderMarkers';
 import type { RenderThingsThing } from './renderThings';
 import { renderThings_get, renderThings_init, renderThings_play, renderThings_setFirstNeighbors, renderThings_setLooks, renderThings_update } from './renderThings';
 
@@ -42,7 +45,8 @@ export interface RenderWorldAction {
 /** Other bodies and the star, in the planet's frame (world units). */
 export interface RenderWorldSky {
   sunDirection: RenderWorldVec3;
-  bodies: { position: RenderWorldVec3; radius: number; color: number }[];
+  /** label: shown over the body in the space view (name). */
+  bodies: { position: RenderWorldVec3; radius: number; color: number; isStar?: boolean; label?: string }[];
 }
 
 export interface RenderWorldFrame {
@@ -56,6 +60,13 @@ export interface RenderWorldFrame {
   bubbles?: readonly RenderBubblesBubble[];
   /** Actions since the last frame (each plays its animation once). */
   actions?: readonly RenderWorldAction[];
+  /**
+   * Space view (flying aboard the ship): black sky, far bodies at true scale with labels, the ship's heading line,
+   * camera behind the ship's nose. The sky is then given in a frame that does not spin; `turn` (radians about Y) turns
+   * the planet left behind, its things and clouds into that frame.
+   */
+  space?: boolean;
+  turn?: number;
 }
 
 export type RenderWorldThing = RenderThingsThing;
@@ -66,6 +77,8 @@ let camera: THREE.PerspectiveCamera;
 let sun: THREE.DirectionalLight;
 let ambient: THREE.HemisphereLight;
 let planetGroup: THREE.Group | null = null;
+/** Holds the planet, its things and clouds: turned by frame.turn in the space view. */
+let frameGroup: THREE.Group;
 let thingsGroup: THREE.Group;
 let bodiesGroup: THREE.Group;
 let stars: THREE.Points;
@@ -79,7 +92,7 @@ const SHADOW_HALF_SIZE = 11;
 let radius = 10;
 let skyColor = new THREE.Color(0x6fa8dc);
 const nightColor = new THREE.Color(0x0a0e1e);
-const raycaster = new THREE.Raycaster();
+const spaceColor = new THREE.Color(0x02030a);
 
 export function renderWorld_create(container: HTMLElement): void {
   renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -105,24 +118,27 @@ export function renderWorld_create(container: HTMLElement): void {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
   scene.add(ambient, sun, sun.target);
+  frameGroup = new THREE.Group();
   thingsGroup = new THREE.Group();
+  frameGroup.add(thingsGroup);
   bodiesGroup = new THREE.Group();
   stars = renderWorld_stars();
-  scene.add(thingsGroup, bodiesGroup, stars);
+  scene.add(frameGroup, bodiesGroup, stars);
+  renderMarkers_init(container, scene);
   renderWorld_resize();
   window.addEventListener('resize', renderWorld_resize);
 }
 
 /** Replaces the planet being shown. */
 export function renderWorld_setScene(world: RenderWorldScene): void {
-  if (planetGroup) scene.remove(planetGroup);
+  if (planetGroup) frameGroup.remove(planetGroup);
   radius = world.radius;
   skyColor = new THREE.Color(world.skyColor);
   planetGroup = renderTerrain_build({ ...world, tint: world.grass ? renderGrass_groundTint(world.grass, world.ground.length) : undefined });
   const grass = world.grass ? renderGrass_field(world, world.grass) : null;
   if (grass) planetGroup.add(grass);
-  scene.add(planetGroup);
-  renderClouds_build(scene, radius, world.clouds ?? null);
+  frameGroup.add(planetGroup);
+  renderClouds_build(frameGroup, radius, world.clouds ?? null);
   renderGrass_setWind(world.wind ?? 1);
   renderThings_init(thingsGroup, world);
   renderThings_setFirstNeighbors(world.firstNeighbor);
@@ -131,52 +147,38 @@ export function renderWorld_setScene(world: RenderWorldScene): void {
 
 export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   renderWorld_adapt(dt);
+  renderCamera_setSpace(camera, !!frame.space);
+  frameGroup.rotation.y = frame.space ? (frame.turn ?? 0) : 0;
+  frameGroup.updateMatrixWorld(true);
   renderThings_update(frame.things, dt);
   for (const a of frame.actions ?? []) renderThings_play(a.thingId, a.action);
   renderGrass_tick(dt);
   renderClouds_update(dt);
   const followed = frame.followId ? renderThings_get(frame.followId) : undefined;
-  renderWorld_updateCamera(followed, 1 - Math.exp(-8 * dt), frame.overview);
-  renderWorld_updateSky(frame.sky, followed);
+  const view = followed ? renderCamera_worldPose(followed, thingsGroup) : undefined;
+  const blend = 1 - Math.exp(-8 * dt);
+  if (frame.space && view && followed?.userData.flying) renderCamera_space(camera, view, blend);
+  else renderCamera_follow(camera, followed, view, blend, frame.overview ?? null, radius, [thingsGroup, ...(planetGroup ? [planetGroup] : [])]);
+  renderWorld_updateSky(frame.sky, view?.position, !!frame.space);
+  stars.position.copy(camera.position); // the star field is "infinitely" far: it moves with the eye
+  renderMarkers_update(
+    frame.space ? spaceBodies : [],
+    view?.position ?? camera.position,
+    frame.space && view && followed?.userData.flying ? view : null,
+    camera, renderer.domElement.clientWidth, renderer.domElement.clientHeight,
+  );
   renderer.render(scene, camera);
-  renderBubbles_update(frame.bubbles ?? [], renderThings_get, camera, renderer.domElement.clientWidth, renderer.domElement.clientHeight);
+  renderBubbles_update(frame.bubbles ?? [], renderThings_get, thingsGroup, camera, renderer.domElement.clientWidth, renderer.domElement.clientHeight);
 }
 
-/** Third-person camera behind and above the followed thing, "up" away from the planet. */
-function renderWorld_updateCamera(target: THREE.Object3D | undefined, blend: number, overview: RenderWorldFrame['overview']): void {
-  if (!target) {
-    const view = overview ?? { yaw: 0, pitch: 0, distance: radius * 4 };
-    const from = new THREE.Vector3(
-      Math.sin(view.yaw) * Math.cos(view.pitch),
-      Math.sin(view.pitch),
-      Math.cos(view.yaw) * Math.cos(view.pitch),
-    ).multiplyScalar(view.distance);
-    camera.up.set(0, 1, 0);
-    camera.position.lerp(from, overview ? 1 : blend);
-    camera.lookAt(0, 0, 0);
-    return;
-  }
-  const up = target.position.clone().normalize();
-  const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(target.quaternion);
-  const desired = target.position.clone().addScaledVector(up, 2.6).addScaledVector(forward, -4.4);
-  // Something big between the player and the camera (the ship, a tree): move the camera in front of it.
-  const head = target.position.clone().addScaledVector(up, 1.2);
-  const toCamera = desired.clone().sub(head);
-  const distance = toCamera.length();
-  raycaster.set(head, toCamera.normalize());
-  raycaster.far = distance;
-  const hit = raycaster.intersectObjects([thingsGroup, ...(planetGroup ? [planetGroup] : [])], true).find((h) => h.distance > 0.7 && !renderWorld_isPartOf(h.object, target)); // near hits = own helmet, tank…
-  if (hit) desired.copy(head).addScaledVector(toCamera, Math.max(0.6, hit.distance - 0.3));
-  camera.position.lerp(desired, blend);
-  camera.up.lerp(up, blend).normalize();
-  camera.lookAt(target.position.clone().addScaledVector(up, 0.8).addScaledVector(forward, 3));
-}
+/** Bodies with labels this frame (space view), for renderMarkers. */
+let spaceBodies: RenderMarkersBody[] = [];
 
-/** Sun light, day/night sky color at the viewer's spot, other bodies far away. */
-function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Object3D | undefined): void {
+/** Sun light, day/night sky color at the viewer's spot (always night in space), other bodies. */
+function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Vector3 | undefined, space: boolean): void {
   const sunDir = sky ? new THREE.Vector3(...sky.sunDirection).normalize() : new THREE.Vector3(0.5, 0.7, 0.4).normalize();
   // The shadow box sits on the viewer (or the whole planet in the overview), the light far up the sun's direction.
-  const focus = viewer ? viewer.position : new THREE.Vector3();
+  const focus = viewer ? viewer.clone() : new THREE.Vector3();
   const half = viewer ? SHADOW_HALF_SIZE : radius * 1.3;
   const shadowCamera = sun.shadow.camera;
   if (shadowCamera.right !== half) {
@@ -186,37 +188,48 @@ function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Object3
   }
   sun.target.position.copy(focus);
   sun.position.copy(focus).addScaledVector(sunDir, 70);
-  const up = viewer ? viewer.position.clone().normalize() : camera.position.clone().normalize();
-  const daylight = THREE.MathUtils.clamp(up.dot(sunDir) * 3 + 0.3, 0, 1);
-  (scene.background as THREE.Color).copy(nightColor).lerp(skyColor, daylight);
-  // At night the crew's helmet lamps are the main lights (renderActor); sky and sun stay faint.
-  sun.intensity = 0.05 + 2.3 * daylight;
-  ambient.intensity = 0.3 + 0.65 * daylight;
-  renderActor_setNight(1 - daylight);
-  (stars.material as THREE.PointsMaterial).opacity = 1 - daylight;
+  if (space) {
+    // Out of the air: black sky, every star, full sunlight on whatever faces the star.
+    (scene.background as THREE.Color).copy(spaceColor);
+    sun.intensity = 2.4;
+    ambient.intensity = 0.25;
+    renderActor_setNight(0);
+    (stars.material as THREE.PointsMaterial).opacity = 1;
+  } else {
+    const up = viewer ? viewer.clone().normalize() : camera.position.clone().normalize();
+    const daylight = THREE.MathUtils.clamp(up.dot(sunDir) * 3 + 0.3, 0, 1);
+    (scene.background as THREE.Color).copy(nightColor).lerp(skyColor, daylight);
+    // At night the crew's helmet lamps are the main lights (renderActor); sky and sun stay faint.
+    sun.intensity = 0.05 + 2.3 * daylight;
+    ambient.intensity = 0.3 + 0.65 * daylight;
+    renderActor_setNight(1 - daylight);
+    (stars.material as THREE.PointsMaterial).opacity = 1 - daylight;
+  }
 
   const bodies = sky?.bodies ?? [];
+  spaceBodies = space ? bodies.filter((b) => b.label).map((b) => ({ position: new THREE.Vector3(...b.position), radius: b.radius, label: b.label ?? '' })) : [];
   while (bodiesGroup.children.length > bodies.length) bodiesGroup.remove(bodiesGroup.children[bodiesGroup.children.length - 1]);
   bodies.forEach((body, i) => {
     let mesh = bodiesGroup.children[i] as THREE.Mesh | undefined;
-    if (!mesh || mesh.userData.key !== `${body.radius}|${body.color}`) {
-      if (mesh) bodiesGroup.remove(mesh);
+    const isStar = body.isStar ?? body.radius > 50;
+    const key = `${body.radius}|${body.color}|${isStar}`;
+    if (!mesh || mesh.userData.key !== key) {
+      if (mesh) {
+        bodiesGroup.remove(mesh);
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+      }
+      // Up close in the space view a body fills the screen: more detail then (still very low poly).
       mesh = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(body.radius, 1),
-        new THREE.MeshStandardMaterial({ color: body.color, emissive: body.radius > 50 ? body.color : 0 }),
+        new THREE.IcosahedronGeometry(body.radius, space ? 4 : 1),
+        new THREE.MeshStandardMaterial({ color: body.color, emissive: isStar ? body.color : 0, roughness: 0.9 }),
       );
-      mesh.userData.key = `${body.radius}|${body.color}`;
+      mesh.userData.key = key;
       bodiesGroup.children.splice(i, 0, mesh);
       mesh.parent = bodiesGroup;
     }
     mesh.position.set(...body.position);
   });
-}
-
-/** True if `object` is `root` or inside it (the followed player and what it holds). */
-function renderWorld_isPartOf(object: THREE.Object3D, root: THREE.Object3D): boolean {
-  for (let o: THREE.Object3D | null = object; o; o = o.parent) if (o === root) return true;
-  return false;
 }
 
 function renderWorld_stars(): THREE.Points {

@@ -4,7 +4,7 @@ import type { RenderWorldSky } from './renderWorld';
 /** The game's sky: integer positions in the planet's frame (world units). */
 export interface RenderSkyInput {
   sun: [number, number, number];
-  bodies: { position: [number, number, number]; size: number; color: number; isStar: boolean }[];
+  bodies: { position: [number, number, number]; size: number; color: number; isStar: boolean; name?: string }[];
 }
 
 /** Bodies are brought closer and drawn larger than life so they read in the sky. */
@@ -18,8 +18,26 @@ export function renderSky_fromIntegers(sky: RenderSkyInput): RenderWorldSky {
       const scale = shown / d;
       // Apparent size kept, exaggerated 3x so planets read as discs; never more than a quarter of their distance.
       const radius = Math.min(shown * 0.25, b.isStar ? b.size * scale * 2 : Math.max(4, ((b.size / 2) * 3 * shown) / d));
-      return { position: [b.position[0] * scale, b.position[1] * scale, b.position[2] * scale], radius, color: b.color };
+      return { position: [b.position[0] * scale, b.position[1] * scale, b.position[2] * scale], radius, color: b.color, isStar: b.isStar };
     }),
+  };
+}
+
+/**
+ * Space view: every body where it really is and as big as it really is (the ship lands on these spheres), labelled.
+ * Radius matches the game's touch-down sphere (gameShip_radius): star = size, planet or moon = size / 2 + 0.5.
+ */
+export function renderSky_trueScale(sky: RenderSkyInput): RenderWorldSky {
+  const len = Math.hypot(...sky.sun) || 1;
+  return {
+    sunDirection: [sky.sun[0] / len, sky.sun[1] / len, sky.sun[2] / len],
+    bodies: sky.bodies.map((b) => ({
+      position: [b.position[0], b.position[1], b.position[2]],
+      radius: b.isStar ? b.size : b.size / 2 + 0.5,
+      color: b.color,
+      isStar: b.isStar,
+      label: b.name,
+    })),
   };
 }
 

@@ -21,6 +21,8 @@ const EN: Record<number, string> = {
   15: 'No fuel.',
   16: 'Take-off!',
   17: 'Touchdown.',
+  18: 'Battery in: fuel added.',
+  19: 'The fuel tank is full.',
 };
 
 const ES: Record<number, string> = {
@@ -41,6 +43,8 @@ const ES: Record<number, string> = {
   15: 'Sin combustible.',
   16: '¡Despegue!',
   17: 'Aterrizaje.',
+  18: 'Batería cargada: combustible añadido.',
+  19: 'El tanque de combustible está lleno.',
 };
 
 /** The bubble text for a phrase id, with the named thing (already translated) filled in. */

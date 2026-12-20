@@ -1,7 +1,7 @@
 // @file What a hand does: tap (use / grab / interact / punch), throw, drop. Depends on what it holds and what is in front.
 //
 // Hands are slots on the astronaut: left (J) and right (K). A two-handed thing sits in the left slot and fills both.
-import { gameShip_board } from './gameShip';
+import { gameShip_board, gameShip_refuel } from './gameShip';
 import { gameRobot_receive } from './gameRobot';
 import { config_OXYGEN_TRANSFER, config_STORAGE_CAPACITY, config_THROW_MAX_HOPS } from '../../shared/config';
 import type { GameState, GameStateThing } from './gameState';
@@ -127,6 +127,7 @@ export function gameHands_hit(state: GameState, by: GameStateThing, target: Game
 
 function gameHands_useHeld(state: GameState, astro: GameStateThing, held: GameStateThing, target: GameStateThing | undefined): void {
   const type = thingTypes_get(held.type);
+  if (type.key === 'battery' && target && thingTypes_get(target.type).key === 'ship' && gameShip_refuel(state, held, target)) return;
   switch (type.heldAction) {
     case 'pack':
       gameSuit_pack(state, astro, held);

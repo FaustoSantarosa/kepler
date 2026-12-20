@@ -172,6 +172,6 @@ function appHud_nameOf(state: GameState, thingId: number): string {
 function appHud_flightHint(state: GameState, thingId: number): string | null {
   const flight = gameView_flight(state, thingId);
   if (!flight) return null;
-  if (!flight.flying) return uiText_t('aboardHint');
+  if (!flight.flying) return uiText_t('aboardHint', { fuel: flight.fuel });
   return uiText_t('flightHint', { fuel: flight.fuel, body: flight.nearest, distance: flight.distance, speed: flight.speed });
 }

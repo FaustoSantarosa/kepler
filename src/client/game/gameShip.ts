@@ -5,11 +5,12 @@
 // Split crew: the ship takes off with whoever is aboard; the others stay on the planet (and keep being simulated).
 // Pilot = the first player aboard in seat order. Keys in flight: W thrust, S brake, Q/E turn, L (jump) thrust away
 // from the nearest body. Landing on another body switches the simulated planet (gameTravel).
+// Refuelling: tapping the landed ship while holding a battery turns the battery into fuel.
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { GameState, GameStatePlayer, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_blocked, gameState_event, gameState_groundAt, gameState_setHolder } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
-import { gameRules_damage } from './gameRules';
+import { gameRules_damage, gameRules_removeThing } from './gameRules';
 import { gamePlanets_enter } from './gamePlanets';
 import { gameTravel_bodyPoint, gameTravel_land } from './gameTravel';
 import { gameTrig_ONE, gameTrig_cos, gameTrig_sin } from './gameTrig';
@@ -30,10 +31,12 @@ export const gameShip_TUNING = {
   launchHeight: 192,
   launchSpeed: 40,
   maxSpeed: 4000,
+  /** Fuel one battery gives (ticks of thrust); the tank holds `fuel` at most. */
+  batteryFuel: 1000,
 } as const;
 
 /** Phrases the ship's computer says (bubbles over the ship). Continues gameRobot_PHRASE. */
-export const gameShip_PHRASE = { /** No longer said (the ship leaves with whoever is aboard); kept so ids stay stable. */ waitCrew: 13, tooDamaged: 14, noFuel: 15, takeOff: 16, landed: 17 } as const;
+export const gameShip_PHRASE = { /** No longer said (the ship leaves with whoever is aboard); kept so ids stay stable. */ waitCrew: 13, tooDamaged: 14, noFuel: 15, takeOff: 16, landed: 17, refuelled: 18, tankFull: 19 } as const;
 
 export function gameShip_find(state: GameState): GameStateThing | undefined {
   const type = thingTypes_id('ship');
@@ -52,6 +55,20 @@ export function gameShip_board(state: GameState, astro: GameStateThing, ship: Ga
   gameState_setHolder(state, astro, ship.id, gameState_SLOT.aboard, ship.cell);
   astro.vz = 0;
   gameState_event(state, gameEvents_KIND.board, astro.id, ship.id);
+}
+
+/** A battery given to the landed ship becomes fuel. False when the ship cannot take it (flying), so the hand does its usual thing. */
+export function gameShip_refuel(state: GameState, battery: GameStateThing, ship: GameStateThing): boolean {
+  const h = state.header;
+  if (h.shipMode !== 0) return false;
+  if (h.shipFuel >= gameShip_TUNING.fuel) {
+    gameState_event(state, gameEvents_KIND.say, ship.id, gameShip_PHRASE.tankFull);
+    return true;
+  }
+  h.shipFuel = Math.min(gameShip_TUNING.fuel, h.shipFuel + gameShip_TUNING.batteryFuel);
+  gameRules_removeThing(state, battery.id);
+  gameState_event(state, gameEvents_KIND.say, ship.id, gameShip_PHRASE.refuelled);
+  return true;
 }
 
 /** Out of the ship, to the first free cell around it. */

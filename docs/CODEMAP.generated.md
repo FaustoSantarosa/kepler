@@ -87,10 +87,12 @@ flowchart LR
     src_client_render_renderActor_ts["renderActor"]
     src_client_render_renderBatches_ts["renderBatches"]
     src_client_render_renderBubbles_ts["renderBubbles"]
+    src_client_render_renderCamera_ts["renderCamera"]
     src_client_render_renderClouds_ts["renderClouds"]
     src_client_render_renderGrass_ts["renderGrass"]
     src_client_render_renderGrassShape_ts["renderGrassShape"]
     src_client_render_renderLineup_ts["renderLineup"]
+    src_client_render_renderMarkers_ts["renderMarkers"]
     src_client_render_renderShapes_ts["renderShapes"]
     src_client_render_renderSky_ts["renderSky"]
     src_client_render_renderTerrain_ts["renderTerrain"]
@@ -188,6 +190,7 @@ flowchart LR
   src_client_app_appView_ts --> src_shared_config_ts
   src_client_app_appView_ts --> src_client_game_gameState_ts
   src_client_app_appView_ts --> src_client_game_gameView_ts
+  src_client_app_appView_ts --> src_client_game_gameTrig_ts
   src_client_app_appView_ts --> src_client_render_renderSky_ts
   src_client_app_appView_ts --> src_client_render_renderWorld_ts
   src_client_app_appView_ts --> src_client_app_appFlight_ts
@@ -407,6 +410,8 @@ flowchart LR
   src_client_render_renderWorld_ts --> src_client_render_renderGrass_ts
   src_client_render_renderWorld_ts --> src_client_render_renderShapes_ts
   src_client_render_renderWorld_ts --> src_client_render_renderTerrain_ts
+  src_client_render_renderWorld_ts --> src_client_render_renderCamera_ts
+  src_client_render_renderWorld_ts --> src_client_render_renderMarkers_ts
   src_client_render_renderWorld_ts --> src_client_render_renderThings_ts
   src_client_ui_hudScreen_ts --> src_client_ui_uiText_ts
   src_client_ui_menuScreen_ts --> src_shared_config_ts
@@ -514,7 +519,7 @@ Feeds the renderer: turns the flight's state into the plain scene/frame data ren
 
 - **Layer:** client/app
 - **Exports:** `appView_frame`, `appView_setScene`
-- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/render/renderSky.ts](../src/client/render/renderSky.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appActions.ts](../src/client/app/appActions.ts), [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/app/appLooks.ts](../src/client/app/appLooks.ts)
+- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/gameTrig.ts](../src/client/game/gameTrig.ts), [src/client/render/renderSky.ts](../src/client/render/renderSky.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts), [src/client/app/appFlight.ts](../src/client/app/appFlight.ts), [src/client/app/appActions.ts](../src/client/app/appActions.ts), [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/app/appLooks.ts](../src/client/app/appLooks.ts)
 - **Imported by:** [src/client/app/appSession.ts](../src/client/app/appSession.ts)
 
 ### [src/client/app/appVoice.ts](../src/client/app/appVoice.ts)
@@ -702,7 +707,7 @@ Starts a flight's state: the world base from the seed (ground, generated types) 
 Ship state: boarding and leaving, take-off, free XYZ flight pulled by every body's gravity, landing (or crashing).
 
 - **Layer:** client/game
-- **Exports:** `gameShip_TUNING`, `gameShip_PHRASE`, `gameShip_find`, `gameShip_isAboard`, `gameShip_board`, `gameShip_leave`, `gameShip_control`, `gameShip_tick`, `gameShip_radius`
+- **Exports:** `gameShip_TUNING`, `gameShip_PHRASE`, `gameShip_find`, `gameShip_isAboard`, `gameShip_board`, `gameShip_refuel`, `gameShip_leave`, `gameShip_control`, `gameShip_tick`, `gameShip_radius`
 - **Imports:** [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/gameRules.ts](../src/client/game/gameRules.ts), [src/client/game/gamePlanets.ts](../src/client/game/gamePlanets.ts), [src/client/game/gameTravel.ts](../src/client/game/gameTravel.ts), [src/client/game/gameTrig.ts](../src/client/game/gameTrig.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts), [src/client/game/worldSystem.ts](../src/client/game/worldSystem.ts)
 - **Imported by:** [src/client/app/appVoiceMix.ts](../src/client/app/appVoiceMix.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameSetup.ts](../src/client/game/gameSetup.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts)
 
@@ -776,14 +781,14 @@ Integer trigonometry: a sine table of 4096 steps per turn, built with exact inte
 - **Layer:** client/game
 - **Exports:** `gameTrig_STEPS`, `gameTrig_ONE`, `gameTrig_sin`, `gameTrig_cos`, `gameTrig_angleAt`
 - **Imports:** —
-- **Imported by:** [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameTravel.ts](../src/client/game/gameTravel.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/worldSystem.ts](../src/client/game/worldSystem.ts)
+- **Imported by:** [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameTravel.ts](../src/client/game/gameTravel.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/worldSystem.ts](../src/client/game/worldSystem.ts)
 
 ### [src/client/game/gameView.ts](../src/client/game/gameView.ts)
 
 What to draw, as plain data for the renderer: the grid once, then every visible thing each frame. No rules here.
 
 - **Layer:** client/game
-- **Exports:** `gameView_world`, `gameView_things`, `gameView_suit`, `gameView_sky`, `gameView_flight`, `GameViewWorld`, `GameViewThing`, `GameViewSuit`, `GameViewSky`, `GameViewFlight`
+- **Exports:** `gameView_world`, `gameView_things`, `gameView_suit`, `gameView_sky`, `gameView_frameTurn`, `gameView_flight`, `GameViewWorld`, `GameViewThing`, `GameViewSuit`, `GameViewSky`, `GameViewFlight`
 - **Imports:** [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts), [src/client/game/gameHands.ts](../src/client/game/gameHands.ts), [src/client/game/gameWorld.ts](../src/client/game/gameWorld.ts), [src/client/game/gameGrass.ts](../src/client/game/gameGrass.ts), [src/client/game/gameTrig.ts](../src/client/game/gameTrig.ts), [src/client/game/worldSystem.ts](../src/client/game/worldSystem.ts)
 - **Imported by:** [src/client/app/appHud.ts](../src/client/app/appHud.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts)
 
@@ -958,6 +963,15 @@ Text bubbles above things (NPC speech): HTML labels placed over the 3D view each
 - **Imports:** `three`
 - **Imported by:** [src/client/app/appBubbles.ts](../src/client/app/appBubbles.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 
+### [src/client/render/renderCamera.ts](../src/client/render/renderCamera.ts)
+
+Where the camera goes: behind the followed thing on a planet, behind the ship's nose in space, or an overview.
+
+- **Layer:** client/render
+- **Exports:** `renderCamera_worldPose`, `renderCamera_setSpace`, `renderCamera_space`, `renderCamera_follow`, `RenderCameraPose`
+- **Imports:** `three`
+- **Imported by:** [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
+
 ### [src/client/render/renderClouds.ts](../src/client/render/renderClouds.ts)
 
 Low-poly clouds: puffs of flattened icosahedrons floating over the planet, drifting slowly and casting shadows.
@@ -994,6 +1008,15 @@ A turntable of thing shapes side by side (used by the biota lab): plain data in,
 - **Imports:** [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), `three`
 - **Imported by:** [src/lab/labBiota.ts](../src/lab/labBiota.ts)
 
+### [src/client/render/renderMarkers.ts](../src/client/render/renderMarkers.ts)
+
+Space view helpers: name + distance labels on far bodies (HTML over the 3D view) and the ship's heading line.
+
+- **Layer:** client/render
+- **Exports:** `renderMarkers_init`, `renderMarkers_update`, `RenderMarkersBody`
+- **Imports:** `three`
+- **Imported by:** [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
+
 ### [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts)
 
 Low-poly meshes for each thing type (and generated species from their look numbers). Built once per type, then cloned.
@@ -1008,7 +1031,7 @@ Low-poly meshes for each thing type (and generated species from their look numbe
 Turns the game's integer sky (sun direction, bodies on rails) and a planet's hue into drawable floats and colors.
 
 - **Layer:** client/render
-- **Exports:** `renderSky_fromIntegers`, `renderSky_palette`, `renderSky_cloudCount`, `renderSky_color`, `RenderSkyInput`
+- **Exports:** `renderSky_fromIntegers`, `renderSky_trueScale`, `renderSky_palette`, `renderSky_cloudCount`, `renderSky_color`, `RenderSkyInput`
 - **Imports:** [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 - **Imported by:** [src/client/app/appView.ts](../src/client/app/appView.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts)
 
@@ -1036,7 +1059,7 @@ The renderer's whole contract: set up, set the planet scene, draw a frame (thing
 
 - **Layer:** client/render
 - **Exports:** `renderWorld_create`, `renderWorld_setScene`, `renderWorld_draw`, `renderWorld_scale`, `RenderWorldVec3`, `RenderWorldScene`, `RenderWorldAction`, `RenderWorldSky`, `RenderWorldFrame`, `RenderWorldThing`
-- **Imports:** [src/client/render/renderActor.ts](../src/client/render/renderActor.ts), [src/client/render/renderBubbles.ts](../src/client/render/renderBubbles.ts), [src/client/render/renderClouds.ts](../src/client/render/renderClouds.ts), [src/client/render/renderGrass.ts](../src/client/render/renderGrass.ts), [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), [src/client/render/renderTerrain.ts](../src/client/render/renderTerrain.ts), [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), `three`
+- **Imports:** [src/client/render/renderActor.ts](../src/client/render/renderActor.ts), [src/client/render/renderBubbles.ts](../src/client/render/renderBubbles.ts), [src/client/render/renderClouds.ts](../src/client/render/renderClouds.ts), [src/client/render/renderGrass.ts](../src/client/render/renderGrass.ts), [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), [src/client/render/renderTerrain.ts](../src/client/render/renderTerrain.ts), [src/client/render/renderCamera.ts](../src/client/render/renderCamera.ts), [src/client/render/renderMarkers.ts](../src/client/render/renderMarkers.ts), [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), `three`
 - **Imported by:** [src/client/app/appActions.ts](../src/client/app/appActions.ts), [src/client/app/appSession.ts](../src/client/app/appSession.ts), [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/render/renderSky.ts](../src/client/render/renderSky.ts), [src/lab/labWorld.ts](../src/lab/labWorld.ts)
 
 ### [src/client/ui/fpsMeter.ts](../src/client/ui/fpsMeter.ts)

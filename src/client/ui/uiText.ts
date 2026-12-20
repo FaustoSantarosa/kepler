@@ -62,7 +62,7 @@ const EN = {
   stormEnd: 'The storm is over',
   eruption: 'An eruption shook the planet',
   explosion: '{body} exploded',
-  aboardHint: 'In the ship · L take off (whole crew aboard) · J/K get out',
+  aboardHint: 'In the ship · L take off (whoever is aboard) · J/K get out · fuel {fuel} (a battery tapped on the ship adds fuel)',
   flightHint: 'Flying · W thrust · S brake · Q/E turn · L up · fuel {fuel} · {body} {distance} u · speed {speed}',
 };
 
@@ -128,7 +128,7 @@ const ES: Record<UiTextKey, string> = {
   stormEnd: 'Pasó la tormenta',
   eruption: 'Una erupción sacudió el planeta',
   explosion: '{body} explotó',
-  aboardHint: 'En la nave · L despegar (toda la tripulación a bordo) · J/K salir',
+  aboardHint: 'En la nave · L despegar (quien esté a bordo) · J/K salir · combustible {fuel} (una batería tocando la nave añade combustible)',
   flightHint: 'Volando · W empuje · S freno · Q/E girar · L arriba · combustible {fuel} · {body} {distance} u · velocidad {speed}',
 };
 
