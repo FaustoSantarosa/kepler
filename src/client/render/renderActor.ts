@@ -1,6 +1,7 @@
 // @file The astronaut's body (capsule torso, arms, flat-footed legs, dodecahedron head) and its animations: walk, one per action.
 //
 // Sizes: with the dodecahedron helmet on, the top is at 1.315 units, the height of the old one-capsule body without it.
+// A caricature: big head, short legs and arms, small torso.
 import * as THREE from 'three';
 import { renderShapes_material } from './renderShapes';
 
@@ -29,10 +30,13 @@ const DURATION: Record<RenderActorAction, number> = {
 };
 
 /** Where the helmet sits on the head (its origin is its bottom). */
-export const renderActor_HELMET_RADIUS = 0.195;
-const HEAD_Y = 1.12;
-const SHOULDER_Y = 0.98;
-const HIP_Y = 0.46;
+export const renderActor_HELMET_RADIUS = 0.28;
+const HEAD_RADIUS = 0.2;
+const HEAD_Y = 1.315 - renderActor_HELMET_RADIUS;
+const SHOULDER_Y = 0.79;
+const HIP_Y = 0.32;
+/** Arms tilt out this much from straight down (radians); shoulders sit inside the torso. */
+const ARM_REST = 0.2;
 
 /** A new astronaut in the player's color. Anchors for held things: userData.anchors[slot]. */
 export function renderActor_build(hue: number): THREE.Object3D {
@@ -45,16 +49,16 @@ export function renderActor_build(hue: number): THREE.Object3D {
   const skin = renderShapes_material(new THREE.Color().setHSL(0.07 + (hue % 0.05), 0.35, 0.62).getHex());
   const eye = renderShapes_material(0x111111);
 
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.2, 4, 10), suit);
-  torso.position.y = 0.76;
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.18, 4, 10), suit);
+  torso.position.y = 0.59;
   body.add(torso);
 
   const head = new THREE.Group();
   head.position.y = HEAD_Y;
-  head.add(new THREE.Mesh(new THREE.DodecahedronGeometry(0.13), skin));
+  head.add(new THREE.Mesh(new THREE.DodecahedronGeometry(HEAD_RADIUS), skin));
   for (const side of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, 0.02), eye);
-    e.position.set(side * 0.05, 0.02, 0.115);
+    const e = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.055, 0.02), eye);
+    e.position.set(side * 0.075, 0.03, HEAD_RADIUS * 0.88);
     head.add(e);
   }
   body.add(head);
@@ -66,21 +70,21 @@ export function renderActor_build(hue: number): THREE.Object3D {
     body.add(pivot);
     return pivot;
   };
-  const armGeometry = new THREE.CapsuleGeometry(0.065, 0.26, 3, 8).translate(0, -0.2, 0);
-  const gloveGeometry = new THREE.CapsuleGeometry(0.075, 0.05, 3, 8).translate(0, -0.42, 0);
+  const armGeometry = new THREE.CapsuleGeometry(0.065, 0.2, 3, 8).translate(0, -0.17, 0);
+  const gloveGeometry = new THREE.CapsuleGeometry(0.075, 0.05, 3, 8).translate(0, -0.36, 0);
   const anchors: Record<number, THREE.Object3D> = {};
   const arms = [1, -1].map((side) => {
     const g = new THREE.Mesh(gloveGeometry, glove);
     const anchor = new THREE.Object3D();
-    anchor.position.set(0, -0.44, 0.08);
+    anchor.position.set(0, -0.38, 0.08);
     g.add(anchor);
     anchors[side > 0 ? 1 : 2] = anchor; // slot 1 left hand (+X), 2 right hand
-    const pivot = renderActor_limb(side * 0.29, SHOULDER_Y, new THREE.Mesh(armGeometry, suit), g);
-    pivot.rotation.z = side * 0.12;
+    const pivot = renderActor_limb(side * 0.19, SHOULDER_Y, new THREE.Mesh(armGeometry, suit), g);
+    pivot.rotation.z = side * ARM_REST;
     return pivot;
   });
   const legGeometry = renderActor_flatCapsule(0.085, HIP_Y + 0.04).translate(0, -HIP_Y, 0);
-  const bootGeometry = renderActor_flatCapsule(0.1, 0.16).translate(0, -HIP_Y, 0.025);
+  const bootGeometry = renderActor_flatCapsule(0.1, 0.13).translate(0, -HIP_Y, 0.025);
   const legs = [1, -1].map((side) => renderActor_limb(side * 0.11, HIP_Y, new THREE.Mesh(legGeometry, suit), new THREE.Mesh(bootGeometry, boot)));
 
   const helmetAnchor = new THREE.Object3D();
@@ -120,8 +124,8 @@ export function renderActor_update(object: THREE.Object3D, dt: number): void {
   rig.legR.rotation.x = -swing * 0.6;
   rig.armL.rotation.x = -swing * 0.45;
   rig.armR.rotation.x = swing * 0.45;
-  rig.armL.rotation.z = 0.12;
-  rig.armR.rotation.z = -0.12;
+  rig.armL.rotation.z = ARM_REST;
+  rig.armR.rotation.z = -ARM_REST;
   rig.torso.rotation.set(0, 0, 0);
   rig.head.rotation.set(0, 0, 0);
   rig.body.rotation.set(0, 0, 0);
@@ -159,7 +163,7 @@ function renderActor_pose(rig: RenderActorRig, action: RenderActorAction, t: num
       break;
     case 'eat':
       rig.armR.rotation.x = -2.3 * s;
-      rig.armR.rotation.z = -0.12 + 0.5 * s;
+      rig.armR.rotation.z = -ARM_REST + 0.5 * s;
       rig.head.rotation.x = 0.25 * Math.sin(Math.PI * 4 * t) * s;
       break;
     case 'jump':
@@ -169,8 +173,8 @@ function renderActor_pose(rig: RenderActorRig, action: RenderActorAction, t: num
       break;
     case 'land':
       rig.body.scale.set(1 + 0.08 * s, 1 - 0.16 * s, 1 + 0.08 * s);
-      rig.armL.rotation.z = 0.12 + 0.5 * s;
-      rig.armR.rotation.z = -0.12 - 0.5 * s;
+      rig.armL.rotation.z = ARM_REST + 0.5 * s;
+      rig.armR.rotation.z = -ARM_REST - 0.5 * s;
       break;
     case 'give':
       rig.armL.rotation.x = rig.armR.rotation.x = -1.4 * s;
@@ -178,13 +182,13 @@ function renderActor_pose(rig: RenderActorRig, action: RenderActorAction, t: num
       break;
     case 'store':
       rig.armR.rotation.x = 2.2 * s;
-      rig.armR.rotation.z = -0.12 - 0.4 * s;
+      rig.armR.rotation.z = -ARM_REST - 0.4 * s;
       rig.head.rotation.y = -0.4 * s;
       break;
     case 'helmet':
       rig.armL.rotation.x = rig.armR.rotation.x = -2.7 * s;
-      rig.armL.rotation.z = 0.12 - 0.35 * s;
-      rig.armR.rotation.z = -0.12 + 0.35 * s;
+      rig.armL.rotation.z = ARM_REST - 0.35 * s;
+      rig.armR.rotation.z = -ARM_REST + 0.35 * s;
       rig.head.rotation.x = -0.15 * s;
       break;
     case 'use':

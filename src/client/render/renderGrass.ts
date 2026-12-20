@@ -1,9 +1,12 @@
 // @file Grass tufts: a group of leaf blades sharing one dome-shaped normal field, bent by one global wind in the vertex shader.
+// The planet's grass is one instanced mesh (thousands of tufts, one draw call).
 //
 // Shared normals: every vertex's normal points out of a soft dome over the tuft (not the blade's own face), so a tuft
 // shades as one mass and all tufts light alike (RENDERING.md, "projected normals for foliage").
 // Wind: one uniform for all grass (direction in world space, strength, time); blades bend more toward the tip.
 import * as THREE from 'three';
+import type { RenderTerrainInput } from './renderTerrain';
+import { renderTerrain_cellDirection } from './renderTerrain';
 
 const BLADES = 9;
 const HEIGHT = 0.32;
@@ -22,6 +25,51 @@ export function renderGrass_build(): THREE.Object3D {
   const mesh = new THREE.Mesh(renderGrass_geometry(), renderGrass_material());
   mesh.userData.noShadowCast = true; // many thin blades: receive shadows only
   return mesh;
+}
+
+/** All the planet's grass: `grass[cell]` tufts per cell, each turned, shifted and sized by a hash of the cell (drawing only). */
+export function renderGrass_field(world: RenderTerrainInput, grass: Uint8Array): THREE.InstancedMesh | null {
+  let total = 0;
+  for (let c = 0; c < grass.length; c++) total += grass[c];
+  if (total === 0) return null;
+  const mesh = new THREE.InstancedMesh(renderGrass_geometry(), renderGrass_material(), total);
+  const matrix = new THREE.Matrix4();
+  const quaternion = new THREE.Quaternion();
+  const position = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  const yAxis = new THREE.Vector3(0, 1, 0);
+  const tangent = new THREE.Vector3();
+  const bitangent = new THREE.Vector3();
+  let i = 0;
+  for (let c = 0; c < grass.length; c++) {
+    if (grass[c] === 0) continue;
+    const up = renderTerrain_cellDirection(world, c);
+    tangent.set(Math.abs(up.y) < 0.9 ? 0 : 1, Math.abs(up.y) < 0.9 ? 1 : 0, 0).cross(up).normalize();
+    bitangent.crossVectors(up, tangent);
+    const radius = world.radius + world.ground[c] * world.zUnitSize - 0.04; // roots slightly in the ground (it is not flat)
+    for (let k = 0; k < grass[c]; k++) {
+      const h = renderGrass_hash(c * 4 + k);
+      const angle = (h & 1023) / 1023 * Math.PI * 2;
+      const distance = k === 0 && grass[c] === 1 ? 0.06 : 0.1 + ((h >> 10) & 255) / 255 * 0.12;
+      position.copy(up).multiplyScalar(radius).addScaledVector(tangent, Math.cos(angle) * distance).addScaledVector(bitangent, Math.sin(angle) * distance);
+      quaternion.setFromUnitVectors(yAxis, up);
+      quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(yAxis, ((h >> 18) & 255) / 255 * Math.PI * 2));
+      scale.setScalar(0.75 + ((h >> 26) & 31) / 31 * 0.55);
+      mesh.setMatrixAt(i++, matrix.compose(position, quaternion, scale));
+    }
+  }
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false; // spread over the whole planet
+  mesh.raycast = () => {}; // never blocks the camera
+  return mesh;
+}
+
+function renderGrass_hash(n: number): number {
+  let x = (n * 2654435761) >>> 0;
+  x ^= x >>> 15;
+  x = Math.imul(x, 2246822519) >>> 0;
+  x ^= x >>> 13;
+  return x >>> 0;
 }
 
 /** The planet's grass color and wind strength (0..1, 0 without air). */
@@ -88,9 +136,13 @@ function renderGrass_material(): THREE.MeshStandardMaterial {
         '#include <begin_vertex>',
         `#include <begin_vertex>
         {
-          vec3 root = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          mat4 tuftMatrix = modelMatrix;
+          #ifdef USE_INSTANCING
+            tuftMatrix = modelMatrix * instanceMatrix;
+          #endif
+          vec3 root = (tuftMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
           // World wind into this tuft's frame, keeping only the sideways part (local XZ).
-          vec3 localWind = (vec4(uWind, 0.0) * modelMatrix).xyz;
+          vec3 localWind = (vec4(uWind, 0.0) * tuftMatrix).xyz;
           localWind.y = 0.0;
           float tip = clamp(position.y / ${HEIGHT.toFixed(3)}, 0.0, 1.5);
           float gust = 0.6 + 0.4 * sin(uTime * 1.3 + dot(root, vec3(0.7, 0.5, 0.9)));

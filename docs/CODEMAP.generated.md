@@ -83,6 +83,7 @@ flowchart LR
   end
   subgraph client_render["client/render"]
     src_client_render_renderActor_ts["renderActor"]
+    src_client_render_renderBatches_ts["renderBatches"]
     src_client_render_renderBubbles_ts["renderBubbles"]
     src_client_render_renderClouds_ts["renderClouds"]
     src_client_render_renderGrass_ts["renderGrass"]
@@ -373,10 +374,13 @@ flowchart LR
   src_client_net_voiceLink_ts --> src_shared_protocol_ts
   src_client_net_voiceLink_ts --> src_client_net_lobbySocket_ts
   src_client_render_renderActor_ts --> src_client_render_renderShapes_ts
+  src_client_render_renderBatches_ts --> src_client_render_renderShapes_ts
+  src_client_render_renderGrass_ts --> src_client_render_renderTerrain_ts
   src_client_render_renderLineup_ts --> src_client_render_renderShapes_ts
   src_client_render_renderShapes_ts --> src_client_render_renderGrass_ts
   src_client_render_renderSky_ts --> src_client_render_renderWorld_ts
   src_client_render_renderThings_ts --> src_client_render_renderActor_ts
+  src_client_render_renderThings_ts --> src_client_render_renderBatches_ts
   src_client_render_renderThings_ts --> src_client_render_renderShapes_ts
   src_client_render_renderThings_ts --> src_client_render_renderTerrain_ts
   src_client_render_renderWorld_ts --> src_client_render_renderActor_ts
@@ -752,7 +756,7 @@ What to draw, as plain data for the renderer: the grid once, then every visible 
 Fills a new flight's planet from the seed (landmarks, loose things, the ship) and places astronauts with their suits.
 
 - **Layer:** client/game
-- **Exports:** `gameWorld_FULL`, `gameWorld_underSea`, `gameWorld_populate`, `gameWorld_addAstronaut`, `gameWorld_equip`
+- **Exports:** `gameWorld_FULL`, `gameWorld_underSea`, `gameWorld_populate`, `gameWorld_grass`, `gameWorld_addAstronaut`, `gameWorld_equip`
 - **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameRandom.ts](../src/client/game/gameRandom.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts)
 - **Imported by:** [src/client/game/gameSetup.ts](../src/client/game/gameSetup.ts), [src/client/game/gameSuit.ts](../src/client/game/gameSuit.ts), [src/client/game/gameTravel.ts](../src/client/game/gameTravel.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/lifePlace.ts](../src/client/game/lifePlace.ts)
 
@@ -900,6 +904,15 @@ The astronaut's body (capsule torso, arms, flat-footed legs, dodecahedron head) 
 - **Imports:** [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), `three`
 - **Imported by:** [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 
+### [src/client/render/renderBatches.ts](../src/client/render/renderBatches.ts)
+
+Draws every thing lying in the world as instanced meshes: one draw call per mesh part of a type, whatever the count.
+
+- **Layer:** client/render
+- **Exports:** `renderBatches_init`, `renderBatches_draw`
+- **Imports:** [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), `three`
+- **Imported by:** [src/client/render/renderThings.ts](../src/client/render/renderThings.ts)
+
 ### [src/client/render/renderBubbles.ts](../src/client/render/renderBubbles.ts)
 
 Text bubbles above things (NPC speech): HTML labels placed over the 3D view each frame. Plain data in.
@@ -923,8 +936,8 @@ Low-poly clouds: puffs of flattened icosahedrons floating over the planet, drift
 Grass tufts: a group of leaf blades sharing one dome-shaped normal field, bent by one global wind in the vertex shader.
 
 - **Layer:** client/render
-- **Exports:** `renderGrass_build`, `renderGrass_setLook`, `renderGrass_tick`
-- **Imports:** `three`
+- **Exports:** `renderGrass_build`, `renderGrass_field`, `renderGrass_setLook`, `renderGrass_tick`
+- **Imports:** [src/client/render/renderTerrain.ts](../src/client/render/renderTerrain.ts), `three`
 - **Imported by:** [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 
 ### [src/client/render/renderLineup.ts](../src/client/render/renderLineup.ts)
@@ -942,8 +955,8 @@ Low-poly meshes for each thing type (and generated species from their look numbe
 
 - **Layer:** client/render
 - **Exports:** `renderShapes_material`, `renderShapes_build`, `RenderShapesLook`
-- **Imports:** [src/client/render/renderGrass.ts](../src/client/render/renderGrass.ts), `three`
-- **Imported by:** [src/client/app/appLooks.ts](../src/client/app/appLooks.ts), [src/client/render/renderActor.ts](../src/client/render/renderActor.ts), [src/client/render/renderLineup.ts](../src/client/render/renderLineup.ts), [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
+- **Imports:** [src/client/render/renderGrass.ts](../src/client/render/renderGrass.ts), `three`, `three`
+- **Imported by:** [src/client/app/appLooks.ts](../src/client/app/appLooks.ts), [src/client/render/renderActor.ts](../src/client/render/renderActor.ts), [src/client/render/renderBatches.ts](../src/client/render/renderBatches.ts), [src/client/render/renderLineup.ts](../src/client/render/renderLineup.ts), [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 
 ### [src/client/render/renderSky.ts](../src/client/render/renderSky.ts)
 
@@ -961,15 +974,15 @@ The planet's ground drawn from the grid: one vertex per cell, the icosphere's tr
 - **Layer:** client/render
 - **Exports:** `renderTerrain_cellDirection`, `renderTerrain_build`, `RenderTerrainInput`
 - **Imports:** `three`
-- **Imported by:** [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
+- **Imported by:** [src/client/render/renderGrass.ts](../src/client/render/renderGrass.ts), [src/client/render/renderThings.ts](../src/client/render/renderThings.ts), [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 
 ### [src/client/render/renderThings.ts](../src/client/render/renderThings.ts)
 
-Keeps one 3D object per visible thing and slides it smoothly from cell to cell and step to step.
+Keeps one transform per visible thing and slides it smoothly from cell to cell; lying things draw instanced, held ones and astronauts as their own objects.
 
 - **Layer:** client/render
 - **Exports:** `renderThings_init`, `renderThings_setLooks`, `renderThings_get`, `renderThings_play`, `renderThings_update`, `renderThings_transform`, `renderThings_setFirstNeighbors`, `RenderThingsThing`
-- **Imports:** [src/client/render/renderActor.ts](../src/client/render/renderActor.ts), [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), [src/client/render/renderTerrain.ts](../src/client/render/renderTerrain.ts), `three`
+- **Imports:** [src/client/render/renderActor.ts](../src/client/render/renderActor.ts), [src/client/render/renderBatches.ts](../src/client/render/renderBatches.ts), [src/client/render/renderShapes.ts](../src/client/render/renderShapes.ts), [src/client/render/renderTerrain.ts](../src/client/render/renderTerrain.ts), `three`
 - **Imported by:** [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 
 ### [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)

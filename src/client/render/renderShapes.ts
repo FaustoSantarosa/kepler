@@ -1,5 +1,6 @@
 // @file Low-poly meshes for each thing type (and generated species from their look numbers). Built once per type, then cloned.
 import * as THREE from 'three';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { renderGrass_build } from './renderGrass';
 
 /** How a generated species looks (numbers from its genome). */
@@ -56,13 +57,13 @@ export function renderShapes_build(typeKey: string, look?: RenderShapesLook): TH
     case 'ductTape': g.add(renderShapes_mesh(new THREE.TorusGeometry(0.08, 0.035, 4, 10), 0xb0b4bb, 0.05)); break;
     case 'helmet': {
       // Glass dodecahedron (the head shows through) on a white neck ring. Origin at its bottom (see renderActor).
-      const r = 0.195;
+      const r = 0.28; // = renderActor_HELMET_RADIUS
       g.add(renderShapes_mesh(new THREE.DodecahedronGeometry(r), 0xcfe8ff, r, { opacity: 0.3, emissive: 0x0a1620 }));
       g.add(renderShapes_mesh(new THREE.TorusGeometry(r * 0.62, 0.025, 4, 10).rotateX(Math.PI / 2), 0xf2f2f2, r * 0.25));
       break;
     }
     case 'grass': g.add(renderGrass_build()); break;
-    case 'backpack': g.add(renderShapes_mesh(new THREE.BoxGeometry(0.38, 0.4, 0.2), 0x55606e, 0.2)); break;
+    case 'backpack': g.add(renderShapes_mesh(renderShapes_chamferedBox(0.38, 0.4, 0.2, 0.07), 0x55606e, 0.2)); break;
     case 'jetpack': g.add(renderShapes_mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.35, 8), 0x3a3f47, 0.18)); break;
     case 'battery': g.add(renderShapes_mesh(new THREE.BoxGeometry(0.12, 0.2, 0.12), 0xe0b030, 0.1, { emissive: 0x302000 })); break;
     case 'fruit': g.add(renderShapes_mesh(new THREE.IcosahedronGeometry(0.1, 0), 0xf08a24, 0.1)); break;
@@ -97,6 +98,18 @@ export function renderShapes_build(typeKey: string, look?: RenderShapesLook): TH
     default: g.add(renderShapes_species(look ?? { shape: 0, hue: 300, size: 0.4 }));
   }
   return g;
+}
+
+/** A box with its edges cut at 45° (chamfer = how much each edge loses). */
+function renderShapes_chamferedBox(width: number, height: number, depth: number, chamfer: number): THREE.BufferGeometry {
+  const [w, h, d] = [width / 2, height / 2, depth / 2];
+  const points: THREE.Vector3[] = [];
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
+    points.push(new THREE.Vector3(x * (w - chamfer), y * h, z * (d - chamfer)));
+    points.push(new THREE.Vector3(x * w, y * (h - chamfer), z * (d - chamfer)));
+    points.push(new THREE.Vector3(x * (w - chamfer), y * (h - chamfer), z * d));
+  }
+  return new ConvexGeometry(points);
 }
 
 function renderShapes_species(look: RenderShapesLook): THREE.Object3D {

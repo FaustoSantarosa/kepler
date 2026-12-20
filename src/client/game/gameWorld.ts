@@ -16,11 +16,10 @@ export const gameWorld_FULL = { oxygen: 3000, feeding: 6000, battery: 3000, fuel
 const SCATTER: [string, number][] = [
   ['tree', 90], ['menhir', 12], ['rock', 70], ['boulder', 25], ['dust', 160], ['fruit', 30], ['redBerry', 20],
   ['healRoot', 8], ['copper', 15], ['oxygenBubble', 0], ['battery', 6], ['wood', 10], ['beam', 3],
-  ['grass', 220], // last: appended, so older seeds keep the rest of their scatter
 ];
 
 /** Things that only grow where there is air and a mild climate. */
-const LIVING = new Set(['tree', 'fruit', 'redBerry', 'healRoot', 'wood', 'grass']);
+const LIVING = new Set(['tree', 'fruit', 'redBerry', 'healRoot', 'wood']);
 
 export function gameWorld_underSea(state: GameState, cell: number): boolean {
   return state.planet.hasSea && state.ground[cell] < state.planet.seaLevel;
@@ -78,7 +77,7 @@ function gameWorld_scatter(state: GameState, scarcityPercent: number, keepClear:
   const barren = state.planet.air === 'none' || state.planet.temperature < -40 || state.planet.temperature > 70;
   for (const [key, baseCount] of SCATTER) {
     const type = thingTypes_id(key);
-    const count = Math.floor((baseCount * (key === 'tree' || key === 'menhir' || key === 'boulder' || key === 'grass' ? 100 : scarcityPercent)) / 100);
+    const count = Math.floor((baseCount * (key === 'tree' || key === 'menhir' || key === 'boulder' ? 100 : scarcityPercent)) / 100);
     for (let i = 0; i < count; i++) {
       serial++;
       const cell = gameRandom_below(grid.cellCount, seed, 0, serial, gameRandom_PURPOSE.worldPlace);
@@ -91,6 +90,30 @@ function gameWorld_scatter(state: GameState, scarcityPercent: number, keepClear:
       if (thing.z > config_Z_UNITS_PER_LAYER - 64) gameState_remove(state, thing.id);
     }
   }
+}
+
+/** Grass tufts wanted per cell, out of 8, by ground material (soil, sand, rock, snow, seabed, ash). */
+const GRASS_CHANCE = [8, 1, 2, 0, 0, 0];
+
+/**
+ * Grass tufts per cell (0..3), from the seed alone. Grass is the most common life, so it is never stored as things:
+ * like any untouched thing it is regenerated from the seed (LIFE.md §3). None where the planet is barren or under sea.
+ */
+export function gameWorld_grass(state: GameState): Uint8Array {
+  const grid = state.grid;
+  const tufts = new Uint8Array(grid.cellCount);
+  const barren = state.planet.air === 'none' || state.planet.temperature < -40 || state.planet.temperature > 70;
+  if (barren) return tufts;
+  const seed = state.header.seed;
+  for (let c = 0; c < grid.cellCount; c++) {
+    if (gameWorld_underSea(state, c)) continue;
+    const chance = GRASS_CHANCE[state.material[c]] ?? 0;
+    // Three tries per cell, each grows a tuft with chance/8 (the third one less often).
+    for (let k = 0; k < 3 && chance > 0; k++) {
+      if (gameRandom_below(8, seed, state.planet.bodyIndex, c * 3 + k, gameRandom_PURPOSE.grass) < chance - (k === 2 ? 3 : 0)) tufts[c]++;
+    }
+  }
+  return tufts;
 }
 
 /** Adds an astronaut for a player next to the ship (first free cell), with a full suit and starting items. */

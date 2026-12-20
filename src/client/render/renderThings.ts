@@ -1,7 +1,8 @@
-// @file Keeps one 3D object per visible thing and slides it smoothly from cell to cell and step to step.
+// @file Keeps one transform per visible thing and slides it smoothly from cell to cell; lying things draw instanced, held ones and astronauts as their own objects.
 import * as THREE from 'three';
 import type { RenderActorAction } from './renderActor';
 import { renderActor_build, renderActor_play, renderActor_update } from './renderActor';
+import { renderBatches_draw, renderBatches_init } from './renderBatches';
 import type { RenderShapesLook } from './renderShapes';
 import { renderShapes_build } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
@@ -27,16 +28,18 @@ interface RenderThingsEntry {
   object: THREE.Object3D;
   typeKey: string;
   seen: boolean;
+  /** Drawn by its type's instanced meshes (object = transform only, not in the scene). */
+  instanced: boolean;
 }
 
 /** Where worn/held things sit on a holder without anchors (local coordinates: +Y up, +Z forward, +X left). Astronauts carry anchors in hands and head (renderActor). */
 const SLOT_OFFSET: Record<number, [number, number, number]> = {
   1: [0.38, 0.75, 0.25], // left hand
   2: [-0.38, 0.75, 0.25], // right hand
-  3: [0.1, 0.82, -0.27], // tank
-  4: [0, 0.925, 0], // helmet
-  5: [0, 0.6, -0.27], // jetpack
-  6: [-0.1, 0.9, -0.29], // backpack
+  3: [0.1, 0.5, -0.25], // tank
+  4: [0, 0.755, 0], // helmet
+  5: [0, 0.32, -0.25], // jetpack
+  6: [-0.08, 0.42, -0.27], // backpack
 };
 
 const SMOOTHING = 14;
@@ -52,11 +55,13 @@ export function renderThings_init(scene: THREE.Object3D, terrain: RenderTerrainI
   world = terrain;
   for (const entry of entries.values()) parent.remove(entry.object);
   entries.clear();
+  renderBatches_init(parent, looks);
 }
 
 /** Looks of generated species, by type key. */
 export function renderThings_setLooks(next: Map<string, RenderShapesLook>): void {
   looks = next;
+  renderBatches_init(parent, looks);
 }
 
 export function renderThings_get(id: number): THREE.Object3D | undefined {
@@ -87,17 +92,23 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
   const ordered = [...things].sort((a, b) => Number(a.holder !== 0) - Number(b.holder !== 0));
   for (const thing of ordered) {
     let entry = entries.get(thing.id);
-    if (entry && entry.typeKey !== thing.typeKey) {
+    // Lying in the world: instanced. Held (it follows a hand) or an astronaut (animated body): its own object.
+    const instanced = thing.holder === 0 && thing.typeKey !== 'astronaut';
+    if (entry && (entry.typeKey !== thing.typeKey || entry.instanced !== instanced)) {
       parent.remove(entry.object);
       entry = undefined;
     }
     const fresh = !entry;
     if (!entry) {
-      const object = thing.typeKey === 'astronaut' ? renderActor_build(renderThings_hue(thing.playerId)) : renderShapes_build(thing.typeKey, looks.get(thing.typeKey));
-      renderThings_shadows(object);
-      entry = { object, typeKey: thing.typeKey, seen: true };
+      let object: THREE.Object3D;
+      if (instanced) object = new THREE.Object3D();
+      else {
+        object = thing.typeKey === 'astronaut' ? renderActor_build(renderThings_hue(thing.playerId)) : renderShapes_build(thing.typeKey, looks.get(thing.typeKey));
+        renderThings_shadows(object);
+        parent.add(object);
+      }
+      entry = { object, typeKey: thing.typeKey, seen: true, instanced };
       entries.set(thing.id, entry);
-      parent.add(object);
     }
     entry.seen = true;
     if (thing.holder !== 0) {
@@ -122,6 +133,7 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
     parent.remove(entry.object);
     entries.delete(id);
   }
+  renderBatches_draw([...entries.values()].filter((e) => e.instanced));
 }
 
 /** A thing flying in space: at its position, "up" pointing away from the planet. */

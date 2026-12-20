@@ -7,7 +7,7 @@ import type { RenderBubblesBubble } from './renderBubbles';
 import { renderBubbles_init, renderBubbles_update } from './renderBubbles';
 import type { RenderCloudsLook } from './renderClouds';
 import { renderClouds_build, renderClouds_update } from './renderClouds';
-import { renderGrass_setLook, renderGrass_tick } from './renderGrass';
+import { renderGrass_field, renderGrass_setLook, renderGrass_tick } from './renderGrass';
 import type { RenderShapesLook } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_build } from './renderTerrain';
@@ -20,6 +20,8 @@ export type RenderWorldVec3 = [number, number, number];
 /** The planet: given when a flight starts (or the crew lands somewhere else). */
 export interface RenderWorldScene extends RenderTerrainInput {
   firstNeighbor: Int32Array;
+  /** Per cell: grass tufts (0..3). */
+  grass?: Uint8Array;
   /** Sky color at full day (from the atmosphere). */
   skyColor: number;
   looks: Map<string, RenderShapesLook>;
@@ -114,6 +116,8 @@ export function renderWorld_setScene(world: RenderWorldScene): void {
   radius = world.radius;
   skyColor = new THREE.Color(world.skyColor);
   planetGroup = renderTerrain_build(world);
+  const grass = world.grass ? renderGrass_field(world, world.grass) : null;
+  if (grass) planetGroup.add(grass);
   scene.add(planetGroup);
   renderClouds_build(scene, radius, world.clouds ?? null);
   renderGrass_setLook(world.grassColor ?? 0x5a9a3a, world.wind ?? 1);

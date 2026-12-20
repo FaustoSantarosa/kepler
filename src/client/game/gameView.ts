@@ -5,7 +5,7 @@ import type { HexGrid } from './hexGrid';
 import { hexGrid_SCALE } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
 import { gameHands_target } from './gameHands';
-import { gameWorld_FULL } from './gameWorld';
+import { gameWorld_FULL, gameWorld_grass } from './gameWorld';
 import { gameTrig_ONE, gameTrig_cos, gameTrig_sin } from './gameTrig';
 import { worldSystem_position, worldSystem_spin } from './worldSystem';
 
@@ -20,6 +20,8 @@ export interface GameViewWorld {
   ground: Int16Array;
   /** Per cell: a small integer biome/material id for coloring (0 = default ground). */
   material: Uint8Array;
+  /** Per cell: grass tufts growing there (0..3), from the seed. */
+  grass: Uint8Array;
 }
 
 export interface GameViewThing {
@@ -52,6 +54,7 @@ export function gameView_world(state: GameState): GameViewWorld {
     firstNeighbor,
     ground: state.ground,
     material: state.material,
+    grass: gameWorld_grass(state),
   };
 }
 
