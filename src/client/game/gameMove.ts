@@ -36,8 +36,14 @@ export function gameMove_offset(keys: number): number | null {
  * each tick spent walking (shift 6: about the last 3 seconds count). A turn starts when the drift points at least
  * `startSteps` (of 24) off the facing and is at least `minLength` long (of gameTrig_ONE: the walking was steady),
  * then the walker turns one step every `turnTicks` until the drift is straight ahead.
+ * Walking sideways (A/D: 60°–120° off the facing) uses the side values: the turn starts sooner and runs faster.
  */
-export const gameMove_FOLLOW = { shift: 6, startSteps: 3, minLength: 6554, stopLength: 3277, turnTicks: 3 };
+export const gameMove_FOLLOW = { shift: 6, startSteps: 3, minLength: 6554, stopLength: 3277, turnTicks: 3, sideShift: 5, sideTurnTicks: 2 };
+
+/** True for a walk direction (24 steps, + = left) that goes sideways rather than ahead or back. */
+function gameMove_sideways(offset: number): boolean {
+  return Math.abs(offset) >= 4 && Math.abs(offset) <= 8;
+}
 
 /** suit.walkLatch: free = keys walk from the facing; turning = a follow turn holds the walk (walkOffset) the same way in the world; ahead = the turn ended with the same keys still down: they walk straight ahead until they change. */
 export const gameMove_LATCH = { free: 0, turning: 1, ahead: 2 };
@@ -90,7 +96,7 @@ function gameMove_dir(step: number): [number, number] {
 /** Moves the drift (x forward, y left, relative to the facing) a little toward walking `offset`. */
 function gameMove_drift(suit: GameStateSuit, offset: number): void {
   const [tx, ty] = gameMove_dir(offset);
-  const shift = 2 ** gameMove_FOLLOW.shift;
+  const shift = 2 ** (gameMove_sideways(offset) ? gameMove_FOLLOW.sideShift : gameMove_FOLLOW.shift);
   suit.driftX += Math.trunc((tx - suit.driftX) / shift);
   suit.driftY += Math.trunc((ty - suit.driftY) / shift);
 }
@@ -114,7 +120,7 @@ function gameMove_follow(state: GameState, thing: GameStateThing, suit: GameStat
   const step = gameMove_driftStep(suit);
   if (suit.driftTurn === 0) {
     if (walking === null || Math.abs(step) < f.startSteps || length < f.minLength) return;
-    suit.driftTurn = 1;
+    suit.driftTurn = gameMove_sideways(walking) ? 2 : 1; // 2 = the faster side turn
     suit.walkLatch = gameMove_LATCH.turning;
     suit.walkOffset = walking;
   }
@@ -126,7 +132,7 @@ function gameMove_follow(state: GameState, thing: GameStateThing, suit: GameStat
     }
     return;
   }
-  if (state.header.tick % f.turnTicks !== 0) return;
+  if (state.header.tick % (suit.driftTurn === 2 ? f.sideTurnTicks : f.turnTicks) !== 0) return;
   const side = step === 12 ? gameMove_turnSide(thing) : Math.sign(step);
   const turnSteps = thingTypes_get(thing.type).turnSteps === 24 ? 1 : 2;
   thing.facing = hexGrid_wrap(thing.facing + side * turnSteps);
