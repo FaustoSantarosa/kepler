@@ -40,6 +40,28 @@ export function renderGrass_build(): THREE.Object3D {
   return mesh;
 }
 
+/**
+ * One cell's grass of a kind on flat ground (parametric lab): `count` tufts placed, turned and sized as on a planet
+ * cell. Each tuft is its own mesh, blades and tips named for the hover text.
+ */
+export function renderGrass_patch(kind: RenderGrassKind, count: number, cell = 0): THREE.Group {
+  const group = new THREE.Group();
+  const geometry = renderGrassShape_build(kind);
+  const materials = renderGrass_materials(kind);
+  for (let t = 0; t < count; t++) {
+    const at = renderGrass_tuft(cell, t, count);
+    const mesh = new THREE.Mesh(geometry, materials);
+    mesh.position.set(Math.cos(at.angle) * at.distance, 0, Math.sin(at.angle) * at.distance);
+    mesh.rotation.y = at.twist;
+    mesh.scale.setScalar(at.scale);
+    mesh.name = `tuft${t + 1}`;
+    mesh.userData.groupNames = ['blades', 'tips'];
+    mesh.userData.noShadowCast = true;
+    group.add(mesh);
+  }
+  return group;
+}
+
 /** All the planet's grass: one instanced mesh per kind; each tuft turned, shifted and sized by a hash of its cell. */
 export function renderGrass_field(world: RenderTerrainInput, field: RenderGrassField): THREE.Group | null {
   for (const old of built) {
@@ -74,12 +96,10 @@ export function renderGrass_field(world: RenderTerrainInput, field: RenderGrassF
       const radius = world.radius + world.ground[c] * world.zUnitSize - 0.04; // roots slightly in the ground (it is not flat)
       const n = field.count[c];
       for (let t = 0; t < n; t++) {
-        const h = renderGrass_hash(c * 4 + t);
-        const angle = ((h & 1023) / 1023) * Math.PI * 2;
-        const distance = n === 1 ? 0.06 * ((h >> 10) & 3) : 0.1 + (((h >> 10) & 255) / 255) * 0.12;
-        position.copy(up).multiplyScalar(radius).addScaledVector(tangent, Math.cos(angle) * distance).addScaledVector(bitangent, Math.sin(angle) * distance);
-        quaternion.setFromUnitVectors(yAxis, up).multiply(twist.setFromAxisAngle(yAxis, (((h >> 18) & 255) / 255) * Math.PI * 2));
-        scale.setScalar(0.75 + (((h >> 26) & 31) / 31) * 0.55);
+        const at = renderGrass_tuft(c, t, n);
+        position.copy(up).multiplyScalar(radius).addScaledVector(tangent, Math.cos(at.angle) * at.distance).addScaledVector(bitangent, Math.sin(at.angle) * at.distance);
+        quaternion.setFromUnitVectors(yAxis, up).multiply(twist.setFromAxisAngle(yAxis, at.twist));
+        scale.setScalar(at.scale);
         mesh.setMatrixAt(i++, matrix.compose(position, quaternion, scale));
       }
     }
@@ -119,6 +139,17 @@ export function renderGrass_tick(dt: number): void {
   const t = uniforms.uTime.value * 0.05;
   const strength = uniforms.uWind.value.length();
   uniforms.uWind.value.set(Math.cos(t), Math.sin(t * 0.7) * 0.4, Math.sin(t)).setLength(strength);
+}
+
+/** Where tuft t of the n on a cell sits (angle and distance from the cell's middle), its turn and its size. */
+function renderGrass_tuft(cell: number, t: number, n: number): { angle: number; distance: number; twist: number; scale: number } {
+  const h = renderGrass_hash(cell * 4 + t);
+  return {
+    angle: ((h & 1023) / 1023) * Math.PI * 2,
+    distance: n === 1 ? 0.06 * ((h >> 10) & 3) : 0.1 + (((h >> 10) & 255) / 255) * 0.12,
+    twist: (((h >> 18) & 255) / 255) * Math.PI * 2,
+    scale: 0.75 + (((h >> 26) & 31) / 31) * 0.55,
+  };
 }
 
 function renderGrass_hash(n: number): number {

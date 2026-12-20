@@ -10,11 +10,12 @@
 // the world, and after the turn they walk straight ahead (as W would) until they change: hold S, the walker backs up,
 // turns round and walks on that way.
 // A few steps aside or back barely move the drift, so they turn nothing.
-import { config_FOLLOW, config_HOP_TICKS, config_HOP_TICKS_SLOW, config_JUMP_SPEED, config_STEP_UP, config_TURN_TICKS, config_Z_UNITS_PER_LAYER } from '../../shared/config';
+import { config_FOLLOW, config_GROUND_SNAP, config_HOP_TICKS, config_HOP_TICKS_SLOW, config_JUMP_SPEED, config_STEP_UP, config_TURN_TICKS, config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { GameState, GameStateSuit, GameStateThing } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameState_blocked, gameState_event, gameState_groundAt, gameState_moveTo } from './gameState';
+import { gamePush_collide } from './gamePush';
 import { hexGrid_carryFacing, hexGrid_closestSlot, hexGrid_wrap } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
 import { gameTrig_ONE, gameTrig_STEPS, gameTrig_cos, gameTrig_sin } from './gameTrig';
@@ -81,8 +82,11 @@ export function gameMove_walk(state: GameState, thing: GameStateThing, keys: num
     gameMove_follow(state, thing, suit, offset);
   }
   if (offset !== null && thing.cooldown === 0) {
-    if (gameMove_hop(state, thing, thing.facing + offset)) {
+    const dir = hexGrid_wrap(thing.facing + offset);
+    if (gameMove_hop(state, thing, dir)) {
       thing.cooldown = Math.abs(offset) <= 3 ? config_HOP_TICKS : config_HOP_TICKS_SLOW;
+    } else if (gamePush_collide(state, thing, hexGrid_closestSlot(state.grid, thing.cell, dir, thing.parity), dir)) {
+      gameMove_push(state, thing, offset);
     } else {
       gameMove_bump(state, thing, offset);
     }
@@ -169,6 +173,12 @@ function gameMove_bump(state: GameState, thing: GameStateThing, offset: number):
   thing.cooldown = config_HOP_TICKS_SLOW * 2;
 }
 
+/** Pushed (or broke) what was in the way: the same lunge as a bump, but no turn, so holding the key keeps pushing. */
+function gameMove_push(state: GameState, thing: GameStateThing, offset: number): void {
+  gameState_event(state, gameEvents_KIND.bump, thing.id, offset + 12);
+  thing.cooldown = config_HOP_TICKS_SLOW * 2;
+}
+
 /** The side a blocked walker turns to: its last turn's (1 left, -1 right); left when it never turned. */
 export function gameMove_turnSide(thing: GameStateThing): number {
   return thing.turnSide < 0 ? -1 : 1;
@@ -211,7 +221,8 @@ export function gameMove_grounded(state: GameState, thing: GameStateThing): bool
 }
 
 /**
- * Gravity for one thing lying in the world: rises/falls by vz, lands on what is below it.
+ * Gravity for one thing lying in the world: rises/falls by vz, lands on what is below it (at once when within
+ * config_GROUND_SNAP and not rising).
  * Returns the landing speed (z units per tick, positive) when it lands this tick, else 0.
  */
 export function gameMove_fall(state: GameState, thing: GameStateThing, gravity: number): number {
@@ -221,6 +232,13 @@ export function gameMove_fall(state: GameState, thing: GameStateThing, gravity: 
   if (thing.vz === 0 && thing.z <= below) {
     thing.z = below;
     return 0;
+  }
+  if (thing.vz <= 0 && thing.z - below <= config_GROUND_SNAP) {
+    // Close to the ground and not rising (a step down, the end of a fall): land now.
+    const impact = -thing.vz;
+    thing.z = below;
+    thing.vz = 0;
+    return impact;
   }
   thing.vz -= gravity;
   thing.z = Math.min(thing.z + thing.vz, config_Z_UNITS_PER_LAYER - 1);

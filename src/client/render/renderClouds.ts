@@ -1,10 +1,11 @@
 // @file Clouds: clusters of flattened spheres floating over the planet, drifting and casting shadows.
 //
 // Drawing only (they do not touch the rules): placed from a seed so every crew member sees the same sky.
-// Each cloud is a row of 3-6 flattened spheres (puffs). Normals are projected from a sphere around each cloud's
+// Each cloud is a row of flattened spheres (puffs; ranges in renderClouds.config.json). Normals are projected from a sphere around each cloud's
 // center (not each puff's surface), so a cloud shades as one soft, flat mass. Its own small shader tints it by the light where the cloud is: sunlight (warm near sunset), sky
 // color from below, dark at night. All clouds are one mesh (one draw call).
 import * as THREE from 'three';
+import config from './renderClouds.config.json';
 
 export interface RenderCloudsLook {
   /** How many clouds (0 = clear sky). */
@@ -14,6 +15,30 @@ export interface RenderCloudsLook {
   /** Height above the planet's radius (world units). */
   altitude: number;
   color: number;
+}
+
+/** Cloud shape ranges ([min, max]; size in world units): tuned in the parametric lab. */
+export const renderClouds_CONFIG = config as unknown as RenderCloudsConfig;
+export interface RenderCloudsConfig {
+  size: [number, number];
+  puffs: [number, number];
+  /** Each puff's radius, times the cloud's size. */
+  puffRadius: [number, number];
+  /** Puff height over its width. */
+  flatten: number;
+  /** Puff spacing along the row, how high a puff may rise and how far it may sit off the row, times the size. */
+  spacing: number;
+  rise: number;
+  depth: number;
+  /** Extra height, up to this, over the layer's altitude. */
+  altitudeSpread: number;
+}
+
+/** One cloud as built: its puffs (around its own middle), where its center sits and how it is turned. */
+interface RenderCloudsCloud {
+  puffs: { r: number; at: THREE.Vector3 }[];
+  center: THREE.Vector3;
+  turn: THREE.Quaternion;
 }
 
 /** Degrees per second the cloud shell turns. */
@@ -87,25 +112,57 @@ export function renderClouds_build(parent: THREE.Object3D, radius: number, look:
   const renderClouds_rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   uniforms.uColor.value.set(look.color);
 
-  const sphere = new THREE.IcosahedronGeometry(1, DETAIL);
-  const base = sphere.getAttribute('position');
-  const perPuff = base.count;
-  // Each cloud: a row of 3-6 flattened spheres (puffs), the same layout as the first clouds.
-  const clouds = Array.from({ length: look.count }, () => {
-    const size = 0.7 + renderClouds_rand() * 1.1;
-    const count = 3 + Math.floor(renderClouds_rand() * 4);
-    const puffs = Array.from({ length: count }, (_, k) => {
-      const r = size * (0.45 + renderClouds_rand() * 0.4);
-      const at = new THREE.Vector3((k - count / 2) * size * 0.55, renderClouds_rand() * size * 0.25, (renderClouds_rand() - 0.5) * size * 0.6);
-      return { r, at };
-    });
+  const c = renderClouds_CONFIG;
+  // Each cloud: a row of flattened spheres (puffs).
+  const clouds = Array.from({ length: look.count }, (): RenderCloudsCloud => {
+    const size = c.size[0] + renderClouds_rand() * (c.size[1] - c.size[0]);
+    const puffs = renderClouds_puffs(size, c.puffs[0] + Math.floor(renderClouds_rand() * (c.puffs[1] - c.puffs[0] + 1)), renderClouds_rand, c);
     const up = new THREE.Vector3(renderClouds_rand() * 2 - 1, renderClouds_rand() * 2 - 1, renderClouds_rand() * 2 - 1).normalize();
-    const center = up.clone().multiplyScalar(radius + look.altitude + renderClouds_rand() * 1.5);
+    const center = up.clone().multiplyScalar(radius + look.altitude + renderClouds_rand() * c.altitudeSpread);
     const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up)
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), renderClouds_rand() * Math.PI * 2));
     return { puffs, center, turn };
   });
-  const total = clouds.reduce((sum, c) => sum + c.puffs.length, 0) * perPuff;
+  group = new THREE.Group();
+  group.add(renderClouds_mesh(clouds, c));
+  axis = new THREE.Vector3(renderClouds_rand() - 0.5, 1, renderClouds_rand() - 0.5).normalize();
+  parent.add(group);
+}
+
+/**
+ * One cloud standing alone (parametric lab): `size` world units, `puffs` puffs, the rest drawn from the seed.
+ * Its origin is its bottom middle; lit by renderClouds_setLight as if the sky were straight above.
+ */
+export function renderClouds_one(seed: number, size: number, puffs: number, c: RenderCloudsConfig = renderClouds_CONFIG): THREE.Object3D {
+  let s = (Math.abs(seed) % 2147483646) + 1;
+  const renderClouds_rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  // The shader takes "up" from the mesh's origin to the cloud's center, so the origin sits far below it.
+  const far = 1000;
+  const cloud: RenderCloudsCloud = { puffs: renderClouds_puffs(size, puffs, renderClouds_rand, c), center: new THREE.Vector3(0, far, 0), turn: new THREE.Quaternion() };
+  const mesh = renderClouds_mesh([cloud], c);
+  mesh.position.y = -far + size * c.puffRadius[1] * c.flatten;
+  mesh.name = 'cloud';
+  const holder = new THREE.Group();
+  holder.add(mesh);
+  return holder;
+}
+
+/** A cloud's puffs in a row, each a random size, height and offset. */
+function renderClouds_puffs(size: number, count: number, rand: () => number, c: RenderCloudsConfig): RenderCloudsCloud['puffs'] {
+  return Array.from({ length: count }, (_, k) => {
+    const r = size * (c.puffRadius[0] + rand() * (c.puffRadius[1] - c.puffRadius[0]));
+    const at = new THREE.Vector3((k - count / 2) * size * c.spacing, rand() * size * c.rise, (rand() - 0.5) * size * c.depth);
+    return { r, at };
+  });
+}
+
+/** All the given clouds as one mesh (one draw call) with the cloud shader. */
+function renderClouds_mesh(clouds: RenderCloudsCloud[], c: RenderCloudsConfig): THREE.Mesh {
+  const sphere = new THREE.IcosahedronGeometry(1, DETAIL);
+  const base = sphere.getAttribute('position');
+  const perPuff = base.count;
+  const flatten = c.flatten;
+  const total = clouds.reduce((sum, cl) => sum + cl.puffs.length, 0) * perPuff;
   const positions = new Float32Array(total * 3);
   const normals = new Float32Array(positions.length);
   const centers = new Float32Array(positions.length);
@@ -119,7 +176,7 @@ export function renderClouds_build(parent: THREE.Object3D, radius: number, look:
     for (const puff of cloud.puffs) {
       for (let v = 0; v < perPuff; v++) {
         d.fromBufferAttribute(base, v);
-        p.set(d.x * puff.r, d.y * puff.r * 0.6, d.z * puff.r).add(puff.at);
+        p.set(d.x * puff.r, d.y * puff.r * flatten, d.z * puff.r).add(puff.at);
         // Normal projected from a sphere around the cloud's center: soft and flat, no bumps shown.
         n.copy(p).sub(mid).normalize().applyQuaternion(cloud.turn);
         p.applyQuaternion(cloud.turn).add(cloud.center);
@@ -138,10 +195,7 @@ export function renderClouds_build(parent: THREE.Object3D, radius: number, look:
   geometry.computeBoundingSphere();
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader }));
   mesh.castShadow = true;
-  group = new THREE.Group();
-  group.add(mesh);
-  axis = new THREE.Vector3(renderClouds_rand() - 0.5, 1, renderClouds_rand() - 0.5).normalize();
-  parent.add(group);
+  return mesh;
 }
 
 /** Each frame: the clouds drift around the planet. */

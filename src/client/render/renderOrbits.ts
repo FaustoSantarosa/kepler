@@ -1,0 +1,123 @@
+// @file The solar system drawn smoothly: body positions, the planet's spin and the flying ship, in floats between ticks.
+//
+// The game moves bodies once per tick (worldSystem_position, in z units) and turns the planet in 1/4096-turn steps;
+// drawn as is, the sun, shadows and bodies would step. Here the same orbits are computed in floats at a fractional
+// tick, so they glide. They match the game's integer positions to well under a unit; only drawing uses these.
+import * as THREE from 'three';
+import { config_Z_UNIT_SIZE } from '../../shared/config';
+import type { RenderSkyInput } from './renderSky';
+import { renderSky_surface, renderSky_trueScale } from './renderSky';
+import type { RenderWorldSky, RenderWorldVec3 } from './renderWorld';
+
+/** One body's orbit, as the game hands it over (integers; same meaning as worldSystem). */
+export interface RenderOrbitsBody {
+  index: number;
+  parent: number;
+  orbitRadius: number;
+  orbitTicks: number;
+  orbitPhase: number;
+  dayTicks: number;
+  tilt: number;
+  size: number;
+  color: number;
+  isStar: boolean;
+  name: string;
+  gone: boolean;
+}
+
+export interface RenderOrbitsInput {
+  here: number;
+  bodies: RenderOrbitsBody[];
+}
+
+/** Game ticks per second (the clock runs between them). */
+const TICK_HZ = 20;
+const TURN = Math.PI * 2;
+/** z units per world unit (ship coordinates are in z units). */
+const Z_PER_UNIT = 1 / config_Z_UNIT_SIZE;
+
+/** The drawing clock: the last game tick seen, and seconds since it arrived. */
+const clock = { tick: -1, since: 0 };
+
+/**
+ * The fractional tick to draw at: the latest tick plus the time since it arrived, never more than one tick ahead
+ * (a late tick, or a hidden tab, holds instead of running away).
+ */
+export function renderOrbits_tick(tick: number, dt: number): number {
+  if (tick !== clock.tick) {
+    clock.tick = tick;
+    clock.since = 0;
+  } else clock.since += dt;
+  return tick + Math.min(1, clock.since * TICK_HZ);
+}
+
+/** Angle (radians) after t ticks for something turning once every `period` ticks from `phase` (1/4096 turns). */
+function renderOrbits_angle(t: number, period: number, phase: number): number {
+  if (period <= 0) return (phase / 4096) * TURN;
+  return ((phase + ((t % period) * 4096) / period) / 4096) * TURN;
+}
+
+/** A body's position (world units, star at the origin) at a fractional tick. */
+export function renderOrbits_position(input: RenderOrbitsInput, index: number, t: number): RenderWorldVec3 {
+  const body = input.bodies[index];
+  if (!body || body.parent < 0) return [0, 0, 0];
+  const base = renderOrbits_position(input, body.parent, t);
+  const a = renderOrbits_angle(t, body.orbitTicks, body.orbitPhase);
+  const x = Math.cos(a) * body.orbitRadius;
+  const z = Math.sin(a) * body.orbitRadius;
+  return [base[0] + x, base[1] + (z * body.tilt) / 12, base[2] + z];
+}
+
+/** The current planet's spin (radians) at a fractional tick. */
+function renderOrbits_spin(input: RenderOrbitsInput, t: number): number {
+  const body = input.bodies[input.here];
+  return body ? renderOrbits_angle(t, body.dayTicks, body.orbitPhase) : 0;
+}
+
+/** Turns a system-frame offset from the planet into the planet's frame (spin undone), as gameView did. */
+function renderOrbits_unspin(x: number, y: number, z: number, spin: number): RenderWorldVec3 {
+  const cos = Math.cos(spin);
+  const sin = Math.sin(spin);
+  return [x * cos + z * sin, y, z * cos - x * sin];
+}
+
+/**
+ * The sky at tick t. On the ground (frameTick null) the surface stays still and the sky turns. Flying, the frame is the
+ * planet's at frameTick (it stops turning) and bodies are shown at true scale.
+ */
+export function renderOrbits_sky(input: RenderOrbitsInput, t: number, frameTick: number | null): RenderWorldSky {
+  if (input.bodies.length === 0) return renderSky_surface({ sun: [8000, 11000, 6000], bodies: [] });
+  const origin = renderOrbits_position(input, input.here, t);
+  const spin = renderOrbits_spin(input, frameTick ?? t);
+  const sky: RenderSkyInput = { sun: [0, 16384, 0], bodies: [] };
+  for (const body of input.bodies) {
+    if (body.index === input.here || body.gone) continue;
+    const p = renderOrbits_position(input, body.index, t);
+    const local = renderOrbits_unspin(p[0] - origin[0], p[1] - origin[1], p[2] - origin[2], spin);
+    if (body.isStar) sky.sun = local;
+    sky.bodies.push({ position: local, size: body.size, color: body.color, isStar: body.isStar, name: body.name });
+  }
+  return frameTick === null ? renderSky_surface(sky) : renderSky_trueScale(sky);
+}
+
+/** Flying: how far (radians about Y) the planet left behind has turned since frameTick; the planet frame turns by it. */
+export function renderOrbits_turn(input: RenderOrbitsInput, t: number, frameTick: number): number {
+  return renderOrbits_spin(input, frameTick) - renderOrbits_spin(input, t);
+}
+
+/**
+ * The flying ship drawn at tick t, in the planet's frame (world units), from its system position (z units) and nose
+ * (unit vector, system frame). Its local +Y (a rocket's nose) lies along the nose and its +Z (the belly) points down
+ * the frame's -Y, so "up" for the camera is the system's up.
+ */
+export function renderOrbits_ship(input: RenderOrbitsInput, t: number, system: THREE.Vector3, nose: THREE.Vector3): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
+  const origin = renderOrbits_position(input, input.here, t);
+  const spin = renderOrbits_spin(input, t);
+  const p = renderOrbits_unspin(system.x - origin[0] * Z_PER_UNIT, system.y - origin[1] * Z_PER_UNIT, system.z - origin[2] * Z_PER_UNIT, spin);
+  const h = renderOrbits_unspin(nose.x, 0, nose.z, spin);
+  const position = new THREE.Vector3(p[0], p[1], p[2]).divideScalar(Z_PER_UNIT);
+  const forward = new THREE.Vector3(h[0], 0, h[2]).normalize();
+  const belly = new THREE.Vector3(0, -1, 0);
+  const side = new THREE.Vector3().crossVectors(forward, belly);
+  return { position, quaternion: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, forward, belly)) };
+}

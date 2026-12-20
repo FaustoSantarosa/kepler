@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { RenderActorAction } from './renderActor';
 import { renderActor_setNight } from './renderActor';
+import { renderLight_aim, renderLight_create, renderLight_daylight, renderLight_surface } from './renderLight';
 import type { RenderBubblesBubble } from './renderBubbles';
 import { renderBubbles_init, renderBubbles_update } from './renderBubbles';
 import type { RenderCloudsLook } from './renderClouds';
@@ -13,8 +14,11 @@ import { renderGrass_field, renderGrass_groundTint, renderGrass_setWind, renderG
 import type { RenderShapesLook } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_build } from './renderTerrain';
+import { renderCells_setThings, renderCells_setWorld } from './renderCells';
 import { renderCamera_follow, renderCamera_setSpace, renderCamera_space, renderCamera_worldPose } from './renderCamera';
 import { renderMarkers_init, renderMarkers_update } from './renderMarkers';
+import type { RenderOrbitsInput } from './renderOrbits';
+import { renderOrbits_ship, renderOrbits_sky, renderOrbits_tick, renderOrbits_turn } from './renderOrbits';
 import type { RenderMarkersBody } from './renderMarkers';
 import type { RenderThingsThing } from './renderThings';
 import { renderThings_get, renderThings_init, renderThings_play, renderThings_setFirstNeighbors, renderThings_setLooks, renderThings_update } from './renderThings';
@@ -55,7 +59,10 @@ export interface RenderWorldFrame {
   things: readonly RenderThingsThing[];
   /** Thing id the camera follows (0 = show the whole planet). */
   followId: number;
-  sky: RenderWorldSky | null;
+  /** The game tick the things are from; the sky and the flying ship are drawn between it and the next. */
+  tick?: number;
+  /** The solar system (sun, bodies, the planet's spin); null = a fixed sun, no bodies. */
+  orbits?: RenderOrbitsInput | null;
   /** With no followed thing: where the camera looks from (radians, world units). Default: front, 4 radii away. */
   overview?: { yaw: number; pitch: number; distance: number };
   /** NPC speech shown above things. */
@@ -64,11 +71,11 @@ export interface RenderWorldFrame {
   actions?: readonly RenderWorldAction[];
   /**
    * Space view (flying aboard the ship): black sky, far bodies at true scale with labels, the ship's heading line,
-   * camera behind the ship's nose. The sky is then given in a frame that does not spin; `turn` (radians about Y) turns
-   * the planet left behind, its things and clouds into that frame.
+   * camera behind the ship's nose. Everything is drawn in the planet's frame at `frameTick` (take-off), which does not
+   * spin: the planet left behind, its things and clouds turn instead.
    */
   space?: boolean;
-  turn?: number;
+  frameTick?: number;
 }
 
 export type RenderWorldThing = RenderThingsThing;
@@ -107,18 +114,7 @@ export function renderWorld_create(container: HTMLElement): void {
   scene.background = new THREE.Color(0x0b1026);
   camera = new THREE.PerspectiveCamera(60, 1, 0.05, 4000);
   camera.position.set(0, 0, 40);
-  ambient = new THREE.HemisphereLight(0xbfd8ff, 0x203040, 0.9);
-  sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
-  sun.position.set(30, 40, 20);
-  // One shadow-casting light (shadows are the expensive part): a box that follows the viewer.
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = sun.shadow.camera.bottom = -SHADOW_HALF_SIZE;
-  sun.shadow.camera.right = sun.shadow.camera.top = SHADOW_HALF_SIZE;
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 140;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.03;
+  ({ sun, ambient } = renderLight_create(SHADOW_HALF_SIZE));
   scene.add(ambient, sun, sun.target);
   frameGroup = new THREE.Group();
   thingsGroup = new THREE.Group();
@@ -145,14 +141,19 @@ export function renderWorld_setScene(world: RenderWorldScene): void {
   renderThings_init(thingsGroup, world);
   renderThings_setFirstNeighbors(world.firstNeighbor);
   renderThings_setLooks(world.looks);
+  renderCells_setWorld(world, world.looks);
 }
 
 export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   renderWorld_adapt(dt);
   renderCamera_setSpace(camera, !!frame.space);
-  frameGroup.rotation.y = frame.space ? (frame.turn ?? 0) : 0;
+  const t = renderOrbits_tick(frame.tick ?? 0, dt);
+  const orbits = frame.orbits ?? null;
+  const frameTick = frame.space && orbits ? (frame.frameTick ?? frame.tick ?? 0) : null;
+  frameGroup.rotation.y = orbits && frameTick !== null ? renderOrbits_turn(orbits, t, frameTick) : 0;
   frameGroup.updateMatrixWorld(true);
-  renderThings_update(frame.things, dt);
+  renderCells_setThings(frame.things);
+  renderThings_update(frame.things, dt, orbits ? (system, nose) => renderOrbits_ship(orbits, t, system, nose) : null);
   for (const a of frame.actions ?? []) renderThings_play(a.thingId, a.action, a.angle);
   renderGrass_tick(dt);
   renderClouds_update(dt);
@@ -160,8 +161,8 @@ export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   const view = followed ? renderCamera_worldPose(followed, thingsGroup) : undefined;
   const blend = 1 - Math.exp(-8 * dt);
   if (frame.space && view && followed?.userData.flying) renderCamera_space(camera, view, blend, dt);
-  else renderCamera_follow(camera, followed, view, blend, dt, frame.overview ?? null, radius, [thingsGroup, ...(planetGroup ? [planetGroup] : [])]);
-  renderWorld_updateSky(frame.sky, view?.position, !!frame.space);
+  else renderCamera_follow(camera, followed, view, blend, dt, frame.overview ?? null, radius, thingsGroup);
+  renderWorld_updateSky(orbits ? renderOrbits_sky(orbits, t, frameTick) : null, view?.position, !!frame.space);
   stars.position.copy(camera.position); // the star field is "infinitely" far: it moves with the eye
   renderMarkers_update(
     frame.space ? spaceBodies : [],
@@ -182,14 +183,7 @@ function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Vector3
   // The shadow box sits on the viewer (or the whole planet in the overview), the light far up the sun's direction.
   const focus = viewer ? viewer.clone() : new THREE.Vector3();
   const half = viewer ? SHADOW_HALF_SIZE : radius * 1.3;
-  const shadowCamera = sun.shadow.camera;
-  if (shadowCamera.right !== half) {
-    shadowCamera.left = shadowCamera.bottom = -half;
-    shadowCamera.right = shadowCamera.top = half;
-    shadowCamera.updateProjectionMatrix();
-  }
-  sun.target.position.copy(focus);
-  sun.position.copy(focus).addScaledVector(sunDir, 70);
+  renderLight_aim({ sun, ambient }, sunDir, focus, half);
   if (space) {
     // Out of the air: black sky, every star, full sunlight on whatever faces the star.
     (scene.background as THREE.Color).copy(spaceColor);
@@ -199,12 +193,9 @@ function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Vector3
     (stars.material as THREE.PointsMaterial).opacity = 1;
   } else {
     const up = viewer ? viewer.clone().normalize() : camera.position.clone().normalize();
-    const daylight = THREE.MathUtils.clamp(up.dot(sunDir) * 3 + 0.3, 0, 1);
-    (scene.background as THREE.Color).copy(nightColor).lerp(skyColor, daylight);
+    const daylight = renderLight_daylight(up, sunDir);
     // At night the crew's helmet lamps are the main lights (renderActor); sky and sun stay faint.
-    sun.intensity = 0.05 + 2.3 * daylight;
-    ambient.intensity = 0.3 + 0.65 * daylight;
-    renderActor_setNight(1 - daylight);
+    renderLight_surface({ sun, ambient }, daylight, scene.background as THREE.Color, skyColor, nightColor);
     (stars.material as THREE.PointsMaterial).opacity = 1 - daylight;
   }
 

@@ -2,5 +2,9 @@ node_modules/
 dist/
 *.log
 .DS_Store
-# Local-only dev dashboard, tasks and settings (see dev/README.md, which is also local)
+# Everything that is not the game itself is local only (decision 0015, kept in dev/docs/decisions/):
+# docs, labs, checks, dashboard, tasks, notes, hooks, AI notes, editor and tool settings.
 dev/
+CLAUDE.md
+.claude/
+.editorconfig

@@ -1,4 +1,0 @@
-#!/bin/sh
-# Blocks a commit if types fail, a layer rule is broken, a name lacks its file prefix,
-# or docs/CODEMAP.generated.md is out of date. Fix with: npm run codemap
-npm run check

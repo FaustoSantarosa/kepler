@@ -9,7 +9,7 @@
 //   &fps         show frames per second, the slowest frame and the render scale in a corner
 //
 // To add a flag: add a field to UrlFlags, read it in urlFlags_read, list it here and in
-// docs/TESTING.md, then use it where it matters (appSession.ts decides what each flag does).
+// dev/docs/TESTING.md, then use it where it matters (appSession.ts decides what each flag does).
 // Flags combine: ?solo&otherFlag
 
 export interface UrlFlags {

@@ -126,9 +126,9 @@ export function gameShip_tick(state: GameState): void {
   for (const body of state.system.bodies) {
     if (h.destroyed & (1 << body.index)) continue; // exploded: gone
     const p = worldSystem_position(state.system, body.index, tick);
-    const dx = p[0] * 64 - h.shipX;
-    const dy = p[1] * 64 - h.shipY;
-    const dz = p[2] * 64 - h.shipZ;
+    const dx = p[0] - h.shipX;
+    const dy = p[1] - h.shipY;
+    const dz = p[2] - h.shipZ;
     const d2 = dx * dx + dy * dy + dz * dz;
     const d = Math.max(1, Math.floor(Math.sqrt(d2)));
     const radius = gameShip_radius(body.kind, body.size);
@@ -178,13 +178,13 @@ function gameShip_takeOff(state: GameState, ship: GameStateThing): void {
   const next = worldSystem_position(state.system, body, tick + 1);
   const up = gameTravel_bodyPoint(state, body, ship.cell, tick); // unit direction × ONE, system frame
   const radius = gameShip_radius('planet', state.system.bodies[body].size) + gameShip_TUNING.launchHeight;
-  h.shipX = center[0] * 64 + Math.trunc((up[0] * radius) / gameTrig_ONE);
-  h.shipY = center[1] * 64 + Math.trunc((up[1] * radius) / gameTrig_ONE);
-  h.shipZ = center[2] * 64 + Math.trunc((up[2] * radius) / gameTrig_ONE);
+  h.shipX = center[0] + Math.trunc((up[0] * radius) / gameTrig_ONE);
+  h.shipY = center[1] + Math.trunc((up[1] * radius) / gameTrig_ONE);
+  h.shipZ = center[2] + Math.trunc((up[2] * radius) / gameTrig_ONE);
   const s = gameShip_TUNING.launchSpeed;
-  h.shipVX = (next[0] - center[0]) * 64 + Math.trunc((up[0] * s) / gameTrig_ONE);
-  h.shipVY = (next[1] - center[1]) * 64 + Math.trunc((up[1] * s) / gameTrig_ONE);
-  h.shipVZ = (next[2] - center[2]) * 64 + Math.trunc((up[2] * s) / gameTrig_ONE);
+  h.shipVX = (next[0] - center[0]) + Math.trunc((up[0] * s) / gameTrig_ONE);
+  h.shipVY = (next[1] - center[1]) + Math.trunc((up[1] * s) / gameTrig_ONE);
+  h.shipVZ = (next[2] - center[2]) + Math.trunc((up[2] * s) / gameTrig_ONE);
   h.shipMode = 1;
   gameState_event(state, gameEvents_KIND.say, ship.id, gameShip_PHRASE.takeOff);
 }
@@ -193,13 +193,13 @@ function gameShip_takeOff(state: GameState, ship: GameStateThing): void {
 function gameShip_touchDown(state: GameState, ship: GameStateThing, body: number, center: [number, number, number]): void {
   const h = state.header;
   const next = worldSystem_position(state.system, body, h.tick + 1);
-  const rvx = h.shipVX - (next[0] - center[0]) * 64;
-  const rvy = h.shipVY - (next[1] - center[1]) * 64;
-  const rvz = h.shipVZ - (next[2] - center[2]) * 64;
+  const rvx = h.shipVX - (next[0] - center[0]);
+  const rvy = h.shipVY - (next[1] - center[1]);
+  const rvz = h.shipVZ - (next[2] - center[2]);
   const speed = Math.floor(Math.sqrt(rvx * rvx + rvy * rvy + rvz * rvz));
   h.shipMode = 0;
   h.shipVX = h.shipVY = h.shipVZ = 0;
-  gameTravel_land(state, ship, body, [h.shipX - center[0] * 64, h.shipY - center[1] * 64, h.shipZ - center[2] * 64]);
+  gameTravel_land(state, ship, body, [h.shipX - center[0], h.shipY - center[1], h.shipZ - center[2]]);
   if (speed > gameShip_TUNING.safeLanding) gameRules_damage(state, ship, Math.min(ship.health - 1, Math.floor((speed - gameShip_TUNING.safeLanding) / 48) + 1), 0);
   gameState_event(state, gameEvents_KIND.say, ship.id, gameShip_PHRASE.landed);
 }
@@ -222,9 +222,9 @@ function gameShip_awayFromNearest(state: GameState): [number, number, number] {
   let bestD2 = Infinity;
   for (const body of state.system.bodies) {
     const p = worldSystem_position(state.system, body.index, h.tick);
-    const dx = h.shipX - p[0] * 64;
-    const dy = h.shipY - p[1] * 64;
-    const dz = h.shipZ - p[2] * 64;
+    const dx = h.shipX - p[0];
+    const dy = h.shipY - p[1];
+    const dz = h.shipZ - p[2];
     const d2 = dx * dx + dy * dy + dz * dz;
     if (d2 >= bestD2) continue;
     bestD2 = d2;

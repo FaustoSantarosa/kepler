@@ -1,6 +1,6 @@
 // @file Crew rooms as pure data: members, host, phase, joining, leaving, rejoining. Knows nothing about sockets or time.
 //
-// Rules (see docs/decisions/0004-crews-and-host-handover.md):
+// Rules (see dev/docs/decisions/0004-crews-and-host-handover.md):
 // - Leaving on purpose in the waiting room removes you. Leaving or disconnecting in flight keeps your seat (idle character).
 // - Disconnecting in the waiting room keeps your seat for config_OFFLINE_GRACE_MS so a page refresh rejoins you.
 // - If the host is not online, the earliest online member becomes host. A returning host is not host again.

@@ -3,7 +3,7 @@
 //
 // Bodies never need to be sent: every browser computes them from the seed and the tick (worldSystem_position).
 import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRandom';
-import { gameTrig_ONE, gameTrig_angleAt, gameTrig_cos, gameTrig_sin } from './gameTrig';
+import { gameTrig_ONE, gameTrig_angleAt, gameTrig_angleAtFine, gameTrig_cosFine, gameTrig_sinFine } from './gameTrig';
 
 export type WorldSystemAir = 'none' | 'oxygen' | 'methane' | 'co2' | 'nitrogen';
 
@@ -81,16 +81,27 @@ export function worldSystem_generate(seed: number): WorldSystem {
   return { bodies, landing: candidates[pick(candidates.length)].index };
 }
 
-/** Position (world units, star at the origin) of a body at a tick. Integers. */
+/**
+ * Position of a body at a tick, in z units (1/64 world unit; star at the origin). Integers. The orbit angle is fine
+ * (gameTrig_angleAtFine), so bodies move a little every tick instead of jumping a table step every few seconds.
+ */
 export function worldSystem_position(system: WorldSystem, index: number, tick: number): [number, number, number] {
   const body = system.bodies[index];
   if (body.parent < 0) return [0, 0, 0];
   const base = worldSystem_position(system, body.parent, tick);
-  const angle = gameTrig_angleAt(tick, body.orbitTicks, body.orbitPhase);
-  const x = Math.floor((gameTrig_cos(angle) * body.orbitRadius) / gameTrig_ONE);
-  const z = Math.floor((gameTrig_sin(angle) * body.orbitRadius) / gameTrig_ONE);
-  const tilt = (body.index % 3) - 1; // small out-of-plane offsets so orbits don't all overlap in the sky
-  return [base[0] + x, base[1] + Math.floor((z * tilt) / 12), base[2] + z];
+  const angle = gameTrig_angleAtFine(tick, body.orbitTicks, body.orbitPhase);
+  const radius = body.orbitRadius * worldSystem_Z_PER_UNIT;
+  const x = Math.floor((gameTrig_cosFine(angle) * radius) / gameTrig_ONE);
+  const z = Math.floor((gameTrig_sinFine(angle) * radius) / gameTrig_ONE);
+  return [base[0] + x, base[1] + Math.floor((z * worldSystem_tilt(index)) / 12), base[2] + z];
+}
+
+/** z units per world unit (positions are in z units). */
+export const worldSystem_Z_PER_UNIT = 64;
+
+/** A body's small out-of-plane offset (y += z × tilt / 12), so orbits don't all overlap in the sky. */
+export function worldSystem_tilt(index: number): number {
+  return (index % 3) - 1;
 }
 
 /** The planet's spin angle (1/4096 turns) at a tick: day and night. */

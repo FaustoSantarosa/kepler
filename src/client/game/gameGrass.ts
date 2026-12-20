@@ -6,6 +6,7 @@
 import type { GameState } from './gameState';
 import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRandom';
 import { worldPlanet_MATERIAL } from './worldPlanet';
+import config from './gameGrass.config.json';
 
 /** One kind of grass on a planet. Lengths in hundredths of a world unit (width in thousandths). */
 export interface GameGrassKind {
@@ -56,15 +57,17 @@ export interface GameGrassField {
   count: Uint8Array;
 }
 
-/** Archetypes: [blades, height, width, spread, lean, bend, stiffness, perCell] as [min, max] ranges. */
-const ARCHETYPES: [number, number][][] = [
-  /* meadow */ [[7, 12], [22, 40], [25, 40], [6, 14], [8, 20], [5, 30], [30, 60], [2, 3]],
-  /* reeds  */ [[3, 6], [80, 130], [18, 30], [3, 8], [2, 10], [0, 15], [60, 90], [1, 1]],
-  /* tuft   */ [[10, 16], [10, 20], [45, 70], [8, 16], [10, 25], [10, 40], [50, 80], [2, 3]],
-  /* fern   */ [[5, 9], [35, 60], [30, 50], [4, 10], [25, 45], [55, 95], [20, 45], [1, 2]],
-  /* spikes */ [[3, 6], [15, 35], [20, 35], [3, 7], [0, 6], [0, 5], [80, 100], [2, 3]],
-  /* bush   */ [[12, 18], [45, 75], [35, 55], [14, 22], [15, 35], [20, 50], [35, 65], [1, 1]],
-];
+/** Ranges ([min, max]) the kinds are drawn from: per archetype, then for every kind. Tuned in the parametric lab. */
+export const gameGrass_CONFIG = config as unknown as GameGrassConfig;
+
+/** Archetype fields in the order their random salts were first given (keep it: same seed, same grass). */
+const ARCHETYPE_FIELDS = ['blades', 'height', 'width', 'spread', 'lean', 'bend', 'stiffness', 'perCell'] as const;
+
+export type GameGrassRange = [number, number];
+export interface GameGrassConfig {
+  archetypes: Record<string, Record<(typeof ARCHETYPE_FIELDS)[number], GameGrassRange>>;
+  kind: Record<'levelsPointed' | 'levels' | 'hueShift' | 'sat' | 'light' | 'tipEvery' | 'tipSize' | 'tipHue' | 'tipSat' | 'tipLight' | 'tipShine' | 'chance', GameGrassRange>;
+}
 
 /** Size of a patch of one kind, in grid position units (a unit sphere is ±hexGrid_SCALE = 65536). */
 const PATCH = 20000;
@@ -83,13 +86,16 @@ export function gameGrass_kinds(state: GameState): GameGrassKind[] {
   const count = 1 + gameGrass_roll(3, 1);
   const baseHue = ((((100 + p.hue) >> 1) % 360) + 360) % 360; // green on Earth-like hues, toward the planet's own elsewhere
   const kinds: GameGrassKind[] = [];
+  const archetypes = Object.values(gameGrass_CONFIG.archetypes);
+  const c = gameGrass_CONFIG.kind;
+  const gameGrass_in = (r: GameGrassRange, salt: number) => gameGrass_range(r[0], r[1], salt);
   for (let k = 0; k < count; k++) {
     const s = 10 + k * 40;
-    const a = ARCHETYPES[gameGrass_roll(ARCHETYPES.length, s)];
-    const gameGrass_pick = (i: number) => gameGrass_range(a[i][0], a[i][1], s + 1 + i);
+    const a = archetypes[gameGrass_roll(archetypes.length, s)];
+    const gameGrass_pick = (i: number) => gameGrass_in(a[ARCHETYPE_FIELDS[i]], s + 1 + i);
     const tipShape = gameGrass_roll(10, s + 12) < 4 ? 0 : 1 + gameGrass_roll(4, s + 13);
     const profile = gameGrass_roll(4, s + 25);
-    const levels = profile === 0 ? gameGrass_range(2, 4, s + 26) : gameGrass_range(3, 6, s + 26);
+    const levels = profile === 0 ? gameGrass_in(c.levelsPointed, s + 26) : gameGrass_in(c.levels, s + 26);
     const blades = gameGrass_pick(0);
     // Triangles per tuft = blades × (2 × levels − 1): detailed kinds get fewer tufts per cell.
     const perCell = Math.min(gameGrass_pick(7), Math.max(1, Math.floor(180 / (blades * (2 * levels - 1)))));
@@ -101,18 +107,18 @@ export function gameGrass_kinds(state: GameState): GameGrassKind[] {
       shapeSeed: gameGrass_range(1, 1_000_000, s + 9),
       blades, height: gameGrass_pick(1), width: gameGrass_pick(2), levels, profile,
       spread: gameGrass_pick(3), lean: gameGrass_pick(4), bend: gameGrass_pick(5), stiffness: gameGrass_pick(6), perCell,
-      hue: (baseHue + gameGrass_range(-45, 45, s + 10) + 360) % 360,
-      sat: gameGrass_range(30, 70, s + 11),
-      light: gameGrass_range(28, 52, s + 17),
+      hue: (baseHue + gameGrass_in(c.hueShift, s + 10) + 360) % 360,
+      sat: gameGrass_in(c.sat, s + 11),
+      light: gameGrass_in(c.light, s + 17),
       tipShape,
-      tipEvery: tipShape === 0 ? 0 : gameGrass_range(10, 60, s + 18),
-      tipSize: gameGrass_range(3, 7, s + 19),
-      tipHue: gameGrass_range(0, 359, s + 20),
-      tipSat: gameGrass_range(30, 90, s + 21),
-      tipLight: gameGrass_range(40, 72, s + 22),
-      tipShine: gameGrass_range(0, 100, s + 23),
+      tipEvery: tipShape === 0 ? 0 : gameGrass_in(c.tipEvery, s + 18),
+      tipSize: gameGrass_in(c.tipSize, s + 19),
+      tipHue: gameGrass_in(c.tipHue, s + 20),
+      tipSat: gameGrass_in(c.tipSat, s + 21),
+      tipLight: gameGrass_in(c.tipLight, s + 22),
+      tipShine: gameGrass_in(c.tipShine, s + 23),
       grounds,
-      chance: gameGrass_range(4, 8, s + 24),
+      chance: gameGrass_in(c.chance, s + 24),
     });
   }
   return kinds;

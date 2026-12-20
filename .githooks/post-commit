@@ -1,3 +1,0 @@
-#!/bin/sh
-# Refreshes the local dev dashboard (dev/status.html) after every commit. Never blocks a commit.
-node scripts/devStatus.mjs --no-fetch --quiet || true

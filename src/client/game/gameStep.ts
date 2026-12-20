@@ -6,6 +6,7 @@ import type { GameState, GameStateThing } from './gameState';
 import { gameControls_apply } from './gameControls';
 import { gameEvents_KIND } from './gameEvents';
 import { gameMove_fall, gameMove_hop, gameMove_walk } from './gameMove';
+import { gamePush_collide, gamePush_tick } from './gamePush';
 import { gameHands_hit } from './gameHands';
 import { hexGrid_closestSlot } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
@@ -32,6 +33,7 @@ export function gameStep_tick(state: GameState): void {
   const planets = gamePlanets_simulated(state);
   for (const body of planets) {
     gamePlanets_enter(state, body);
+    gamePush_tick(state); // pushes from last tick's collisions, before anyone walks
     gameStep_players(state);
   }
   for (const player of state.players.values()) player.prevKeys = player.keys;
@@ -98,6 +100,8 @@ function gameStep_fly(state: GameState, thing: GameStateThing): void {
       if (thrower) gameHands_hit(state, thrower, victim, thingTypes_get(thing.type).hitDamage);
       else gameRules_damage(state, victim, thingTypes_get(thing.type).hitDamage, 0);
     }
+    // And pushes what it hit when at least as heavy (to confirm after testing: damage + push both).
+    if (state.things.has(thing.id)) gamePush_collide(state, thing, slot, thing.facing);
     thing.flight = 0;
     return;
   }

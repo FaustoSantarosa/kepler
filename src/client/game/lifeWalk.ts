@@ -6,6 +6,7 @@ import type { GameState, GameStateThing } from './gameState';
 import { gameState_blocked, gameState_event, gameState_groundAt, gameState_moveTo } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameMove_tooHigh, gameMove_turnSide } from './gameMove';
+import { gamePush_collide } from './gamePush';
 import { hexGrid_carryFacing, hexGrid_closestSlot, hexGrid_distance2, hexGrid_neighborAngle, hexGrid_wrap } from './hexGrid';
 import type { LifeSpeciesDef } from './lifeSpecies';
 import { lifePlace_FLY_HEIGHT, lifePlace_fits } from './lifePlace';
@@ -19,6 +20,10 @@ const FOLLOW_HOPS = 48;
  */
 export function lifeWalk_step(state: GameState, thing: GameStateThing, species: LifeSpeciesDef | undefined, toward: number, sign: 1 | -1): void {
   if (toward === thing.cell && sign > 0) return;
+  if (thing.cooldown > 0) {
+    thing.cooldown = 0; // was pushed: skips this act
+    return;
+  }
   if (thing.following > 0 && lifeWalk_follow(state, thing, species, toward, sign)) return;
   const grid = state.grid;
   const count = grid.neighborCount[thing.cell];
@@ -79,6 +84,7 @@ function lifeWalk_follow(state: GameState, thing: GameStateThing, species: LifeS
     return true;
   }
   gameState_event(state, gameEvents_KIND.bump, thing.id, 12); // straight ahead (offset 0 + 12)
+  if (gamePush_collide(state, thing, ahead, thing.facing)) return true; // pushes what is ahead: keeps facing it
   thing.facing = hexGrid_wrap(hexGrid_neighborAngle(grid, thing.cell, (ahead + side + count) % count)) & ~1;
   return true;
 }

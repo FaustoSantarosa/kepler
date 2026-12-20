@@ -28,7 +28,7 @@ export type PeerProtocolKeyName = keyof typeof peerProtocol_KEY;
 
 export const peerProtocol_THING_FIELDS = [
   'id', 'type', 'body', 'layer', 'cell', 'z', 'vz', 'facing', 'health', 'holder', 'slot', 'prevOwner', 'value', 'cooldown', 'turnCooldown', 'parity', 'flight', 'thrower', 'species',
-  'hunger', 'relation', 'action', 'target', 'turnSide', 'following',
+  'hunger', 'relation', 'action', 'target', 'turnSide', 'following', 'push',
 ] as const;
 /**
  * A thing: anything in the world. `holder` = id of the thing holding it (0 = lying in the world).
@@ -36,6 +36,7 @@ export const peerProtocol_THING_FIELDS = [
  * species = 1 for a visitor wearing a suit.
  * Walkers: turnSide = side of the last turn (1 left, -1 right, 0 never turned = left), the side a bump turns to;
  * following = hops left walking straight along an obstacle (life) before heading for the target again.
+ * push = 1 + the direction (24 steps, its cell's frame) it is pushed one cell next tick (gamePush); 0 = not pushed.
  */
 export type PeerProtocolThing = Record<(typeof peerProtocol_THING_FIELDS)[number], number>;
 

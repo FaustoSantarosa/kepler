@@ -2,9 +2,11 @@
 import { config_Z_UNIT_SIZE } from '../../shared/config';
 import type { GameState } from '../game/gameState';
 import { gameState_SLOT } from '../game/gameState';
-import { gameView_frameTurn, gameView_sky, gameView_things, gameView_world } from '../game/gameView';
-import { gameTrig_STEPS } from '../game/gameTrig';
-import { renderSky_cloudCount, renderSky_color, renderSky_fromIntegers, renderSky_palette, renderSky_trueScale } from '../render/renderSky';
+import type { GameViewThing } from '../game/gameView';
+import { gameView_things, gameView_world } from '../game/gameView';
+import type { GameViewSkyOrbits } from '../game/gameViewSky';
+import { gameViewSky_orbits } from '../game/gameViewSky';
+import { renderSky_cloudCount, renderSky_color, renderSky_palette } from '../render/renderSky';
 import { renderWorld_draw, renderWorld_setScene } from '../render/renderWorld';
 import { appFlight_myId, appFlight_state } from './appFlight';
 import { appActions_take } from './appActions';
@@ -15,11 +17,16 @@ import { appLooks_forState } from './appLooks';
 let shownWorld = '';
 /** Space view: the tick the frame was frozen at (take-off as this browser saw it); null when not flying aboard. */
 let spaceFrameTick: number | null = null;
+/**
+ * The things and orbits last handed to the renderer, and the state and tick they came from. Things are listed again
+ * only when the tick changes: the renderer works out new targets only for a new list (between ticks nothing moves).
+ */
+let shown: { state: GameState | null; tick: number; things: GameViewThing[]; orbits: GameViewSkyOrbits | null; destroyed: number } = { state: null, tick: -1, things: [], orbits: null, destroyed: -1 };
 
 export function appView_frame(dt: number): void {
   const state = appFlight_state();
   if (!state) {
-    renderWorld_draw({ things: [], followId: 0, sky: null }, dt);
+    renderWorld_draw({ things: [], followId: 0 }, dt);
     return;
   }
   const worldKey = `${state.header.seed}/${state.planet.bodyIndex}`;
@@ -35,9 +42,12 @@ export function appView_frame(dt: number): void {
   const space = aboard && state.header.shipMode === 1;
   if (!space) spaceFrameTick = null;
   else if (spaceFrameTick === null) spaceFrameTick = state.header.tick;
-  const sky = spaceFrameTick === null ? renderSky_fromIntegers(gameView_sky(state)) : renderSky_trueScale(gameView_sky(state, spaceFrameTick));
-  const turn = spaceFrameTick === null ? 0 : (gameView_frameTurn(state, spaceFrameTick) * Math.PI * 2) / gameTrig_STEPS;
-  renderWorld_draw({ things: gameView_things(state), followId, sky, space, turn, bubbles: appBubbles_list(), actions: appActions_take() }, dt);
+  const tick = state.header.tick;
+  if (shown.state !== state || shown.tick !== tick) shown = { ...shown, state, tick, things: gameView_things(state) };
+  if (shown.orbits?.here !== state.planet.bodyIndex || shown.destroyed !== state.header.destroyed) {
+    shown = { ...shown, orbits: gameViewSky_orbits(state), destroyed: state.header.destroyed };
+  }
+  renderWorld_draw({ things: shown.things, followId, tick, orbits: shown.orbits, space, frameTick: spaceFrameTick ?? undefined, bubbles: appBubbles_list(), actions: appActions_take() }, dt);
 }
 
 /** The scene for a state's planet (also used by labs through the same functions). */

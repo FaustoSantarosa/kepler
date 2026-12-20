@@ -15,6 +15,11 @@ export interface ThingTypesDef {
   height: number;
   /** Can be stood on (dust, rock). false = blocks the cell (tree, menhir). */
   standable: boolean;
+  /**
+   * Weight for pushing, 0..7 (gamePush): a mover at least as heavy as what it walks into pushes it one cell.
+   * 7 (thingTypes_WEIGHT_FIXED) never moves; hit by a mover of weight 7 it breaks (turns into its death result).
+   */
+  weight: number;
   size: ThingTypesSize;
   hands: 1 | 2;
   heldAction: ThingTypesHeldAction;
@@ -39,7 +44,7 @@ export interface ThingTypesDef {
 }
 
 const DEFAULTS: ThingTypesDef = {
-  key: '', intelligence: 0, maxHealth: 3, height: 16, standable: true, size: 'normal', hands: 1, heldAction: 'hit', turnSteps: 12,
+  key: '', intelligence: 0, maxHealth: 3, height: 16, standable: true, weight: 1, size: 'normal', hands: 1, heldAction: 'hit', turnSteps: 12,
   floats: false, deathResult: '', deathCount: 0, hitDamage: 1, feeding: 0, healing: 0, footprint: 0, breathable: false, element: '',
 };
 
@@ -47,37 +52,40 @@ function thingTypes_def(fields: Partial<ThingTypesDef> & { key: string }): Thing
   return { ...DEFAULTS, ...fields };
 }
 
+/** Weight of things that never move (trees, menhirs, ships, the base). */
+export const thingTypes_WEIGHT_FIXED = 7;
+
 /** The fixed types. Index = type id. Index 0 is "nothing". */
 export const thingTypes_FIXED: readonly ThingTypesDef[] = [
-  thingTypes_def({ key: 'none', maxHealth: 0, height: 0 }),
-  thingTypes_def({ key: 'astronaut', intelligence: 3, maxHealth: 15, height: 102, standable: false, size: 'large', turnSteps: 24, hitDamage: 1 }),
+  thingTypes_def({ key: 'none', weight: 0, maxHealth: 0, height: 0 }),
+  thingTypes_def({ key: 'astronaut', weight: 3, intelligence: 3, maxHealth: 15, height: 102, standable: false, size: 'large', turnSteps: 24, hitDamage: 1 }),
   thingTypes_def({ key: 'rock', maxHealth: 9, height: 16, hitDamage: 3, deathResult: 'dust', deathCount: 1 }),
-  thingTypes_def({ key: 'boulder', maxHealth: 15, height: 48, size: 'large', deathResult: 'rock', deathCount: 2 }),
-  thingTypes_def({ key: 'tree', intelligence: 1, maxHealth: 6, height: 160, standable: false, size: 'large', deathResult: 'wood', deathCount: 2 }),
-  thingTypes_def({ key: 'menhir', maxHealth: 15, height: 140, standable: false, size: 'large', deathResult: 'boulder', deathCount: 1 }),
-  thingTypes_def({ key: 'dust', maxHealth: 1, height: 8, size: 'small', heldAction: 'store', hitDamage: 0 }),
+  thingTypes_def({ key: 'boulder', weight: 3, maxHealth: 15, height: 48, size: 'large', deathResult: 'rock', deathCount: 2 }),
+  thingTypes_def({ key: 'tree', weight: 7, intelligence: 1, maxHealth: 6, height: 160, standable: false, size: 'large', deathResult: 'wood', deathCount: 2 }),
+  thingTypes_def({ key: 'menhir', weight: 7, maxHealth: 15, height: 140, standable: false, size: 'large', deathResult: 'boulder', deathCount: 1 }),
+  thingTypes_def({ key: 'dust', weight: 0, maxHealth: 1, height: 8, size: 'small', heldAction: 'store', hitDamage: 0 }),
   thingTypes_def({ key: 'tank', maxHealth: 6, height: 20, heldAction: 'pack', hitDamage: 1 }),
-  thingTypes_def({ key: 'ductTape', maxHealth: 1, height: 4, size: 'small', heldAction: 'repair', hitDamage: 0, floats: true }),
+  thingTypes_def({ key: 'ductTape', weight: 0, maxHealth: 1, height: 4, size: 'small', heldAction: 'repair', hitDamage: 0, floats: true }),
   thingTypes_def({ key: 'helmet', maxHealth: 6, height: 16, heldAction: 'use', hitDamage: 1 }),
   thingTypes_def({ key: 'backpack', maxHealth: 6, height: 20, heldAction: 'pack', hitDamage: 0 }),
-  thingTypes_def({ key: 'battery', maxHealth: 3, height: 8, size: 'small', heldAction: 'store', hitDamage: 1 }),
-  thingTypes_def({ key: 'fruit', maxHealth: 1, height: 8, size: 'small', heldAction: 'eat', hitDamage: 0, feeding: 4, floats: true }),
-  thingTypes_def({ key: 'redBerry', maxHealth: 1, height: 6, size: 'small', heldAction: 'eat', hitDamage: 0, feeding: 1, healing: -3, floats: true }),
-  thingTypes_def({ key: 'healRoot', maxHealth: 1, height: 8, size: 'small', heldAction: 'eat', hitDamage: 0, feeding: 2, healing: 3 }),
-  thingTypes_def({ key: 'oxygenBubble', maxHealth: 1, height: 32, standable: false, size: 'large', hitDamage: 0, floats: true, element: 'oxygen' }),
+  thingTypes_def({ key: 'battery', weight: 0, maxHealth: 3, height: 8, size: 'small', heldAction: 'store', hitDamage: 1 }),
+  thingTypes_def({ key: 'fruit', weight: 0, maxHealth: 1, height: 8, size: 'small', heldAction: 'eat', hitDamage: 0, feeding: 4, floats: true }),
+  thingTypes_def({ key: 'redBerry', weight: 0, maxHealth: 1, height: 6, size: 'small', heldAction: 'eat', hitDamage: 0, feeding: 1, healing: -3, floats: true }),
+  thingTypes_def({ key: 'healRoot', weight: 0, maxHealth: 1, height: 8, size: 'small', heldAction: 'eat', hitDamage: 0, feeding: 2, healing: 3 }),
+  thingTypes_def({ key: 'oxygenBubble', weight: 0, maxHealth: 1, height: 32, standable: false, size: 'large', hitDamage: 0, floats: true, element: 'oxygen' }),
   thingTypes_def({ key: 'copper', maxHealth: 9, height: 12, hitDamage: 2 }),
-  thingTypes_def({ key: 'ship', maxHealth: 15, height: 200, standable: false, size: 'large', footprint: 2, breathable: true }),
+  thingTypes_def({ key: 'ship', weight: 7, maxHealth: 15, height: 200, standable: false, size: 'large', footprint: 2, breathable: true }),
   thingTypes_def({ key: 'wood', maxHealth: 3, height: 8, hands: 1, hitDamage: 2, floats: true, deathResult: 'dust', deathCount: 1 }),
-  thingTypes_def({ key: 'spark', maxHealth: 1, height: 4, size: 'small', heldAction: 'none', hitDamage: 0 }),
+  thingTypes_def({ key: 'spark', weight: 0, maxHealth: 1, height: 4, size: 'small', heldAction: 'none', hitDamage: 0 }),
   thingTypes_def({ key: 'torch', maxHealth: 9, height: 16, heldAction: 'use', hitDamage: 2 }),
   thingTypes_def({ key: 'jetpack', maxHealth: 6, height: 20, heldAction: 'pack', hitDamage: 1 }),
-  thingTypes_def({ key: 'beam', maxHealth: 9, height: 12, hands: 2, hitDamage: 4 }),
-  thingTypes_def({ key: 'robot', intelligence: 3, maxHealth: 12, height: 80, standable: false, size: 'large', turnSteps: 12, deathResult: 'copper', deathCount: 2 }),
+  thingTypes_def({ key: 'beam', weight: 2, maxHealth: 9, height: 12, hands: 2, hitDamage: 4 }),
+  thingTypes_def({ key: 'robot', weight: 3, intelligence: 3, maxHealth: 12, height: 80, standable: false, size: 'large', turnSteps: 12, deathResult: 'copper', deathCount: 2 }),
   // A tuft of leaves. Life, but inert like a rock (intelligence 0): it does not grow or spread; wind is drawn only.
-  thingTypes_def({ key: 'grass', maxHealth: 1, height: 4, size: 'small', hitDamage: 0, floats: true }),
+  thingTypes_def({ key: 'grass', weight: 0, maxHealth: 1, height: 4, size: 'small', hitDamage: 0, floats: true }),
   // The colony's dome and another crew's ship (phase 10): breathable at half health or more, like the crew's ship.
-  thingTypes_def({ key: 'base', maxHealth: 15, height: 150, standable: false, size: 'large', footprint: 2, breathable: true, deathResult: 'beam', deathCount: 3 }),
-  thingTypes_def({ key: 'otherShip', maxHealth: 15, height: 200, standable: false, size: 'large', footprint: 2, breathable: true, deathResult: 'copper', deathCount: 3 }),
+  thingTypes_def({ key: 'base', weight: 7, maxHealth: 15, height: 150, standable: false, size: 'large', footprint: 2, breathable: true, deathResult: 'beam', deathCount: 3 }),
+  thingTypes_def({ key: 'otherShip', weight: 7, maxHealth: 15, height: 200, standable: false, size: 'large', footprint: 2, breathable: true, deathResult: 'copper', deathCount: 3 }),
 ];
 
 let table: ThingTypesDef[] = [...thingTypes_FIXED];

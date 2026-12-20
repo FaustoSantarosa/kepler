@@ -1,8 +1,14 @@
-// @file Keeps one transform per visible thing and slides it smoothly from cell to cell; lying things draw instanced, held ones and astronauts as their own objects.
+// @file Keeps one transform per visible thing and glides it from cell to cell (renderMotion); lying things draw instanced, held ones and astronauts as their own objects.
+//
+// Targets are worked out only when a new list of things arrives (once per game tick); each frame only things still
+// gliding move, and only types with a moved thing rewrite their instance matrices.
 import * as THREE from 'three';
 import type { RenderActorAction } from './renderActor';
 import { renderActor_build, renderActor_play, renderActor_update } from './renderActor';
 import { renderBatches_draw, renderBatches_init } from './renderBatches';
+import { renderHeld_place } from './renderHeld';
+import type { RenderMotion } from './renderMotion';
+import { renderMotion_create, renderMotion_moveTo, renderMotion_snap, renderMotion_step, renderMotion_turnTo } from './renderMotion';
 import type { RenderShapesLook } from './renderShapes';
 import { renderShapes_build } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
@@ -22,10 +28,10 @@ export interface RenderThingsThing {
   playerId: string;
   /** Other humans (not players): their group, 1.. (suit color); 0 otherwise. */
   team?: number;
-  /** Flying (the ship in space): position from the planet's center in z units, planet frame. Replaces cell/z. */
-  space?: [number, number, number] | null;
-  /** Flying: where the nose points (any length), same frame. The ship then lies along it, belly down. */
-  spaceHeading?: [number, number, number] | null;
+  /** Flying (the ship in space): its position in the solar system (z units). Replaces cell/z. */
+  spaceSystem?: [number, number, number] | null;
+  /** Flying: its nose's yaw in the system's horizontal plane (1/4096 turns). */
+  spaceYaw?: number;
   /** Astronauts: 0 standing … 100 ducked. */
   crouch?: number;
   /** Astronauts: off the ground (the camera's jump pose). */
@@ -40,35 +46,51 @@ interface RenderThingsEntry {
   instanced: boolean;
   /** A bump playing on a thing without an animated body: direction from its facing (radians, + = left), 0..1 through. */
   bump: { angle: number; time: number } | null;
+  /** The latest data for it, and what its target was worked out from (cell, z, facing… as text). */
+  thing: RenderThingsThing;
+  key: string;
+  motion: RenderMotion;
+  /** Gliding in the system frame (flying ship); placed through RenderThingsPlace each frame. */
+  flying: boolean;
+  /** Its transform changed this frame (instanced: its matrix must be rewritten). */
+  dirty: boolean;
+  /** Still gliding or settling (things at rest are skipped). */
+  active: boolean;
 }
+
+/**
+ * Places the flying ship from its glided system position (z units) and nose (unit vector, system frame), in the planet
+ * frame now. Given by renderWorld (it knows the drawing tick): renderOrbits_ship.
+ */
+export type RenderThingsPlace = (system: THREE.Vector3, nose: THREE.Vector3) => { position: THREE.Vector3; quaternion: THREE.Quaternion };
 
 /** Seconds a bump takes on a thing without an animated body (astronauts: renderActor) and how far it lunges (world units). */
 const BUMP_SECONDS = 0.3;
 const BUMP_REACH = 0.3;
 
-/** Where worn/held things sit on a holder without anchors (local coordinates: +Y up, +Z forward, +X left). Astronauts carry anchors in hands and head (renderActor). */
-const SLOT_OFFSET: Record<number, [number, number, number]> = {
-  1: [0.38, 0.75, 0.25], // left hand
-  2: [-0.38, 0.75, 0.25], // right hand
-  3: [0.085, 0.425, -0.215], // tank
-  4: [0, 0.755, 0], // helmet
-  5: [0, 0.27, -0.215], // jetpack
-  6: [-0.07, 0.36, -0.23], // backpack
-};
-
-const SMOOTHING = 14;
 const LAYER_HEIGHT_UNITS = 256;
+/** Farther than this (world units) in one change is a teleport (respawn, carried away): jump, don't glide. */
+const TELEPORT = 4;
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const X_AXIS = new THREE.Vector3(1, 0, 0);
 
 const entries = new Map<number, RenderThingsEntry>();
 let parent: THREE.Object3D;
 let world: RenderTerrainInput;
 let looks = new Map<string, RenderShapesLook>();
+/** Seconds since start (the glides' clock) and the list of things last worked out. */
+let clock = 0;
+let lastList: readonly RenderThingsThing[] | null = null;
+const scratchPosition = new THREE.Vector3();
+const scratchQuaternion = new THREE.Quaternion();
+const scratchNose = new THREE.Vector3();
 
 export function renderThings_init(scene: THREE.Object3D, terrain: RenderTerrainInput): void {
   parent = scene;
   world = terrain;
   for (const entry of entries.values()) parent.remove(entry.object);
   entries.clear();
+  lastList = null;
   renderBatches_init(parent, looks);
 }
 
@@ -101,20 +123,62 @@ function renderThings_shadows(object: THREE.Object3D): void {
   });
 }
 
-export function renderThings_update(things: readonly RenderThingsThing[], dt: number): void {
-  const blend = 1 - Math.exp(-SMOOTHING * dt);
+/**
+ * Each frame. `things` is worked out again only when a new list arrives (pass the same array between ticks); `place`
+ * draws the flying ship (null: no flight shown).
+ */
+export function renderThings_update(things: readonly RenderThingsThing[], dt: number, place: RenderThingsPlace | null): void {
+  clock += dt;
+  if (things !== lastList) {
+    lastList = things;
+    renderThings_retarget(things, place);
+  }
+  for (const pass of [false, true]) {
+    for (const entry of entries.values()) {
+      if ((entry.thing.holder !== 0) !== pass) continue; // world things first, so holders are placed before what they hold
+      if (pass) {
+        renderHeld_place(entry.object, entries.get(entry.thing.holder)?.object, entry.thing.slot);
+        continue;
+      }
+      const flying = entry.flying && !!place;
+      if (!flying && !entry.active && !entry.dirty) {
+        renderActor_update(entry.object, dt, (entry.thing.crouch ?? 0) / 100);
+        continue;
+      }
+      const moved = renderMotion_step(entry.motion, clock, dt, !flying, scratchPosition, scratchQuaternion);
+      if (flying) {
+        scratchNose.copy(X_AXIS).applyQuaternion(scratchQuaternion);
+        const shown = place(scratchPosition, scratchNose);
+        entry.object.position.copy(shown.position);
+        entry.object.quaternion.copy(shown.quaternion);
+      } else if (moved || entry.dirty) {
+        entry.object.position.copy(scratchPosition);
+        entry.object.quaternion.copy(scratchQuaternion);
+      }
+      entry.dirty ||= moved || flying;
+      entry.active = moved;
+      renderActor_update(entry.object, dt, (entry.thing.crouch ?? 0) / 100);
+    }
+  }
+  renderThings_bumps(dt);
+}
+
+/** A new list of things: create, remove and give new targets to those whose cell, height or facing changed. */
+function renderThings_retarget(things: readonly RenderThingsThing[], place: RenderThingsPlace | null): void {
   for (const entry of entries.values()) entry.seen = false;
-  // World things first, so holders are placed before what they hold.
-  const ordered = [...things].sort((a, b) => Number(a.holder !== 0) - Number(b.holder !== 0));
-  for (const thing of ordered) {
+  for (const thing of things) {
     let entry = entries.get(thing.id);
     // Lying in the world: instanced. Held (it follows a hand) or an astronaut (animated body): its own object.
     const instanced = thing.holder === 0 && thing.typeKey !== 'astronaut';
     if (entry && (entry.typeKey !== thing.typeKey || entry.instanced !== instanced)) {
       parent.remove(entry.object);
+      entries.delete(thing.id);
       entry = undefined;
     }
-    const fresh = !entry;
+    const flying = !!thing.spaceSystem && !!place;
+    const key = flying ? `s${thing.spaceSystem},${thing.spaceYaw}` : `${thing.cell},${thing.layer},${thing.z},${thing.facing}`;
+    const changed = !entry || entry.flying !== flying || entry.thing.holder !== 0 || key !== entry.key;
+    const target = thing.holder !== 0 || !changed ? null : flying ? renderThings_systemTarget(thing) : renderThings_transform(thing);
     if (!entry) {
       let object: THREE.Object3D;
       if (instanced) object = new THREE.Object3D();
@@ -123,40 +187,62 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
         renderThings_shadows(object);
         parent.add(object);
       }
-      entry = { object, typeKey: thing.typeKey, seen: true, instanced, bump: null };
+      const start = target ?? { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+      entry = { object, typeKey: thing.typeKey, seen: true, instanced, bump: null, thing, key, motion: renderMotion_create(start.position, start.quaternion, clock), flying, dirty: true, active: true };
+      object.position.copy(start.position);
+      object.quaternion.copy(start.quaternion);
       entries.set(thing.id, entry);
+    } else if (target && (entry.flying !== flying || entry.thing.holder !== 0)) {
+      renderMotion_snap(entry.motion, target.position, target.quaternion, clock); // took off, landed, or was put down
+      entry.dirty = entry.active = true;
+    } else if (target) {
+      const motion = entry.motion;
+      entry.dirty = entry.active = true;
+      if (!flying && motion.to.distanceTo(target.position) > TELEPORT) renderMotion_snap(motion, target.position, target.quaternion, clock);
+      else {
+        if (!motion.to.equals(target.position)) renderMotion_moveTo(motion, target.position, clock);
+        if (!motion.turnTo.equals(target.quaternion)) renderMotion_turnTo(motion, target.quaternion, clock);
+      }
     }
     entry.seen = true;
-    if (thing.holder !== 0) {
-      renderThings_placeHeld(entry.object, thing);
-      continue;
-    }
-    const target = thing.space ? renderThings_spaceTransform(thing.space, thing.spaceHeading ?? null) : renderThings_transform(thing);
-    entry.object.userData.flying = !!thing.space && !!thing.spaceHeading;
+    entry.thing = thing;
+    entry.key = key;
+    entry.flying = flying;
+    entry.object.userData.flying = flying;
     entry.object.userData.crouch = (thing.crouch ?? 0) / 100; // read by renderCamera (duck pose)
     entry.object.userData.airborne = !!thing.airborne; // read by renderCamera (jump pose)
-    if (fresh || entry.object.position.distanceTo(target.position) > 4) {
-      entry.object.position.copy(target.position);
-      entry.object.quaternion.copy(target.quaternion);
-    } else {
-      entry.object.position.lerp(target.position, blend);
-      entry.object.quaternion.slerp(target.quaternion, blend);
-    }
     const dying = thing.maxHealth > 0 && thing.health === 0;
-    if (dying && thing.typeKey === 'astronaut') entry.object.scale.set(1.2, 0.3, 1.2); // collapsed: the end
-    else entry.object.scale.setScalar(dying ? 0.6 : 1);
-    renderActor_update(entry.object, dt, (thing.crouch ?? 0) / 100);
+    const scale = dying && thing.typeKey === 'astronaut' ? 0.3 : dying ? 0.6 : 1;
+    if (entry.object.scale.y !== scale && thing.holder === 0) {
+      if (dying && thing.typeKey === 'astronaut') entry.object.scale.set(1.2, 0.3, 1.2); // collapsed: the end
+      else entry.object.scale.setScalar(scale);
+      entry.dirty = true;
+    }
   }
   for (const [id, entry] of entries) {
     if (entry.seen) continue;
     parent.remove(entry.object);
     entries.delete(id);
   }
-  // Bumps on bodiless things: lunge toward what blocked them and back, added only while drawing (the smoothed
-  // position stays as it was).
-  const lunges: [THREE.Object3D, THREE.Vector3][] = [];
+}
+
+/** The flying ship's target in the system frame: position (z units) and a rotation taking +X to its nose. */
+function renderThings_systemTarget(thing: RenderThingsThing): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
+  const [x, y, z] = thing.spaceSystem ?? [0, 0, 0];
+  const yaw = ((thing.spaceYaw ?? 0) / 4096) * Math.PI * 2;
+  // A turn of -yaw about Y takes +X to (cos yaw, 0, sin yaw): the nose's direction in the system's plane.
+  return { position: new THREE.Vector3(x, y, z), quaternion: new THREE.Quaternion().setFromAxisAngle(Y_AXIS, -yaw) };
+}
+
+/**
+ * Bumps on bodiless things: lunge toward what blocked them and back, added only while drawing (the glided position
+ * stays as it was). Then lying things go to their instanced meshes.
+ */
+function renderThings_bumps(dt: number): void {
+  const lunges: [RenderThingsEntry, THREE.Vector3][] = [];
   for (const entry of entries.values()) {
     if (!entry.bump) continue;
+    entry.dirty = true;
     entry.bump.time += dt / BUMP_SECONDS;
     if (entry.bump.time >= 1 || !entry.instanced) {
       entry.bump = null;
@@ -165,29 +251,15 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
     const reach = BUMP_REACH * Math.sin(Math.PI * entry.bump.time);
     const offset = new THREE.Vector3(Math.sin(entry.bump.angle), 0, Math.cos(entry.bump.angle)).applyQuaternion(entry.object.quaternion).multiplyScalar(reach);
     entry.object.position.add(offset);
-    lunges.push([entry.object, offset]);
+    lunges.push([entry, offset]);
   }
   renderBatches_draw([...entries.values()].filter((e) => e.instanced));
-  for (const [object, offset] of lunges) {
-    object.position.sub(offset);
-    object.updateMatrix();
+  for (const entry of entries.values()) entry.dirty = false;
+  for (const [entry, offset] of lunges) {
+    entry.object.position.sub(offset);
+    entry.object.updateMatrix();
+    entry.dirty = true; // drawn back where it is next frame
   }
-}
-
-/**
- * A thing flying in space. With a heading: its local +Y (a rocket's nose) along the heading and its local +Z (the
- * belly) toward the frame's -Y, so "up" for the camera is the system's up. Without one: "up" away from the planet.
- */
-function renderThings_spaceTransform(space: [number, number, number], heading: [number, number, number] | null): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
-  const position = new THREE.Vector3(space[0], space[1], space[2]).multiplyScalar(world.zUnitSize);
-  if (heading && (heading[0] || heading[2])) {
-    const nose = new THREE.Vector3(heading[0], 0, heading[2]).normalize();
-    const belly = new THREE.Vector3(0, -1, 0);
-    const side = new THREE.Vector3().crossVectors(nose, belly);
-    return { position, quaternion: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, nose, belly)) };
-  }
-  const up = position.clone().normalize();
-  return { position, quaternion: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up) };
 }
 
 /** Target position and rotation of a thing lying in the world. */
@@ -213,31 +285,6 @@ export function renderThings_setFirstNeighbors(list: Int32Array): void {
 
 function renderThings_firstNeighbor(cell: number): number {
   return firstNeighbors ? firstNeighbors[cell] : cell;
-}
-
-function renderThings_placeHeld(object: THREE.Object3D, thing: RenderThingsThing): void {
-  const holder = entries.get(thing.holder)?.object;
-  if (!holder) {
-    object.visible = false;
-    return;
-  }
-  object.visible = true;
-  const anchor = (holder.userData.anchors as Record<number, THREE.Object3D> | undefined)?.[thing.slot];
-  if (anchor) {
-    holder.updateMatrixWorld(true);
-    anchor.getWorldPosition(object.position);
-    anchor.getWorldQuaternion(object.quaternion);
-  } else {
-    // On an astronaut, relative to its animated body (not the root), so the tank, jetpack and backpack move with
-    // bumps, leans and squashes instead of staying behind.
-    const frame = (holder.userData.rig as { body?: THREE.Object3D } | undefined)?.body ?? holder;
-    holder.updateMatrixWorld(true);
-    const offset = SLOT_OFFSET[thing.slot] ?? [0, 1, 0];
-    object.position.copy(frame.localToWorld(new THREE.Vector3(...offset)));
-    frame.getWorldQuaternion(object.quaternion);
-  }
-  // Hands 0.8; the tank, jetpack and backpack a bit smaller (the astronaut's body is small next to its helmet).
-  object.scale.setScalar(thing.slot === 4 ? 1 : thing.slot === 1 || thing.slot === 2 ? 0.8 : 0.7);
 }
 
 /** Suit hue of another human's group: colony ochre, other crews violet / magenta, a newly landed crew teal. */

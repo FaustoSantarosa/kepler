@@ -1,14 +1,14 @@
-// @file Turns the game's integer sky (sun direction, bodies on rails) and a planet's hue into drawable floats and colors.
+// @file Turns the sky (sun direction, bodies, in the planet's frame) and a planet's hue into drawable sizes and colors.
 import type { RenderWorldSky } from './renderWorld';
 
-/** The game's sky: integer positions in the planet's frame (world units). */
+/** The sky: positions in the planet's frame (world units), from renderOrbits. */
 export interface RenderSkyInput {
   sun: [number, number, number];
   bodies: { position: [number, number, number]; size: number; color: number; isStar: boolean; name?: string }[];
 }
 
 /** Bodies are brought closer and drawn larger than life so they read in the sky. */
-export function renderSky_fromIntegers(sky: RenderSkyInput): RenderWorldSky {
+export function renderSky_surface(sky: RenderSkyInput): RenderWorldSky {
   const len = Math.hypot(...sky.sun) || 1;
   return {
     sunDirection: [sky.sun[0] / len, sky.sun[1] / len, sky.sun[2] / len],

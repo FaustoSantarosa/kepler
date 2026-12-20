@@ -1,0 +1,6 @@
+{
+  "plant": { "shape": [0, 2], "size": [25, 70] },
+  "animal": { "shape": [0, 4], "size": [30, 90] },
+  "high": { "shape": [2, 2], "size": [70, 110] },
+  "hueShift": [60, 300]
+}

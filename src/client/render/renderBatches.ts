@@ -1,7 +1,8 @@
 // @file Draws every thing lying in the world as instanced meshes: one draw call per mesh part of a type, whatever the count.
 //
 // Each thing keeps a transform-only Object3D (position, rotation, scale; not in the scene) so the camera, bubbles and
-// smoothing work as before; each frame its matrix is written into its type's instanced meshes.
+// smoothing work as before. A type's instance matrices are rewritten only when one of its things moved (dirty) or the
+// set of things changed: most things lie still, so most frames upload nothing.
 import * as THREE from 'three';
 import type { RenderShapesLook } from './renderShapes';
 import { renderShapes_build } from './renderShapes';
@@ -18,6 +19,8 @@ interface RenderBatchesBatch {
   parts: RenderBatchesPart[];
   meshes: THREE.InstancedMesh[];
   capacity: number;
+  /** The things drawn last time, in instance order. */
+  shown: THREE.Object3D[];
 }
 
 const batches = new Map<string, RenderBatchesBatch>();
@@ -35,22 +38,33 @@ export function renderBatches_init(scene: THREE.Object3D, nextLooks: Map<string,
   looks = nextLooks;
 }
 
-/** Each frame: every instanced thing's transform, grouped by type. Types not listed draw nothing this frame. */
-export function renderBatches_draw(items: readonly { typeKey: string; object: THREE.Object3D }[]): void {
-  const byType = new Map<string, THREE.Object3D[]>();
+/** Each frame: every instanced thing, grouped by type. Types not listed draw nothing this frame. */
+export function renderBatches_draw(items: readonly { typeKey: string; object: THREE.Object3D; dirty: boolean }[]): void {
+  const byType = new Map<string, { objects: THREE.Object3D[]; dirty: boolean[] }>();
   for (const item of items) {
     let list = byType.get(item.typeKey);
-    if (!list) byType.set(item.typeKey, (list = []));
-    list.push(item.object);
+    if (!list) byType.set(item.typeKey, (list = { objects: [], dirty: [] }));
+    list.objects.push(item.object);
+    list.dirty.push(item.dirty);
   }
-  for (const [typeKey, batch] of batches) if (!byType.has(typeKey)) for (const mesh of batch.meshes) mesh.count = 0;
-  for (const [typeKey, objects] of byType) {
+  for (const [typeKey, batch] of batches) {
+    if (byType.has(typeKey)) continue;
+    for (const mesh of batch.meshes) mesh.count = 0;
+    batch.shown = [];
+  }
+  for (const [typeKey, { objects, dirty }] of byType) {
     const batch = renderBatches_batch(typeKey, objects.length);
+    const same = batch.shown.length === objects.length && objects.every((o, i) => batch.shown[i] === o);
+    let wrote = false;
     objects.forEach((object, i) => {
+      if (same && !dirty[i]) return;
       object.updateMatrix();
       object.updateMatrixWorld(); // no parent: bubbles read matrixWorld
       batch.parts.forEach((part, j) => batch.meshes[j].setMatrixAt(i, work.multiplyMatrices(object.matrix, part.matrix)));
+      wrote = true;
     });
+    batch.shown = objects;
+    if (!wrote) continue;
     for (const mesh of batch.meshes) {
       mesh.count = objects.length;
       mesh.instanceMatrix.needsUpdate = true;
@@ -62,7 +76,7 @@ export function renderBatches_draw(items: readonly { typeKey: string; object: TH
 function renderBatches_batch(typeKey: string, needed: number): RenderBatchesBatch {
   let batch = batches.get(typeKey);
   if (!batch) {
-    batch = { parts: renderBatches_parts(typeKey), meshes: [], capacity: 0 };
+    batch = { parts: renderBatches_parts(typeKey), meshes: [], capacity: 0, shown: [] };
     batches.set(typeKey, batch);
   }
   if (needed > batch.capacity) {
@@ -71,6 +85,7 @@ function renderBatches_batch(typeKey: string, needed: number): RenderBatchesBatc
       mesh.dispose();
     }
     batch.capacity = Math.max(16, batch.capacity * 2, needed);
+    batch.shown = []; // new meshes: every matrix must be written again
     batch.meshes = batch.parts.map((part) => {
       const mesh = new THREE.InstancedMesh(part.geometry, part.material, batch.capacity);
       mesh.castShadow = part.castShadow;

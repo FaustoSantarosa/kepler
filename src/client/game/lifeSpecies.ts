@@ -6,7 +6,8 @@
 // Every number here is a tunable parameter (lifeSpecies_TUNING).
 import { gameRandom_PURPOSE, gameRandom_range } from './gameRandom';
 import type { ThingTypesDef } from './thingTypes';
-import { thingTypes_defaults, thingTypes_setGenerated } from './thingTypes';
+import { thingTypes_WEIGHT_FIXED, thingTypes_defaults, thingTypes_setGenerated } from './thingTypes';
+import lookConfig from './lifeSpecies.config.json';
 import type { WorldSystem, WorldSystemBody } from './worldSystem';
 
 export type LifeSpeciesHabitat = 'land' | 'sea' | 'air';
@@ -51,6 +52,21 @@ export const lifeSpecies_TUNING = {
   visitChance: 25,
   visitorsPerPlanet: 3,
 } as const;
+
+/** Look ranges ([min, max]) per kind of species (shape 0..4, size in 1/100 world units) and the hue shift from the planet's hue. Tuned in the parametric lab. */
+export const lifeSpecies_LOOK = lookConfig as unknown as LifeSpeciesLookConfig;
+
+export type LifeSpeciesRange = [number, number];
+export interface LifeSpeciesLookRanges {
+  shape: LifeSpeciesRange;
+  size: LifeSpeciesRange;
+}
+export interface LifeSpeciesLookConfig {
+  plant: LifeSpeciesLookRanges;
+  animal: LifeSpeciesLookRanges;
+  high: LifeSpeciesLookRanges;
+  hueShift: LifeSpeciesRange;
+}
 
 const SYLLABLES = ['ka', 'zu', 'mo', 'ri', 'tel', 'vo', 'xa', 'nu', 'qui', 'or', 'pa', 'lim', 'sha', 'dro', 'ek', 'yu', 'bra', 'fi'];
 
@@ -100,11 +116,7 @@ export function lifeSpecies_generate(seed: number, system: WorldSystem): LifeSpe
         bite: diet === 'meat' || diet === 'all' ? lifeSpecies_roll(1, 3) : 1,
         population: isPlant ? lifeSpecies_roll(20, 50) : lifeSpecies_roll(4, 12),
         visits: [],
-        look: {
-          shape: isPlant ? lifeSpecies_roll(0, 2) : intelligence === 3 ? 2 : lifeSpecies_roll(0, 4),
-          hue: (body.hue + lifeSpecies_roll(60, 300)) % 360,
-          size: isPlant ? lifeSpecies_roll(25, 70) : intelligence === 3 ? lifeSpecies_roll(70, 110) : lifeSpecies_roll(30, 90),
-        },
+        look: lifeSpecies_look(isPlant ? lifeSpecies_LOOK.plant : intelligence === 3 ? lifeSpecies_LOOK.high : lifeSpecies_LOOK.animal, body.hue, lifeSpecies_roll),
       });
     }
   }
@@ -118,6 +130,14 @@ export function lifeSpecies_generate(seed: number, system: WorldSystem): LifeSpe
     }
   }
   return list;
+}
+
+/** A look from its ranges. A fixed range (min = max) uses no roll, so the other species keep their numbers. */
+function lifeSpecies_look(r: LifeSpeciesLookRanges, planetHue: number, roll: (min: number, max: number) => number): LifeSpeciesDef['look'] {
+  const lifeSpecies_in = (range: LifeSpeciesRange) => (range[0] === range[1] ? range[0] : roll(range[0], range[1]));
+  const shape = lifeSpecies_in(r.shape);
+  const hue = (planetHue + roll(lifeSpecies_LOOK.hueShift[0], lifeSpecies_LOOK.hueShift[1])) % 360;
+  return { shape, hue, size: lifeSpecies_in(r.size) };
 }
 
 /** Thing types for the species (in species order), registered as the run's generated types. */
@@ -135,6 +155,8 @@ export function lifeSpecies_type(species: LifeSpeciesDef): ThingTypesDef {
     maxHealth: plant ? 2 + Math.floor(size / 25) : 3 + Math.floor(size / 15),
     height: Math.max(16, Math.floor((size * 64) / 100)),
     standable: plant && size < 40,
+    // Plants are rooted (never move, like trees); animals weigh 2..5 by size (astronaut 3).
+    weight: plant ? thingTypes_WEIGHT_FIXED : Math.min(6, 1 + Math.floor(size / 25)),
     size: size < 40 ? 'small' : size < 70 ? 'normal' : 'large',
     heldAction: plant ? 'eat' : 'hit',
     turnSteps: 12,

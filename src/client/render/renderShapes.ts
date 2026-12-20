@@ -44,6 +44,8 @@ export function renderShapes_smooth(geometry: THREE.BufferGeometry): THREE.Buffe
   geometry.deleteAttribute('uv');
   const welded = mergeVertices(geometry, 1e-4);
   welded.computeVertexNormals();
+  // Welding drops the shape's numbers: keep them for the labs' hover text.
+  welded.userData.shape = { type: geometry.type, ...(geometry as { parameters?: object }).parameters };
   return welded;
 }
 
@@ -51,6 +53,32 @@ function renderShapes_mesh(geometry: THREE.BufferGeometry, color: number, y: num
   const mesh = new THREE.Mesh(renderShapes_smooth(geometry), renderShapes_material(color, options));
   mesh.position.y = y;
   return mesh;
+}
+
+/** The fixed (not generated) type keys with a shape of their own, for the model lab. */
+export const renderShapes_FIXED_KEYS = [
+  'rock', 'boulder', 'tree', 'menhir', 'dust', 'tank', 'ductTape', 'helmet', 'backpack', 'jetpack', 'battery', 'fruit', 'redBerry',
+  'healRoot', 'oxygenBubble', 'copper', 'ship', 'otherShip', 'base', 'wood', 'spark', 'torch', 'beam', 'robot',
+];
+
+/** Names of the volumes of multi-part shapes, in the order they are added (the labs show them on hover, as parts). */
+const VOLUME_NAMES: Record<string, string[]> = {
+  tree: ['trunk', 'crown'],
+  helmet: ['glass', 'neckRing', 'antenna', 'antennaBox'],
+  ship: ['hull', 'nose', 'leg1', 'leg2', 'leg3'],
+  otherShip: ['hull', 'nose', 'leg1', 'leg2', 'leg3'],
+  base: ['dome', 'ringWall', 'antenna', 'door'],
+  torch: ['handle', 'flame'],
+  robot: ['body', 'head', 'eye'],
+  species: ['body', 'leg1', 'leg2', 'leg3', 'leg4'],
+};
+
+/** Names a shape's volumes (VOLUME_NAMES, else the type key, numbered when there are several). */
+function renderShapes_name(g: THREE.Object3D, key: string): void {
+  const names = VOLUME_NAMES[key];
+  g.children.forEach((child, i) => {
+    child.name ||= names?.[i] ?? (g.children.length > 1 ? `${key}${i + 1}` : key);
+  });
 }
 
 /** A new object for a fixed type key. Its local +Y is up, +Z is facing; origin at its feet. */
@@ -134,6 +162,7 @@ export function renderShapes_build(typeKey: string, look?: RenderShapesLook): TH
     }
     default: g.add(renderShapes_species(look ?? { shape: 0, hue: 300, size: 0.4 }));
   }
+  renderShapes_name(g, typeKey);
   return g;
 }
 
@@ -169,5 +198,6 @@ function renderShapes_species(look: RenderShapesLook): THREE.Object3D {
     }
     default: g.add(renderShapes_mesh(new THREE.IcosahedronGeometry(s * 0.45, 1), color, s * 0.45));
   }
+  renderShapes_name(g, 'species');
   return g;
 }

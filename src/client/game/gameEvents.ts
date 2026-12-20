@@ -41,6 +41,7 @@ export const gameEvents_KIND = {
   radio: 36, // a = what was heard (gameColony_RADIO), b = body index
   doom: 37, // a = body index whose core will explode, b = minutes left
   bump: 38, // a = thing that walked into something, b = blocked direction offset + 12 (24 steps, + = left of facing)
+  pushed: 39, // a = thing pushed one cell (gamePush)
 } as const;
 
 const NAMES = Object.fromEntries(Object.entries(gameEvents_KIND).map(([name, kind]) => [kind, name]));

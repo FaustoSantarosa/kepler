@@ -46,3 +46,26 @@ export function gameTrig_angleAt(ticks: number, period: number, phase: number): 
   if (period <= 0) return phase;
   return phase + Math.floor(((ticks % period) * gameTrig_STEPS) / period);
 }
+
+/** Fine angles: 1/256 of a table step (1/1048576 turns), for things that must move smoothly (orbits). */
+export const gameTrig_FINE = 256;
+
+/** sin(angle) * 16384, angle in fine units (1/1048576 turns): the table, linearly interpolated (exact integers). */
+export function gameTrig_sinFine(angle: number): number {
+  const turn = gameTrig_STEPS * gameTrig_FINE;
+  const a = ((angle % turn) + turn) % turn;
+  const step = Math.floor(a / gameTrig_FINE);
+  const part = a - step * gameTrig_FINE;
+  const from = gameTrig_sin(step);
+  return from + Math.floor(((gameTrig_sin(step + 1) - from) * part) / gameTrig_FINE);
+}
+
+export function gameTrig_cosFine(angle: number): number {
+  return gameTrig_sinFine(angle + (gameTrig_STEPS * gameTrig_FINE) / 4);
+}
+
+/** gameTrig_angleAt in fine units (phase still in 1/4096 turns). */
+export function gameTrig_angleAtFine(ticks: number, period: number, phase: number): number {
+  if (period <= 0) return phase * gameTrig_FINE;
+  return phase * gameTrig_FINE + Math.floor(((ticks % period) * gameTrig_STEPS * gameTrig_FINE) / period);
+}

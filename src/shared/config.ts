@@ -50,8 +50,8 @@ export const config_TURN_TICKS = 2;
  * - minSteadyPercent: how steady the walking must have been to start a turn (0..100); stopSteadyPercent ends it.
  */
 export const config_FOLLOW = {
-  memoryTicks: { ahead: 64, side: 32, back: 24 },
-  stepTicks: { ahead: 3, side: 2, back: 1 },
+  memoryTicks: { ahead: 64, side: 20, back: 16 },
+  stepTicks: { ahead: 3, side: 1, back: 1 },
   startSteps: 3,
   minSteadyPercent: 40,
   stopSteadyPercent: 20,
@@ -63,15 +63,42 @@ export const config_FOLLOW = {
  * - lookUp / lookAhead: the point it looks at, above the feet and ahead of the astronaut (higher lookUp = looks up).
  * - fov: vertical field of view (wider = more around, things smaller).
  * poseRate: how fast it eases between poses, per second (4 ≈ half a second; higher = snappier, never a jump).
+ * Smoothness (per second; lower = smoother but lags more; each is a critically damped spring or an easing):
+ * - followRate: the point the camera hangs from follows the astronaut (the hops' small jerks stay out).
+ * - offsetRate: the camera's place around that point (turns, pose changes, stepping in past things glide in).
+ * - lookRate: the point it looks at. headingRate: how fast it swings round behind a turning astronaut.
+ * - pullInRate / pullOutRate: stepping in front of something big / back out when it is gone.
+ * Height over rough ground: the camera follows a smoothed ground height, not every step up and down.
+ * - heightRate: how fast that smoothed height follows the astronaut (per second; lower = smoother, lags more).
+ * - liftRate / dropRate: how fast the camera itself rises (out of the ground, over a rock) and sinks back.
+ * The camera has its own cell (the one under it): it sits at least `clearance` above the ground or the top of what
+ * lies there. Going out from the astronaut cell by cell, the first cell whose top pokes more than `slack` above the
+ * line from the astronaut's head to the camera (a tree, the ship, a cliff) stops the camera just before it, never
+ * closer than `minDistance`.
  */
 export const config_CAMERA = {
   stand: { height: 2.6, back: 4.4, lookUp: 0.8, lookAhead: 3, fov: 60 },
-  duck: { height: 1.0, back: 3.6, lookUp: 2.6, lookAhead: 4, fov: 72 },
-  jump: { height: 3.8, back: 4.9, lookUp: -0.3, lookAhead: 2.6, fov: 50 },
-  poseRate: 4,
+  duck: { height: 0.4, back: 1.7, lookUp: 3.9, lookAhead: 4, fov: 88 },
+  jump: { height: 9.0, back: 1.5, lookUp: 0.2, lookAhead: 2, fov: 47 },
+  poseRate: 3,
+  followRate: 10,
+  offsetRate: 5,
+  lookRate: 5,
+  headingRate: 5,
+  pullInRate: 8,
+  pullOutRate: 2,
+  heightRate: 2.5,
+  liftRate: 10,
+  dropRate: 2.5,
+  clearance: 0.6,
+  slack: 0.2,
+  minDistance: 1.2,
 };
 /** Highest thing (z units) a walker steps onto without jumping. A rock (16) yes, a boulder (48) no. Terrain never limits. */
 export const config_STEP_UP = 20;
+/** Not going up and this close above the ground (z units, 64 = 1 world unit): it lands at once instead of falling,
+ * so walking down steps and slopes stays on the ground (no jump camera, no air lean). */
+export const config_GROUND_SNAP = 48;
 /** Upward speed of a jump, z units per tick. Apex = v(v+1)/2 / gravity. */
 export const config_JUMP_SPEED = 12;
 /** Default gravity: z units per tick per tick (each planet sets its own). */

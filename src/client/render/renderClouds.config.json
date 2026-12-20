@@ -1,0 +1,10 @@
+{
+  "size": [0.7, 1.8],
+  "puffs": [3, 6],
+  "puffRadius": [0.45, 0.85],
+  "flatten": 0.6,
+  "spacing": 0.55,
+  "rise": 0.25,
+  "depth": 0.6,
+  "altitudeSpread": 1.5
+}
