@@ -1,11 +1,13 @@
 // @file Movement rules on the grid: turning in steps, hopping cell to cell, jumping and falling. Integers only.
 //
 // W hops to the neighbor closest to the facing direction; when it lies exactly between two, `parity` alternates
-// them (a straight zig-zag). The renderer smooths every hop and rotation step.
+// them (a straight zig-zag). The renderer smooths every hop and rotation step. Walking into something bumps
+// (a bump event for the renderer, and a one-step turn to the side of the last turn).
 import { config_HOP_TICKS, config_HOP_TICKS_SLOW, config_JUMP_SPEED, config_STEP_UP, config_TURN_TICKS, config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { GameState, GameStateThing } from './gameState';
-import { gameState_blocked, gameState_groundAt, gameState_moveTo } from './gameState';
+import { gameEvents_KIND } from './gameEvents';
+import { gameState_blocked, gameState_event, gameState_groundAt, gameState_moveTo } from './gameState';
 import { hexGrid_carryFacing, hexGrid_closestSlot, hexGrid_wrap } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
 
@@ -31,6 +33,7 @@ export function gameMove_walk(state: GameState, thing: GameStateThing, keys: num
   if (turn !== 0 && thing.turnCooldown === 0) {
     const step = thingTypes_get(thing.type).turnSteps === 24 ? 1 : 2;
     thing.facing = hexGrid_wrap(thing.facing + turn * step);
+    thing.turnSide = turn;
     thing.turnCooldown = config_TURN_TICKS;
   }
 
@@ -38,8 +41,27 @@ export function gameMove_walk(state: GameState, thing: GameStateThing, keys: num
   if (offset !== null && thing.cooldown === 0) {
     if (gameMove_hop(state, thing, thing.facing + offset)) {
       thing.cooldown = offset === 0 || offset === 3 || offset === -3 ? config_HOP_TICKS : config_HOP_TICKS_SLOW;
+    } else {
+      gameMove_bump(state, thing, offset);
     }
   }
+}
+
+/**
+ * Walked into something: the body lunges a step toward it and back (renderer, from the bump event), and the walker
+ * turns one step to the side of its last turn (gameMove_turnSide), so holding the key keeps turning the same way until
+ * a step is free: never back and forth, so it cannot get trapped. Takes as long as two slow hops.
+ */
+function gameMove_bump(state: GameState, thing: GameStateThing, offset: number): void {
+  gameState_event(state, gameEvents_KIND.bump, thing.id, offset + 12);
+  const step = thingTypes_get(thing.type).turnSteps === 24 ? 1 : 2;
+  thing.facing = hexGrid_wrap(thing.facing + gameMove_turnSide(thing) * step);
+  thing.cooldown = config_HOP_TICKS_SLOW * 2;
+}
+
+/** The side a blocked walker turns to: its last turn's (1 left, -1 right); left when it never turned. */
+export function gameMove_turnSide(thing: GameStateThing): number {
+  return thing.turnSide < 0 ? -1 : 1;
 }
 
 /** Tries to hop toward direction `dir` (24 steps, cell frame). Returns false when blocked or too high. */

@@ -3,13 +3,16 @@ import type { GameState } from './gameState';
 import { gameState_SLOT, gameState_inSlot } from './gameState';
 import type { HexGrid } from './hexGrid';
 import { hexGrid_SCALE } from './hexGrid';
-import { thingTypes_get } from './thingTypes';
-import { gameHands_target } from './gameHands';
+import { thingTypes_get, thingTypes_isGenerated } from './thingTypes';
+import type { GameHandsVerb } from './gameHands';
+import { gameHands_preview, gameHands_target } from './gameHands';
+import { gameSurvival_benign } from './gameSurvival';
 import { gameWorld_FULL } from './gameWorld';
 import type { GameGrassField } from './gameGrass';
 import { gameGrass_field } from './gameGrass';
 import { gameTrig_ONE, gameTrig_cos, gameTrig_sin } from './gameTrig';
 import { worldSystem_position, worldSystem_spin } from './worldSystem';
+import { config_DUCK_TICKS } from '../../shared/config';
 
 /** The planet's fixed geometry (integers; render scales them). */
 export interface GameViewWorld {
@@ -47,6 +50,8 @@ export interface GameViewThing {
   space: [number, number, number] | null;
   /** The flying ship's nose (its yaw), unit direction × ONE in the same planet frame; null on the ground. */
   spaceHeading: [number, number, number] | null;
+  /** Astronauts: how far down they crouch, 0 standing … 100 ducked (L held: the push-off before a jump, then the duck). */
+  crouch: number;
 }
 
 export function gameView_world(state: GameState): GameViewWorld {
@@ -85,9 +90,17 @@ export function gameView_things(state: GameState): GameViewThing[] {
       team: type.key === 'astronaut' && !playerByThing.has(t.id) ? t.species : 0,
       space: space && type.key === 'ship' ? space : null,
       spaceHeading: heading && type.key === 'ship' ? heading : null,
+      crouch: gameView_crouch(state, t.id),
     });
   }
   return list;
+}
+
+function gameView_crouch(state: GameState, thingId: number): number {
+  const suit = state.suits.get(thingId);
+  if (!suit) return 0;
+  if (suit.ducking === 1) return 100;
+  return Math.max(0, Math.min(100, Math.floor((suit.airTicks * 100) / config_DUCK_TICKS)));
 }
 
 /** One astronaut's suit as the HUD needs it (all integers; the app turns them into bars and words). */
@@ -106,7 +119,7 @@ export interface GameViewSuit {
   radiation: number;
   fuel: number;
   fuelMax: number;
-  /** Broken instruments: bit 0 temperature, 1 battery, 2 oxygen tank, 3 air outside. */
+  /** Broken instruments: bit 0 temperature, 1 battery, 2 oxygen tank, 3 air outside, 4 translator (gameView_TRANSLATOR). */
   instruments: number;
   helmetOn: boolean;
   suitBroken: boolean;
@@ -116,6 +129,13 @@ export interface GameViewSuit {
   stored: string[];
   /** What is in front (type key) or ''. */
   target: string;
+  /** Its thing id (0 = nothing). */
+  targetId: number;
+  /** What a tap of each hand would do now. */
+  leftVerb: GameHandsVerb;
+  rightVerb: GameHandsVerb;
+  /** The planet is kind to people: breathable, mild, little radiation (the HUD then shows one line). */
+  benign: boolean;
   /** The suit's instruments read that this planet's core will explode soon (minutes left, 0 = no warning). */
   coreWarning: number;
 }
@@ -137,9 +157,27 @@ export function gameView_suit(state: GameState, thingId: number): GameViewSuit |
     helmetOn: suit.helmetOn === 1, suitBroken: suit.suitBroken === 1, immobile: suit.immobile === 1,
     leftHand: gameView_slotKey(state, thingId, gameState_SLOT.left), rightHand: gameView_slotKey(state, thingId, gameState_SLOT.right), stored,
     target: target ? thingTypes_get(target.type).key : '',
+    targetId: target?.id ?? 0,
+    leftVerb: gameHands_preview(state, astro, 'left'),
+    rightVerb: gameHands_preview(state, astro, 'right'),
+    benign: gameSurvival_benign(state),
     coreWarning: state.header.doomBody === astro.body && (suit.instruments & 15) !== 15
       ? Math.max(1, Math.ceil((state.header.doomTick - state.header.activeTicks) / 1200)) : 0,
   };
+}
+
+/** Instruments bit of the translator (part of the comm device in the helmet; assumption #65). */
+export const gameView_TRANSLATOR = 16;
+
+/**
+ * Whether a listener understands what a speaker says: other intelligent species (generated types) need a working
+ * translator, which is in the helmet. Humans, robots and the ship always speak plainly.
+ */
+export function gameView_understands(state: GameState, listenerThingId: number, speakerThingId: number): boolean {
+  const speaker = state.things.get(speakerThingId);
+  if (!speaker || !thingTypes_isGenerated(speaker.type)) return true;
+  const suit = state.suits.get(listenerThingId);
+  return !!suit && suit.helmetOn === 1 && (suit.instruments & gameView_TRANSLATOR) === 0;
 }
 
 function gameView_slotKey(state: GameState, holder: number, slot: number): string {

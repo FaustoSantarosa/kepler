@@ -70,6 +70,12 @@ const EN = {
   radioRuin: 'Radio: only an old automatic beacon from the colony on {body}',
   radioCrew: 'Radio: a stranded crew calls from {body}',
   aboardHint: 'In the ship · L take off (whoever is aboard) · J/K get out · fuel {fuel} (a battery tapped on the ship adds fuel)',
+  suitBox: 'Suit',
+  outsideBox: 'Outside',
+  benignAmbient: 'Benign ambient',
+  verb_give: 'Give', verb_grab: 'Grab', verb_board: 'Board', verb_share: 'Share O₂', verb_punch: 'Punch', verb_hit: 'Hit',
+  verb_craft: 'Work', verb_eat: 'Eat', verb_wear: 'Put on suit', verb_store: 'Store', verb_repair: 'Repair suit',
+  verb_putOn: 'Put on helmet', verb_refuel: 'Refuel', verb_recharge: 'Recharge tank', verb_takeOut: 'Take out',
   flightHint: 'Flying · W thrust · S brake · Q/E turn · L up · fuel {fuel} · {body} {distance} u · speed {speed}',
 };
 
@@ -143,6 +149,12 @@ const ES: Record<UiTextKey, string> = {
   radioRuin: 'Radio: solo una vieja baliza automática de la colonia en {body}',
   radioCrew: 'Radio: una tripulación varada llama desde {body}',
   aboardHint: 'En la nave · L despegar (quien esté a bordo) · J/K salir · combustible {fuel} (una batería tocando la nave añade combustible)',
+  suitBox: 'Traje',
+  outsideBox: 'Exterior',
+  benignAmbient: 'Ambiente benigno',
+  verb_give: 'Dar', verb_grab: 'Agarrar', verb_board: 'Subir', verb_share: 'Compartir O₂', verb_punch: 'Golpear', verb_hit: 'Pegar',
+  verb_craft: 'Trabajar', verb_eat: 'Comer', verb_wear: 'Equipar', verb_store: 'Guardar', verb_repair: 'Reparar traje',
+  verb_putOn: 'Ponerse el casco', verb_refuel: 'Cargar combustible', verb_recharge: 'Recargar tanque', verb_takeOut: 'Sacar',
   flightHint: 'Volando · W empuje · S freno · Q/E girar · L arriba · combustible {fuel} · {body} {distance} u · velocidad {speed}',
 };
 

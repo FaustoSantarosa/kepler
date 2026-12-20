@@ -3,7 +3,7 @@
 // Counted in ticks on the host from the key bits, so host and guests behave the same. Per hand (suit.leftHold/rightHold):
 //   0 = up; n > 0 = held n ticks; -1 = held but already used (drop/unpack fired, or part of J+K) until released.
 // A hold action (unpack at UNPACK_TICKS, drop at DROP_TICKS) fires only after the J+K join window has passed.
-import { config_DROP_TICKS, config_DUCK_TICKS, config_HELMET_TICKS, config_TAP_TICKS, config_UNPACK_TICKS } from '../../shared/config';
+import { config_DROP_TICKS, config_DUCK_TICKS, config_HELMET_TICKS, config_JUMP_CROUCH_TICKS, config_TAP_TICKS, config_UNPACK_TICKS } from '../../shared/config';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { GameState, GameStatePlayer, GameStateSuit, GameStateThing } from './gameState';
 import { gameState_event } from './gameState';
@@ -72,7 +72,12 @@ function gameControls_hand(state: GameState, astro: GameStateThing, hand: GameHa
   return 0;
 }
 
-/** L: released quickly while standing = jump; held while standing = duck; pressed in the air = jetpack while held. */
+/**
+ * L while standing: the astronaut crouches as long as it is held (airTicks counts the ticks, the body bends down).
+ * Released before config_DUCK_TICKS = jump: it keeps crouching until config_JUMP_CROUCH_TICKS (ducking = 2, the
+ * push-off), then jumps. Held to config_DUCK_TICKS = ducked (ducking = 1, cannot walk) until released, then it just
+ * stands up. Pressed in the air = jetpack while held.
+ */
 function gameControls_jump(state: GameState, astro: GameStateThing, suit: GameStateSuit, keys: number, prevKeys: number): void {
   const down = (keys & peerProtocol_KEY.jump) !== 0;
   const wasDown = (prevKeys & peerProtocol_KEY.jump) !== 0;
@@ -86,12 +91,25 @@ function gameControls_jump(state: GameState, astro: GameStateThing, suit: GameSt
     if (down && suit.airTicks === -1) gameControls_jet(state, astro, suit);
     return;
   }
+  if (suit.ducking === 2) {
+    // Pushing off: crouch a little longer whatever L does, then jump.
+    suit.airTicks++;
+    if (suit.airTicks < config_JUMP_CROUCH_TICKS) return;
+    if (gameMove_jump(state, astro)) gameState_event(state, gameEvents_KIND.jump, astro.id);
+    suit.airTicks = 0;
+    suit.ducking = 0;
+    return;
+  }
   if (down) {
-    suit.airTicks = wasDown ? suit.airTicks + 1 : 1;
+    suit.airTicks = wasDown ? Math.max(0, suit.airTicks) + 1 : 1;
     if (suit.airTicks >= config_DUCK_TICKS) suit.ducking = 1;
     return;
   }
   if (wasDown && suit.airTicks > 0 && suit.airTicks < config_DUCK_TICKS) {
+    if (suit.airTicks < config_JUMP_CROUCH_TICKS) {
+      suit.ducking = 2;
+      return;
+    }
     if (gameMove_jump(state, astro)) gameState_event(state, gameEvents_KIND.jump, astro.id);
   }
   suit.airTicks = 0;

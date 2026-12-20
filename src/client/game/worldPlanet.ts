@@ -13,6 +13,8 @@ export const worldPlanet_MATERIAL = { soil: 0, sand: 1, rock: 2, snow: 3, seabed
 
 const LOWEST = -90;
 const HIGHEST = 170;
+/** Strongest per-cell spike (z units, ±). Kept under half the step-up and rock limits so spiky ground stays walkable. */
+export const worldPlanet_SPIKES_MAX = 12;
 
 /** Fills state.ground, state.material and state.planet for this body. */
 export function worldPlanet_build(state: GameState, body: WorldSystemBody): void {
@@ -32,9 +34,12 @@ export function worldPlanet_build(state: GameState, body: WorldSystemBody): void
       if (d2 < reach) heights[c] += Math.floor((height * (reach - d2)) / reach);
     }
   }
+  // Per-cell spikes with a per-planet intensity (0 = smooth, worldPlanet_SPIKES_MAX = jagged; assumption #30).
+  const spikes = gameRandom_range(0, worldPlanet_SPIKES_MAX, seed, body.index, 3, gameRandom_PURPOSE.terrain);
   for (let c = 0; c < cells; c++) {
     const noise = gameRandom_range(-4, 4, seed, body.index, 50000 + c, gameRandom_PURPOSE.terrain);
-    state.ground[c] = Math.max(LOWEST, Math.min(HIGHEST, heights[c] + noise));
+    const spike = spikes > 0 ? gameRandom_range(-spikes, spikes, seed, body.index, 400000 + c, gameRandom_PURPOSE.terrain) : 0;
+    state.ground[c] = Math.max(LOWEST, Math.min(HIGHEST, heights[c] + noise + spike));
   }
 
   const seaLevel = worldPlanet_seaLevel(state.ground, body.seaPercent);

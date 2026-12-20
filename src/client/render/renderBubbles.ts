@@ -1,9 +1,11 @@
-// @file Text bubbles above things (NPC speech): HTML labels placed over the 3D view each frame. Plain data in.
+// @file Text bubbles above things (NPC speech, the helper text over what a hand would act on): HTML labels placed over the 3D view each frame. Plain data in.
 import * as THREE from 'three';
 
 export interface RenderBubblesBubble {
   thingId: number;
   text: string;
+  /** A small helper label ("J Grab") instead of a speech bubble; drawn lower, can share a thing with speech. */
+  hint?: boolean;
 }
 
 let layer: HTMLElement | null = null;
@@ -31,17 +33,18 @@ export function renderBubbles_update(
   for (const bubble of bubbles) {
     const object = objectOf(bubble.thingId);
     if (!object) continue;
-    object.localToWorld(point.set(0, 1.5, 0));
+    const key = bubble.hint ? -bubble.thingId : bubble.thingId;
+    object.localToWorld(point.set(0, bubble.hint ? 1.0 : 1.5, 0));
     if (!object.parent) point.applyMatrix4(frame.matrixWorld);
     point.project(camera);
     if (point.z > 1 || Math.abs(point.x) > 1.2 || Math.abs(point.y) > 1.2) continue; // behind or off screen
-    keep.add(bubble.thingId);
-    let label = shown.get(bubble.thingId);
+    keep.add(key);
+    let label = shown.get(key);
     if (!label) {
       label = document.createElement('div');
-      label.className = 'bubble';
+      label.className = bubble.hint ? 'bubble hint' : 'bubble';
       layer.append(label);
-      shown.set(bubble.thingId, label);
+      shown.set(key, label);
     }
     if (label.textContent !== bubble.text) label.textContent = bubble.text; // textContent: never HTML
     label.style.transform = `translate(${((point.x + 1) / 2) * width}px, ${((1 - point.y) / 2) * height}px) translate(-50%, -100%)`;

@@ -14,7 +14,8 @@ import { gameRules_damage } from './gameRules';
 import { gameSuit_nearBreathableShip, gameSuit_transferOxygen } from './gameSuit';
 import { gameWorld_FULL } from './gameWorld';
 import { hexGrid_ring } from './hexGrid';
-import { lifeBrain_faceToward, lifeBrain_hops, lifeBrain_nearestCrew, lifeBrain_step } from './lifeBrain';
+import { lifeBrain_hops, lifeBrain_nearestCrew } from './lifeBrain';
+import { lifeWalk_faceToward, lifeWalk_step } from './lifeWalk';
 import { thingTypes_get } from './thingTypes';
 
 export const lifeHumans_ACTION = { idle: 0, wander: 1, home: 6, follow: 5, attack: 4, help: 7, take: 8, approach: 9 } as const;
@@ -101,31 +102,31 @@ function lifeHumans_act(state: GameState, npc: GameStateThing): void {
   switch (best[0]) {
     case A.wander: {
       const near = hexGrid_ring(state.grid, npc.cell, 1);
-      lifeBrain_step(state, npc, undefined, near[gameRandom_below(near.length, seed, tick, npc.id + 7, gameRandom_PURPOSE.behavior)], 1);
+      lifeWalk_step(state, npc, undefined, near[gameRandom_below(near.length, seed, tick, npc.id + 7, gameRandom_PURPOSE.behavior)], 1);
       break;
     }
     case A.home:
-      if (home) lifeBrain_step(state, npc, undefined, home.cell, 1);
+      if (home) lifeWalk_step(state, npc, undefined, home.cell, 1);
       break;
     case A.follow:
     case A.approach:
       if (crew) {
         npc.target = crew.id;
-        lifeBrain_step(state, npc, undefined, crew.cell, 1);
+        lifeWalk_step(state, npc, undefined, crew.cell, 1);
       }
       break;
     case A.help:
     case A.take:
       if (crew) {
         npc.target = crew.id;
-        npc.facing = lifeBrain_faceToward(state, npc, crew.cell);
+        npc.facing = lifeWalk_faceToward(state, npc, crew.cell);
         gameSuit_transferOxygen(state, npc, crew); // levels both tanks: gives when it has more, takes when it has less
       }
       break;
     case A.attack:
       if (crew) {
         npc.target = crew.id;
-        npc.facing = lifeBrain_faceToward(state, npc, crew.cell);
+        npc.facing = lifeWalk_faceToward(state, npc, crew.cell);
         gameHands_hit(state, npc, crew, 1);
       }
       break;

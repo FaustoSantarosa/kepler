@@ -28,6 +28,13 @@ const SURVIVAL = {
   radiationHurts: 5,
 };
 
+/** A kind place: breathable air, a temperature that never hurts, radiation well under harmful (assumption #68). */
+export function gameSurvival_benign(state: GameState): boolean {
+  const p = state.planet;
+  const [low, high] = SURVIVAL.safeTemperature;
+  return p.breathable && p.temperature > low + 15 && p.temperature < high - 10 && p.radiation < SURVIVAL.radiationHurts - 1;
+}
+
 export function gameSurvival_tick(state: GameState): void {
   const tick = state.header.tick;
   for (const astro of state.things.values()) {

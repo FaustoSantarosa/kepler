@@ -8,7 +8,7 @@
 - `gameRules.ts` — damage, death results, fusion, crafting. `gameRecipes.ts` — fusion/crafting data. `thingTypes.ts` — the type table.
 - `gameRandom.ts` — `random(seed, tick, thingId, purpose)`. `gameEvents.ts` — one-time event kinds.
 - `gameSetup.ts` / `gameWorld.ts` — a new flight from the seed: world base, things, astronauts with suits.
-- `lifeSpecies.ts` — the run's species from the seed (genome → generated thing types). `lifePlace.ts` — puts them on the landing planet. `lifeBrain.ts` — hunger, action priority, spreading, births. `lifeRelations.ts` — relation to the crew.
+- `lifeSpecies.ts` — the run's species from the seed (genome → generated thing types). `lifePlace.ts` — puts them on the landing planet. `lifeBrain.ts` — hunger, action priority, spreading, births. `lifeWalk.ts` — hops toward/away from a cell and going around obstacles (bump, follow to one side). `lifeRelations.ts` — relation to the crew.
 - `gameGrass.ts` — each planet's grass kinds from the seed (0–3: blades, height, bend, tips, colors, grounds) and tufts per cell; never stored.
 - `gameRobot.ts` — the ship's robot: takes given things, repairs the ship, crafts, speaks (phrase ids).
 - `gameShip.ts` — board/leave, take-off, XYZ flight with gravity, landing. `gameTravel.ts` — the ship landing on another planet (moving what is aboard, first-visit fill). `gamePlanets.ts` — split crew: which planets are simulated, loading and entering each planet's world (decision 0011).

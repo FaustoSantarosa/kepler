@@ -127,7 +127,7 @@ function pauseScreen_render(kind: typeof shown, html: string): void {
 }
 
 /** "KeyW" -> "W", "ArrowUp" -> "↑". */
-function pauseScreen_codeName(code: string): string {
+export function pauseScreen_codeName(code: string): string {
   const arrows: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
   return arrows[code] ?? code.replace(/^Key/, '').replace(/^Digit/, '');
 }

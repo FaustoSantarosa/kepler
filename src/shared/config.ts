@@ -60,6 +60,8 @@ export const config_UNPACK_TICKS = 12;
 export const config_HELMET_TICKS = 16;
 /** L held this long while standing = duck (released earlier = jump). */
 export const config_DUCK_TICKS = 6;
+/** A jump crouches at least this long first (a quick tap keeps crouching until then, then jumps). */
+export const config_JUMP_CROUCH_TICKS = 3;
 export const config_THROW_MAX_HOPS = 6;
 /** How many small things the storage backpack holds. */
 export const config_STORAGE_CAPACITY = 8;

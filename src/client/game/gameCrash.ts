@@ -6,8 +6,12 @@ import type { GameState } from './gameState';
 import { gameState_SLOT, gameState_inSlot, gameState_moveTo } from './gameState';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { gameRules_removeThing } from './gameRules';
+import { gameView_TRANSLATOR } from './gameView';
 import { hexGrid_ring } from './hexGrid';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
+
+/** Percent chance a crew member's translator is broken on arrival (plus 15 per crash severity). */
+const gameCrash_TRANSLATOR_BROKEN = 20;
 
 export const gameCrash_MAX_DIFFICULTY = 9;
 
@@ -56,6 +60,10 @@ export function gameCrash_arrive(state: GameState): void {
     if (!astro || !suit) continue;
     astro.health = Math.max(5, astro.health - severity * 2);
     for (let bit = 0; bit < 4; bit++) if (gameCrash_roll(100) < severity * 15) suit.instruments |= 1 << bit;
+    // The translator (comm device) can be broken even after a clean landing; own random stream, so other rolls stay put.
+    if (gameRandom_below(100, state.header.seed, 1, astro.id, gameRandom_PURPOSE.crash) < gameCrash_TRANSLATOR_BROKEN + severity * 15) {
+      suit.instruments |= gameView_TRANSLATOR;
+    }
     const helmet = gameState_inSlot(state, astro.id, gameState_SLOT.helmet);
     if (helmet && gameCrash_roll(100) < severity * 25) {
       // Damage emit or receive, never both to zero.

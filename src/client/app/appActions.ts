@@ -22,6 +22,7 @@ const BY_KIND: Partial<Record<number, [field: 'a' | 'b', action: RenderWorldActi
   [K.recharge]: ['b', 'use'],
   [K.suitRepaired]: ['b', 'use'],
   [K.craft]: ['b', 'use'],
+  [K.bump]: ['a', 'bump'],
 };
 
 let queue: RenderWorldAction[] = [];
@@ -31,7 +32,10 @@ export function appActions_note(event: PeerProtocolEvent): void {
   const entry = BY_KIND[event.kind];
   if (!entry) return;
   const thingId = event[entry[0]];
-  if (thingId) queue.push({ thingId, action: entry[1] });
+  if (!thingId) return;
+  // bump: b = blocked direction offset + 12, in 24 steps (+ = left of facing).
+  const angle = event.kind === K.bump ? ((event.b - 12) * Math.PI * 2) / 24 : undefined;
+  queue.push({ thingId, action: entry[1], angle });
 }
 
 /** The animations to start this frame (empties the queue). */

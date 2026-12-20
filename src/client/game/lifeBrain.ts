@@ -3,19 +3,19 @@
 // Action priority (LIFE.md §7b): every option gets an integer score from needs (hunger), the relation to the crew
 // member nearby and species parameters (anger, empathy); the highest wins. Same state → same choice in every browser.
 // Individuals act once every `moveEvery` ticks, staggered by id. Tunables are in lifeBrain_TUNING.
-import { config_STEP_UP } from '../../shared/config';
 import type { GameState, GameStateThing } from './gameState';
-import { gameState_at, gameState_blocked, gameState_event, gameState_groundAt, gameState_moveTo } from './gameState';
+import { gameState_at, gameState_blocked, gameState_event } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameHands_hit } from './gameHands';
 import { gameRobot_PHRASE } from './gameRobot';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { gameRules_damage, gameRules_removeThing } from './gameRules';
-import { hexGrid_distance2, hexGrid_neighborAngle, hexGrid_ring, hexGrid_wrap } from './hexGrid';
+import { hexGrid_distance2, hexGrid_ring } from './hexGrid';
 import type { LifeSpeciesDef } from './lifeSpecies';
-import { lifePlace_FLY_HEIGHT, lifePlace_fits, lifePlace_spawn } from './lifePlace';
+import { lifePlace_fits, lifePlace_spawn } from './lifePlace';
 import { lifeRelations_isCrew, lifeRelations_shared, lifeRelations_species } from './lifeRelations';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
+import { lifeWalk_faceToward, lifeWalk_step } from './lifeWalk';
 
 export const lifeBrain_ACTION = { idle: 0, wander: 1, eat: 2, flee: 3, attack: 4, follow: 5 } as const;
 
@@ -104,22 +104,22 @@ function lifeBrain_act(state: GameState, thing: GameStateThing, species: LifeSpe
     case lifeBrain_ACTION.attack:
       if (crew) {
         thing.target = crew.id;
-        thing.facing = lifeBrain_faceToward(state, thing, crew.cell);
+        thing.facing = lifeWalk_faceToward(state, thing, crew.cell);
         gameHands_hit(state, thing, crew, species.bite);
       }
       break;
     case lifeBrain_ACTION.flee:
-      if (crew) lifeBrain_step(state, thing, species, crew.cell, -1);
+      if (crew) lifeWalk_step(state, thing, species, crew.cell, -1);
       break;
     case lifeBrain_ACTION.follow:
       if (crew) {
         thing.target = crew.id;
-        lifeBrain_step(state, thing, species, crew.cell, 1);
+        lifeWalk_step(state, thing, species, crew.cell, 1);
       }
       break;
     case lifeBrain_ACTION.wander: {
       const to = near[gameRandom_below(near.length, seed, tick, thing.id + 7, gameRandom_PURPOSE.behavior)];
-      lifeBrain_step(state, thing, species, to, 1);
+      lifeWalk_step(state, thing, species, to, 1);
       break;
     }
   }
@@ -158,7 +158,7 @@ function lifeBrain_food(state: GameState, thing: GameStateThing, species: LifeSp
 
 function lifeBrain_eat(state: GameState, thing: GameStateThing, food: GameStateThing): void {
   thing.target = food.id;
-  thing.facing = lifeBrain_faceToward(state, thing, food.cell);
+  thing.facing = lifeWalk_faceToward(state, thing, food.cell);
   const type = thingTypes_get(food.type);
   if (type.intelligence === 0) {
     // loose food (fruit, berries): eaten whole; if the crew dropped it, that is sharing
@@ -170,38 +170,6 @@ function lifeBrain_eat(state: GameState, thing: GameStateThing, food: GameStateT
   }
   gameRules_damage(state, food, 1, thing.id);
   thing.hunger = Math.max(0, thing.hunger - 20);
-}
-
-/** One hop toward (sign 1) or away from (sign −1) a cell, where the species can live (no species: a walker on land or sea bottom). */
-export function lifeBrain_step(state: GameState, thing: GameStateThing, species: LifeSpeciesDef | undefined, toward: number, sign: 1 | -1): void {
-  const grid = state.grid;
-  const count = grid.neighborCount[thing.cell];
-  const here = hexGrid_distance2(grid, thing.cell, toward);
-  let bestSlot = -1;
-  let bestGain = 0;
-  for (let k = 0; k < count; k++) {
-    const next = grid.neighbors[thing.cell * 6 + k];
-    if (next < 0 || (species && !lifePlace_fits(state, species, next)) || gameState_blocked(state, thing.layer, next, thing.id)) continue;
-    const ground = gameState_groundAt(state, thing.layer, next, thing.id);
-    if ((!species || species.habitat === 'land') && ground - thing.z > config_STEP_UP) continue;
-    const gain = sign * (here - hexGrid_distance2(grid, next, toward));
-    if (next === toward && sign > 0 && toward !== thing.cell) {
-      bestSlot = k;
-      break;
-    }
-    if (gain > bestGain) {
-      bestGain = gain;
-      bestSlot = k;
-    }
-  }
-  if (bestSlot < 0) return;
-  const next = grid.neighbors[thing.cell * 6 + bestSlot];
-  thing.facing = hexGrid_wrap(hexGrid_neighborAngle(grid, thing.cell, bestSlot)) & ~1;
-  gameState_moveTo(state, thing, next);
-  const ground = gameState_groundAt(state, thing.layer, next, thing.id);
-  if (species?.habitat === 'air') thing.z = ground + lifePlace_FLY_HEIGHT;
-  else if (species?.habitat === 'sea') thing.z = Math.max(ground, Math.min(thing.z, state.planet.seaLevel - 20));
-  else if (thing.z < ground) thing.z = ground;
 }
 
 function lifeBrain_spread(state: GameState, plant: GameStateThing, species: LifeSpeciesDef, counts: Map<number, number>): void {
@@ -260,10 +228,3 @@ export function lifeBrain_hops(state: GameState, a: number, b: number): number {
   return Math.round(Math.sqrt(hexGrid_distance2(state.grid, a, b) / 256));
 }
 
-export function lifeBrain_faceToward(state: GameState, thing: GameStateThing, cell: number): number {
-  const grid = state.grid;
-  for (let k = 0; k < grid.neighborCount[thing.cell]; k++) {
-    if (grid.neighbors[thing.cell * 6 + k] === cell) return hexGrid_wrap(hexGrid_neighborAngle(grid, thing.cell, k)) & ~1;
-  }
-  return thing.facing;
-}

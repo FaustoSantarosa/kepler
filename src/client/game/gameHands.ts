@@ -10,10 +10,19 @@ import { gameState_SLOT, gameState_at, gameState_blocked, gameState_event, gameS
 import { gameEvents_KIND } from './gameEvents';
 import { gameRules_craft, gameRules_damage, gameRules_removeThing } from './gameRules';
 import { gameSuit_breakChance, gameSuit_eat, gameSuit_oxygenNear, gameSuit_pack, gameSuit_putOnHelmet, gameSuit_transferOxygen } from './gameSuit';
+import { gameRecipes_craft } from './gameRecipes';
 import { hexGrid_closestSlot } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
 
 export type GameHandsHand = 'left' | 'right';
+
+/** What a tap of a hand would do now (for the HUD's helper text). 'none' = nothing happens. */
+export type GameHandsVerb =
+  | 'none' | 'give' | 'grab' | 'board' | 'share' | 'punch' | 'hit' | 'craft' | 'eat' | 'wear' | 'store' | 'repair'
+  | 'putOn' | 'refuel' | 'recharge' | 'takeOut';
+
+/** The verbs that act on the thing in front (shown over it); the others act on what the hands hold. */
+export const gameHands_ON_TARGET: ReadonlySet<GameHandsVerb> = new Set(['give', 'grab', 'board', 'share', 'punch', 'hit', 'craft', 'repair', 'refuel']);
 
 export function gameHands_slot(hand: GameHandsHand): number {
   return hand === 'left' ? gameState_SLOT.left : gameState_SLOT.right;
@@ -97,6 +106,46 @@ export function gameHands_tap(state: GameState, astro: GameStateThing, hand: Gam
   if (gameRules_craft(state, astro, undefined, target)) return;
   gameState_event(state, gameEvents_KIND.punch, astro.id, target.id);
   gameHands_hit(state, astro, target, 1);
+}
+
+/**
+ * What gameHands_tap would do with this hand, without doing it (same order of checks; keep the two in step).
+ * Recharging is shown whenever the other hand holds a tank, even where there is no oxygen to take.
+ */
+export function gameHands_preview(state: GameState, astro: GameStateThing, hand: GameHandsHand): GameHandsVerb {
+  const held = gameHands_held(state, astro, hand);
+  const otherHeld = gameHands_held(state, astro, hand === 'left' ? 'right' : 'left');
+  const target = gameHands_target(state, astro);
+  const targetKey = target ? thingTypes_get(target.type).key : '';
+  if (held && target && (targetKey === 'robot' || (gameColony_isNpc(state, target) && target.health > 0))) return 'give';
+  if (held) {
+    const type = thingTypes_get(held.type);
+    if (type.key === 'battery' && targetKey === 'ship' && state.header.shipMode === 0) return 'refuel';
+    switch (type.heldAction) {
+      case 'pack': return 'wear';
+      case 'store': {
+        const stored = gameState_heldBy(state, astro.id).filter((t) => t.slot === gameState_SLOT.storage).length;
+        return gameState_inSlot(state, astro.id, gameState_SLOT.backpack) && stored < config_STORAGE_CAPACITY ? 'store' : 'none';
+      }
+      case 'eat': return 'eat';
+      case 'repair': return target && state.suits.get(target.id)?.suitBroken ? 'repair' : 'none';
+      case 'use': return type.key === 'helmet' ? 'putOn' : 'none';
+      default:
+        if (target && gameRecipes_craft(type.key, targetKey)) return 'craft';
+        return target ? 'hit' : 'none';
+    }
+  }
+  if (otherHeld && thingTypes_get(otherHeld.type).key === 'tank') return 'recharge';
+  if (otherHeld && thingTypes_get(otherHeld.type).key === 'backpack') {
+    return gameState_heldBy(state, astro.id).some((t) => t.slot === gameState_SLOT.storage) ? 'takeOut' : 'none';
+  }
+  if (!target) return 'none';
+  const targetType = thingTypes_get(target.type);
+  if (targetType.key === 'astronaut') return 'share';
+  if (targetType.size !== 'large' && gameHands_canHold(state, astro, target)) return 'grab';
+  if (targetType.key === 'ship' && !otherHeld) return 'board';
+  if (gameRecipes_craft('', targetType.key)) return 'craft';
+  return 'punch';
 }
 
 /** Throw: the thing flies forward 1..THROW_MAX_HOPS cells (longer hold = farther) and hurts what it hits. */

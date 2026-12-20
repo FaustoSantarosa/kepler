@@ -1,13 +1,14 @@
 // @file The astronaut's body (capsule torso, arms, flat-footed legs, dodecahedron head) and its animations: walk, one per action.
 //
-// Sizes: legs end at HIP_Y; everything above sits LEG_CUT lower than the first version (shorter legs), and the head
-// sinks a little more into the torso (HEAD_SINK). A caricature: big head, short legs and arms, small torso.
+// Sizes: a caricature. The helmet's top stays at HELMET_TOP (the astronaut's height); the helmet and head are big and
+// everything below them (torso, arms, gloves, legs, boots) is the first version shrunk by BODY_SCALE. Gloves are as
+// thick as the arms. L held crouches (renderActor_update's crouch): the push-off before a jump, or the duck.
 // Crew astronauts carry a helmet lamp (a spot light casting shadows): the main light at night (renderActor_setNight).
 import * as THREE from 'three';
 import { renderShapes_material, renderShapes_smooth } from './renderShapes';
 
 /** One-shot animations, one per action (the app turns game events into these). */
-export type RenderActorAction = 'punch' | 'grab' | 'drop' | 'throw' | 'eat' | 'jump' | 'land' | 'give' | 'store' | 'helmet' | 'use';
+export type RenderActorAction = 'punch' | 'grab' | 'drop' | 'throw' | 'eat' | 'jump' | 'land' | 'give' | 'store' | 'helmet' | 'use' | 'bump';
 
 interface RenderActorRig {
   body: THREE.Group;
@@ -22,30 +23,38 @@ interface RenderActorRig {
   action: RenderActorAction | null;
   /** 0..1 through the action. */
   actionTime: number;
+  /** Direction of the action from the facing (radians, + = left; local +z forward, +x left). */
+  actionAngle: number;
   walkPhase: number;
   walkAmount: number;
+  /** Drawn crouch 0..1, eased toward the game's. */
+  crouch: number;
   last: THREE.Vector3 | null;
 }
 
 /** Seconds per action. */
 const DURATION: Record<RenderActorAction, number> = {
-  punch: 0.35, grab: 0.45, drop: 0.4, throw: 0.5, eat: 0.7, jump: 0.5, land: 0.3, give: 0.55, store: 0.5, helmet: 0.7, use: 0.6,
+  punch: 0.35, grab: 0.45, drop: 0.4, throw: 0.5, eat: 0.7, jump: 0.5, land: 0.3, give: 0.55, store: 0.5, helmet: 0.7, use: 0.6, bump: 0.3,
 };
 
 /** Where the helmet sits on the head (its origin is its bottom). */
-export const renderActor_HELMET_RADIUS = 0.28;
-const HEAD_RADIUS = 0.2;
-/** How much shorter the legs are than the first version (everything above moves down by it). */
-const LEG_CUT = 0.05;
-/** How much deeper the head sits in the torso. */
-const HEAD_SINK = 0.06;
-const HEAD_Y = 1.315 - renderActor_HELMET_RADIUS - LEG_CUT - HEAD_SINK;
-const SHOULDER_Y = 0.79 - LEG_CUT;
-const HIP_Y = 0.32 - LEG_CUT;
+export const renderActor_HELMET_RADIUS = 0.34;
+const HEAD_RADIUS = 0.24;
+/** Top of the helmet: the astronaut's height. */
+const HELMET_TOP = 1.205;
+/** Torso, arms and legs: this size of the first version (positions and shapes). */
+const BODY_SCALE = 0.85;
+const HEAD_Y = HELMET_TOP - renderActor_HELMET_RADIUS;
+const SHOULDER_Y = 0.74 * BODY_SCALE;
+const HIP_Y = 0.27 * BODY_SCALE;
+/** Fully ducked: how far the body goes down (the legs shorten under it, feet stay on the ground). */
+const DUCK_DROP = 0.1;
 /** Helmet lamp brightness at full night. */
 const LAMP_INTENSITY = 45;
 /** 0 day … 1 night, set by renderWorld each frame. */
 let night = 0;
+/** How far a bump lunges toward what blocked it (world units, about a third of a cell). */
+const BUMP_REACH = 0.3;
 /** Arms tilt out this much from straight down (radians); shoulders sit inside the torso. */
 const ARM_REST = 0.2;
 
@@ -60,16 +69,17 @@ export function renderActor_build(hue: number, withLamp = true): THREE.Object3D 
   const skin = renderShapes_material(new THREE.Color().setHSL(0.07 + (hue % 0.05), 0.35, 0.62).getHex());
   const eye = renderShapes_material(0x111111);
 
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.18, 4, 10), suit);
-  torso.position.y = 0.59 - LEG_CUT;
+  const S = BODY_SCALE;
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2 * S, 0.18 * S, 4, 10), suit);
+  torso.position.y = 0.54 * S;
   body.add(torso);
 
   const head = new THREE.Group();
   head.position.y = HEAD_Y;
   head.add(new THREE.Mesh(renderShapes_smooth(new THREE.DodecahedronGeometry(HEAD_RADIUS)), skin));
   for (const side of [-1, 1]) {
-    const e = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.055, 0.02), eye);
-    e.position.set(side * 0.075, 0.03, HEAD_RADIUS * 0.88);
+    const e = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.066, 0.024), eye);
+    e.position.set(side * 0.09, 0.036, HEAD_RADIUS * 0.88);
     head.add(e);
   }
   body.add(head);
@@ -95,23 +105,23 @@ export function renderActor_build(hue: number, withLamp = true): THREE.Object3D 
     body.add(pivot);
     return pivot;
   };
-  // Arms: a bit deeper front-to-back (Z) than wide side-to-side (X).
-  const armGeometry = new THREE.CapsuleGeometry(0.065, 0.2, 3, 8).scale(0.85, 1, 1.2).translate(0, -0.17, 0);
-  const gloveGeometry = new THREE.CapsuleGeometry(0.075, 0.05, 3, 8).translate(0, -0.36, 0);
+  // Arms: a bit deeper front-to-back (Z) than wide side-to-side (X). Gloves: the same section as the arms.
+  const armGeometry = new THREE.CapsuleGeometry(0.065, 0.2, 3, 8).translate(0, -0.17, 0).scale(0.85 * S, S, 1.2 * S);
+  const gloveGeometry = new THREE.CapsuleGeometry(0.065, 0.05, 3, 8).translate(0, -0.36, 0).scale(0.85 * S, S, 1.2 * S);
   const anchors: Record<number, THREE.Object3D> = {};
   const arms = [1, -1].map((side) => {
     const g = new THREE.Mesh(gloveGeometry, glove);
     const anchor = new THREE.Object3D();
-    anchor.position.set(0, -0.38, 0.08);
+    anchor.position.set(0, -0.38 * S, 0.08 * S);
     g.add(anchor);
     anchors[side > 0 ? 1 : 2] = anchor; // slot 1 left hand (+X), 2 right hand
-    const pivot = renderActor_limb(side * 0.19, SHOULDER_Y, new THREE.Mesh(armGeometry, suit), g);
+    const pivot = renderActor_limb(side * 0.19 * S, SHOULDER_Y, new THREE.Mesh(armGeometry, suit), g);
     pivot.rotation.z = side * ARM_REST;
     return pivot;
   });
-  const legGeometry = renderActor_flatCapsule(0.085, HIP_Y + 0.04).translate(0, -HIP_Y, 0);
-  const bootGeometry = renderActor_flatCapsule(0.1, 0.13).translate(0, -HIP_Y, 0.025);
-  const legs = [1, -1].map((side) => renderActor_limb(side * 0.11, HIP_Y, new THREE.Mesh(legGeometry, suit), new THREE.Mesh(bootGeometry, boot)));
+  const legGeometry = renderActor_flatCapsule(0.085 * S, HIP_Y + 0.04 * S).translate(0, -HIP_Y, 0);
+  const bootGeometry = renderActor_flatCapsule(0.1 * S, 0.13 * S).translate(0, -HIP_Y, 0.025 * S);
+  const legs = [1, -1].map((side) => renderActor_limb(side * 0.11 * S, HIP_Y, new THREE.Mesh(legGeometry, suit), new THREE.Mesh(bootGeometry, boot)));
 
   const helmetAnchor = new THREE.Object3D();
   helmetAnchor.position.y = -renderActor_HELMET_RADIUS;
@@ -119,7 +129,7 @@ export function renderActor_build(hue: number, withLamp = true): THREE.Object3D 
   anchors[4] = helmetAnchor;
   const rig: RenderActorRig = {
     body, torso, head, lamp, armL: arms[0], armR: arms[1], legL: legs[0], legR: legs[1],
-    action: null, actionTime: 0, walkPhase: 0, walkAmount: 0, last: null,
+    action: null, actionTime: 0, actionAngle: 0, walkPhase: 0, walkAmount: 0, crouch: 0, last: null,
   };
   root.userData.rig = rig;
   root.userData.anchors = anchors;
@@ -132,15 +142,16 @@ export function renderActor_setNight(level: number): void {
 }
 
 /** Starts a one-shot animation (restarts it if the same one is running). */
-export function renderActor_play(object: THREE.Object3D, action: RenderActorAction): void {
+export function renderActor_play(object: THREE.Object3D, action: RenderActorAction, angle = 0): void {
   const rig = object.userData.rig as RenderActorRig | undefined;
   if (!rig) return;
   rig.action = action;
   rig.actionTime = 0;
+  rig.actionAngle = angle;
 }
 
-/** Each frame: walk cycle from how far it moved, then the running action on top. */
-export function renderActor_update(object: THREE.Object3D, dt: number): void {
+/** Each frame: walk cycle from how far it moved, the crouch (0 standing … 1 ducked), then the running action on top. */
+export function renderActor_update(object: THREE.Object3D, dt: number, crouch = 0): void {
   const rig = object.userData.rig as RenderActorRig | undefined;
   if (!rig || dt <= 0) return;
   if (rig.lamp) {
@@ -157,6 +168,7 @@ export function renderActor_update(object: THREE.Object3D, dt: number): void {
   // Rest pose + walk.
   rig.legL.rotation.x = swing * 0.6;
   rig.legR.rotation.x = -swing * 0.6;
+  rig.legL.rotation.z = rig.legR.rotation.z = 0;
   rig.armL.rotation.x = -swing * 0.45;
   rig.armR.rotation.x = swing * 0.45;
   rig.armL.rotation.z = ARM_REST;
@@ -164,8 +176,12 @@ export function renderActor_update(object: THREE.Object3D, dt: number): void {
   rig.torso.rotation.set(0, 0, 0);
   rig.head.rotation.set(0, 0, 0);
   rig.body.rotation.set(0, 0, 0);
-  rig.body.position.y = Math.abs(Math.sin(rig.walkPhase)) * 0.04 * rig.walkAmount;
+  rig.body.position.set(0, Math.abs(Math.sin(rig.walkPhase)) * 0.04 * rig.walkAmount, 0);
   rig.body.scale.set(1, 1, 1);
+  rig.legL.scale.y = rig.legR.scale.y = 1;
+  // Going down eases in; springing back up (the jump's push-off) is fast.
+  rig.crouch += (crouch - rig.crouch) * Math.min(1, dt * (crouch > rig.crouch ? 14 : 30));
+  if (rig.crouch > 0.005) renderActor_crouch(rig, rig.crouch);
 
   if (!rig.action) return;
   rig.actionTime += dt / DURATION[rig.action];
@@ -174,6 +190,21 @@ export function renderActor_update(object: THREE.Object3D, dt: number): void {
     return;
   }
   renderActor_pose(rig, rig.action, rig.actionTime);
+}
+
+/** Crouch c (0..1): body sinks and leans, legs shorten under it (feet stay down) and spread, arms swing back. */
+function renderActor_crouch(rig: RenderActorRig, c: number): void {
+  const drop = DUCK_DROP * c;
+  rig.body.position.y -= drop;
+  rig.legL.scale.y = rig.legR.scale.y = (HIP_Y - drop) / HIP_Y;
+  rig.legL.rotation.z += 0.12 * c;
+  rig.legR.rotation.z -= 0.12 * c;
+  rig.torso.rotation.x = 0.3 * c;
+  rig.head.rotation.x = -0.2 * c;
+  rig.armL.rotation.x += 0.7 * c;
+  rig.armR.rotation.x += 0.7 * c;
+  rig.armL.rotation.z += 0.15 * c;
+  rig.armR.rotation.z -= 0.15 * c;
 }
 
 /** The action's pose at t (0..1). Arms hang down; a negative X rotation swings them forward. */
@@ -226,6 +257,26 @@ function renderActor_pose(rig: RenderActorRig, action: RenderActorAction, t: num
       rig.armR.rotation.z = -ARM_REST + 0.35 * s;
       rig.head.rotation.x = -0.15 * s;
       break;
+    case 'bump': {
+      // A short step toward what blocked it and straight back: the walk did not happen. The whole pose follows the
+      // direction (fwd: +1 ahead … −1 behind; side: +1 left … −1 right): the stepping leg, the arms reaching for the
+      // obstacle and the lean all go that way. Behind is shorter: the camera may sit close behind (renderCamera).
+      const fwd = Math.cos(rig.actionAngle);
+      const side = Math.sin(rig.actionAngle);
+      const reach = BUMP_REACH * s * (1 - 0.35 * Math.max(0, -fwd));
+      rig.body.position.x = side * reach;
+      rig.body.position.z = fwd * reach;
+      rig.body.rotation.x = 0.12 * s * fwd;
+      rig.body.rotation.z = -0.12 * s * side;
+      rig.legL.rotation.x = -0.5 * s * fwd;
+      rig.legR.rotation.x = 0.3 * s * fwd;
+      rig.legL.rotation.z = 0.35 * s * Math.max(0, side);
+      rig.legR.rotation.z = -0.35 * s * Math.max(0, -side);
+      rig.armL.rotation.x = rig.armR.rotation.x = -0.7 * s * fwd;
+      rig.armL.rotation.z = ARM_REST + 0.6 * s * Math.max(0, side);
+      rig.armR.rotation.z = -ARM_REST - 0.6 * s * Math.max(0, -side);
+      break;
+    }
     case 'use':
       rig.armL.rotation.x = -0.9 * s + 0.2 * Math.sin(Math.PI * 6 * t) * s;
       rig.armR.rotation.x = -0.9 * s - 0.2 * Math.sin(Math.PI * 6 * t) * s;

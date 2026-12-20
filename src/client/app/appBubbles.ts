@@ -1,17 +1,21 @@
-// @file NPC speech: 'say' events become text bubbles for a few seconds (one per speaker, the newest wins).
+// @file NPC speech: 'say' events become text bubbles for a few seconds (one per speaker, the newest wins); plus the
+// helper text over the thing a hand would act on.
 import type { PeerProtocolEvent } from '../../shared/peerProtocol';
 import { thingTypes_get } from '../game/thingTypes';
 import type { RenderBubblesBubble } from '../render/renderBubbles';
-import { uiPhrases_text } from '../ui/uiPhrases';
+import { uiPhrases_garble, uiPhrases_text } from '../ui/uiPhrases';
 import { uiText_thing } from '../ui/uiText';
 
 const SHOW_MS = 4500;
 const bubbles = new Map<number, { text: string; until: number }>();
+/** The helper text over the thing in front of the local player ("J Grab · K Punch"), set by the HUD. */
+let hint: RenderBubblesBubble | null = null;
 
-/** A say event (a = speaker, b = phrase, c = a thing type it names). */
-export function appBubbles_say(event: PeerProtocolEvent): void {
+/** A say event (a = speaker, b = phrase, c = a thing type it names). `understood` false = no working translator. */
+export function appBubbles_say(event: PeerProtocolEvent, understood = true): void {
   const thingName = event.c ? uiText_thing(thingTypes_get(event.c).key) : '';
-  bubbles.set(event.a, { text: uiPhrases_text(event.b, thingName), until: performance.now() + SHOW_MS });
+  const text = uiPhrases_text(event.b, thingName);
+  bubbles.set(event.a, { text: understood ? text : uiPhrases_garble(text), until: performance.now() + SHOW_MS });
 }
 
 export function appBubbles_list(): RenderBubblesBubble[] {
@@ -21,9 +25,16 @@ export function appBubbles_list(): RenderBubblesBubble[] {
     if (bubble.until < now) bubbles.delete(thingId);
     else list.push({ thingId, text: bubble.text });
   }
+  if (hint) list.push(hint);
   return list;
+}
+
+/** Shows (or with thingId 0 hides) the helper text over a thing. */
+export function appBubbles_setHint(thingId: number, text: string): void {
+  hint = thingId && text ? { thingId, text, hint: true } : null;
 }
 
 export function appBubbles_clear(): void {
   bubbles.clear();
+  hint = null;
 }

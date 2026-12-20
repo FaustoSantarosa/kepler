@@ -93,6 +93,11 @@ export function thingTypes_id(key: string): number {
   return idByKey.get(key) ?? 0;
 }
 
+/** A type generated for this run (a species), not one of the fixed ones. */
+export function thingTypes_isGenerated(typeId: number): boolean {
+  return typeId >= thingTypes_FIXED.length && typeId < table.length;
+}
+
 export function thingTypes_count(): number {
   return table.length;
 }

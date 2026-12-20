@@ -88,7 +88,7 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | I want to… | Go to |
 |---|---|
 | Change speed, planet size, crew size, tick rate, offline grace time | `src/shared/config.ts` |
-| Change how players move | `src/client/game/gameMove.ts` (hop, jump, fall); speeds in `src/shared/config.ts` |
+| Change how players move | `src/client/game/gameMove.ts` (hop, bump into obstacles, jump, fall); speeds in `src/shared/config.ts`; animals/NPCs going around obstacles: `lifeWalk_step` / `lifeWalk_follow` in `src/client/game/lifeWalk.ts`; the bump's lunge: `renderActor.ts` (astronauts), `renderThings.ts` (others) |
 | Change hand keys and gestures | `src/client/game/gameControls.ts`, `gameHands.ts`, `gameSuit.ts` |
 | Change meters (oxygen, food, battery…) | `src/client/game/gameSurvival.ts` |
 | Add a thing type | `src/client/game/thingTypes.ts` + a shape in `src/client/render/renderShapes.ts` + names in `src/client/ui/uiText.ts` |
@@ -113,6 +113,9 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | Change grass or clouds | Which grass kinds a planet gets (archetypes, ranges, colors, tips) and where they grow: `src/client/game/gameGrass.ts`. How a kind is built (blades, bending, tip shapes): `src/client/render/renderGrassShape.ts`; wind, materials and ground tint: `renderGrass.ts`. Clouds: `renderClouds.ts`, cloud counts per planet in `renderSky.ts` |
 | Change what is scattered on a new planet | `src/client/game/gameWorld.ts` |
 | Change the HUD / pause / game-over panels | `src/client/ui/hudScreen.ts`, `pauseScreen.ts`, glue in `src/client/app/appHud.ts` |
+| Change the helper text over the thing in front ("J Grab") | what a tap would do: `gameHands_preview` in `src/client/game/gameHands.ts` (keep in step with `gameHands_tap`); texts `verb_*` in `uiText.ts`; layout `appHud_handHints`; label drawn by `renderBubbles.ts` |
+| Change when the outside box says "benign ambient" | `gameSurvival_benign` in `src/client/game/gameSurvival.ts` |
+| Change the translator (who is understood) | `gameView_understands` in `src/client/game/gameView.ts`; broken on arrival in `gameCrash.ts`; gibberish `uiPhrases_garble` |
 | Swap the drawing library | `src/client/render/` only; keep `renderWorld_create`/`renderWorld_draw` and their types |
 | Add a control (key, touch) | `src/client/input/` |
 | Change how voices sound (damage, helmet off distance, interference) | `src/client/app/appVoiceMix.ts` (numbers), `src/client/net/voiceEffects.ts` (sound) |

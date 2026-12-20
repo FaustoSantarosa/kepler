@@ -7,7 +7,7 @@ import { renderActor_setNight } from './renderActor';
 import type { RenderBubblesBubble } from './renderBubbles';
 import { renderBubbles_init, renderBubbles_update } from './renderBubbles';
 import type { RenderCloudsLook } from './renderClouds';
-import { renderClouds_build, renderClouds_update } from './renderClouds';
+import { renderClouds_build, renderClouds_setLight, renderClouds_update } from './renderClouds';
 import type { RenderGrassField } from './renderGrass';
 import { renderGrass_field, renderGrass_groundTint, renderGrass_setWind, renderGrass_tick } from './renderGrass';
 import type { RenderShapesLook } from './renderShapes';
@@ -40,6 +40,8 @@ export interface RenderWorldScene extends RenderTerrainInput {
 export interface RenderWorldAction {
   thingId: number;
   action: RenderActorAction;
+  /** Direction of the action from the facing (radians, + = left); used by bump. */
+  angle?: number;
 }
 
 /** Other bodies and the star, in the planet's frame (world units). */
@@ -151,7 +153,7 @@ export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   frameGroup.rotation.y = frame.space ? (frame.turn ?? 0) : 0;
   frameGroup.updateMatrixWorld(true);
   renderThings_update(frame.things, dt);
-  for (const a of frame.actions ?? []) renderThings_play(a.thingId, a.action);
+  for (const a of frame.actions ?? []) renderThings_play(a.thingId, a.action, a.angle);
   renderGrass_tick(dt);
   renderClouds_update(dt);
   const followed = frame.followId ? renderThings_get(frame.followId) : undefined;
@@ -205,6 +207,8 @@ function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Vector3
     renderActor_setNight(1 - daylight);
     (stars.material as THREE.PointsMaterial).opacity = 1 - daylight;
   }
+
+  renderClouds_setLight(sunDir, sun.color, skyColor, nightColor, space);
 
   const bodies = sky?.bodies ?? [];
   spaceBodies = space ? bodies.filter((b) => b.label).map((b) => ({ position: new THREE.Vector3(...b.position), radius: b.radius, label: b.label ?? '' })) : [];

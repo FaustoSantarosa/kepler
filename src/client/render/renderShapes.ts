@@ -70,7 +70,7 @@ export function renderShapes_build(typeKey: string, look?: RenderShapesLook): TH
     case 'ductTape': g.add(renderShapes_mesh(new THREE.TorusGeometry(0.08, 0.035, 4, 10), 0xb0b4bb, 0.05)); break;
     case 'helmet': {
       // Glass dodecahedron (the head shows through) on a white neck ring. Origin at its bottom (see renderActor).
-      const r = 0.28; // = renderActor_HELMET_RADIUS
+      const r = 0.34; // = renderActor_HELMET_RADIUS
       g.add(renderShapes_mesh(new THREE.DodecahedronGeometry(r), 0xcfe8ff, r, { opacity: 0.3, emissive: 0x0a1620 }));
       g.add(renderShapes_mesh(new THREE.TorusGeometry(r * 0.62, 0.025, 4, 10).rotateX(Math.PI / 2), 0xf2f2f2, r * 0.25));
       // Antenna: a thin triangular prism on the left side, leaning slightly out and back.

@@ -4,18 +4,21 @@ import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { PeerProtocolEvent, PeerProtocolKeyName } from '../../shared/peerProtocol';
 import { gameEvents_KIND } from '../game/gameEvents';
 import type { GameState } from '../game/gameState';
-import { gameView_flight, gameView_suit } from '../game/gameView';
+import type { GameHandsVerb } from '../game/gameHands';
+import { gameHands_ON_TARGET } from '../game/gameHands';
+import type { GameViewSuit } from '../game/gameView';
+import { gameView_flight, gameView_suit, gameView_understands } from '../game/gameView';
 import { thingTypes_get } from '../game/thingTypes';
 import type { InputKeysBindings } from '../input/inputKeys';
 import { inputKeys_DEFAULT_BINDINGS, inputKeys_bindings, inputKeys_captureNext, inputKeys_setBindings } from '../input/inputKeys';
 import type { HudScreenMeter } from '../ui/hudScreen';
 import { hudScreen_hide, hudScreen_show } from '../ui/hudScreen';
 import type { PauseScreenActions } from '../ui/pauseScreen';
-import { pauseScreen_hide, pauseScreen_isOpen, pauseScreen_showControls, pauseScreen_showGameOver, pauseScreen_showPause } from '../ui/pauseScreen';
+import { pauseScreen_codeName, pauseScreen_hide, pauseScreen_isOpen, pauseScreen_showControls, pauseScreen_showGameOver, pauseScreen_showPause } from '../ui/pauseScreen';
 import type { UiTextId } from '../ui/uiText';
 import { uiText_t, uiText_thing } from '../ui/uiText';
 import { appFlight_blockKeys, appFlight_isHost, appFlight_myId, appFlight_pulseKeys, appFlight_state, appFlight_takeEvents } from './appFlight';
-import { appBubbles_say } from './appBubbles';
+import { appBubbles_say, appBubbles_setHint } from './appBubbles';
 import { localMemory_getBindings, localMemory_setBindings } from './localMemory';
 
 export interface AppHudContext {
@@ -107,28 +110,59 @@ export function appHud_frame(time: number, context: AppHudContext): void {
   const meters: HudScreenMeter[] = [
     { label: 'health', value: suit.health / suit.maxHealth, text: `${suit.health}`, broken: false, danger: suit.health * 3 < suit.maxHealth },
     { label: 'oxygen', value: suit.oxygen / suit.oxygenMax, text: `${Math.round((suit.oxygen * 100) / suit.oxygenMax)}%`, broken: (broken & 4) !== 0, danger: suit.oxygen * 5 < suit.oxygenMax },
-    { label: 'air', value: suit.airOutside / 3, text: `${suit.airOutside}/3`, broken: (broken & 8) !== 0, danger: false },
     { label: 'battery', value: suit.battery / suit.batteryMax, text: `${Math.round((suit.battery * 100) / suit.batteryMax)}%`, broken: (broken & 2) !== 0, danger: suit.battery * 10 < suit.batteryMax },
     { label: 'feeding', value: suit.feeding / suit.feedingMax, text: `${Math.round((suit.feeding * 100) / suit.feedingMax)}%`, broken: false, danger: suit.feeding * 5 < suit.feedingMax },
+    { label: 'fuel', value: suit.fuel / suit.fuelMax, text: `${Math.round((suit.fuel * 100) / suit.fuelMax)}%`, broken: false, danger: false },
+  ];
+  // Outside: one "benign ambient" line on a kind planet, unless an outside instrument is broken (then it cannot tell).
+  const outside: HudScreenMeter[] | null = suit.benign && (broken & 9) === 0 ? null : [
+    { label: 'air', value: suit.airOutside / 3, text: `${suit.airOutside}/3`, broken: (broken & 8) !== 0, danger: false },
     { label: 'temperature', value: (suit.temperature + 50) / 150, text: `${suit.temperature}°C`, broken: (broken & 1) !== 0, danger: suit.temperature < -30 || suit.temperature > 50 },
     { label: 'radiation', value: suit.radiation / 9, text: `${suit.radiation}/9`, broken: false, danger: suit.radiation >= 5 },
-    { label: 'fuel', value: suit.fuel / suit.fuelMax, text: `${Math.round((suit.fuel * 100) / suit.fuelMax)}%`, broken: false, danger: false },
   ];
   const alerts: string[] = [];
   if (suit.coreWarning) alerts.push(uiText_t('coreWarning', { minutes: suit.coreWarning }));
   if (!suit.helmetOn) alerts.push(uiText_t('helmetOff'));
   if (suit.suitBroken) alerts.push(uiText_t('suitBroken'));
   if (suit.immobile) alerts.push(uiText_t('noOxygen'));
+  const flightHint = appHud_flightHint(state, me.thingId);
+  const hands = flightHint === null ? appHud_handHints(suit) : { over: '', self: '' };
+  appBubbles_setHint(hands.over ? suit.targetId : 0, hands.over);
   hudScreen_show({
     minutes: appHud_minutes(state),
     meters,
+    outside,
     alerts,
     leftHand: suit.leftHand ? uiText_thing(suit.leftHand) : '',
     rightHand: suit.rightHand ? uiText_thing(suit.rightHand) : '',
     stored: suit.stored.map(uiText_thing),
-    hint: appHud_flightHint(state, me.thingId) ?? (suit.target ? `→ ${uiText_thing(suit.target)}` : ''),
+    hint: flightHint ?? hands.self,
     log: log.slice(-5),
   });
+}
+
+/**
+ * Helper text for the hands: what acts on the thing in front goes over it ("J Grab · K Punch"), what acts on the held
+ * things goes in the HUD ("J Eat"). Keys as bound now.
+ */
+function appHud_handHints(suit: GameViewSuit): { over: string; self: string } {
+  const bindings = inputKeys_bindings();
+  const over: string[] = [];
+  const self: string[] = [];
+  const appHud_add = (verb: GameHandsVerb, key: 'leftHand' | 'rightHand'): void => {
+    if (verb === 'none') return;
+    const line = `${pauseScreen_codeName(bindings[key][0] ?? '?')} ${uiText_t(`verb_${verb}`)}`;
+    (gameHands_ON_TARGET.has(verb) ? over : self).push(line);
+  };
+  if (suit.leftVerb === suit.rightVerb && suit.leftVerb !== 'none') {
+    // Both hands would do the same: one line, "J/K Grab".
+    const keys = `${pauseScreen_codeName(bindings.leftHand[0] ?? '?')}/${pauseScreen_codeName(bindings.rightHand[0] ?? '?')}`;
+    (gameHands_ON_TARGET.has(suit.leftVerb) ? over : self).push(`${keys} ${uiText_t(`verb_${suit.leftVerb}`)}`);
+  } else {
+    appHud_add(suit.leftVerb, 'leftHand');
+    appHud_add(suit.rightVerb, 'rightHand');
+  }
+  return { over: over.join(' · '), self: self.join(' · ') };
 }
 
 /** Whole minutes survived (paused time excluded). */
@@ -142,7 +176,7 @@ const RADIO: UiTextId[] = ['radioNoColony', 'radioColony', 'radioRuin', 'radioCr
 /** Notable events become short lines (names of players where known). */
 function appHud_log(state: GameState, event: PeerProtocolEvent): void {
   const K = gameEvents_KIND;
-  if (event.kind === K.say) appBubbles_say(event);
+  if (event.kind === K.say) appBubbles_say(event, gameView_understands(state, state.players.get(appFlight_myId())?.thingId ?? 0, event.a));
   const crew = [...state.players.values()].some((p) => p.thingId === event.a);
   if (event.kind === K.eat && !crew) return; // animals eat all the time: only the crew's meals are news
   if (event.kind === K.death && !crew && thingTypes_get(event.b).intelligence < 2) return;

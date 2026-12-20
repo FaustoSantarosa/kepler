@@ -64,3 +64,14 @@ export function uiPhrases_text(phrase: number, thingName: string): string {
   const text = (uiText_language() === 'es' ? ES : EN)[phrase] ?? '…';
   return text.replace('{thing}', thingName || '?');
 }
+
+/** What a line sounds like without a working translator: the same length in symbols ("!$%& #@*!"), stable per text. */
+export function uiPhrases_garble(text: string): string {
+  const symbols = '!$%&#@*?';
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    out += text[i] === ' ' ? ' ' : symbols[(code * 7 + i * 3) % symbols.length];
+  }
+  return out;
+}

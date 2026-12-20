@@ -26,6 +26,8 @@ export interface RenderThingsThing {
   space?: [number, number, number] | null;
   /** Flying: where the nose points (any length), same frame. The ship then lies along it, belly down. */
   spaceHeading?: [number, number, number] | null;
+  /** Astronauts: 0 standing … 100 ducked. */
+  crouch?: number;
 }
 
 interface RenderThingsEntry {
@@ -34,16 +36,22 @@ interface RenderThingsEntry {
   seen: boolean;
   /** Drawn by its type's instanced meshes (object = transform only, not in the scene). */
   instanced: boolean;
+  /** A bump playing on a thing without an animated body: direction from its facing (radians, + = left), 0..1 through. */
+  bump: { angle: number; time: number } | null;
 }
+
+/** Seconds a bump takes on a thing without an animated body (astronauts: renderActor) and how far it lunges (world units). */
+const BUMP_SECONDS = 0.3;
+const BUMP_REACH = 0.3;
 
 /** Where worn/held things sit on a holder without anchors (local coordinates: +Y up, +Z forward, +X left). Astronauts carry anchors in hands and head (renderActor). */
 const SLOT_OFFSET: Record<number, [number, number, number]> = {
   1: [0.38, 0.75, 0.25], // left hand
   2: [-0.38, 0.75, 0.25], // right hand
-  3: [0.1, 0.5, -0.25], // tank
+  3: [0.085, 0.425, -0.215], // tank
   4: [0, 0.755, 0], // helmet
-  5: [0, 0.32, -0.25], // jetpack
-  6: [-0.08, 0.42, -0.27], // backpack
+  5: [0, 0.27, -0.215], // jetpack
+  6: [-0.07, 0.36, -0.23], // backpack
 };
 
 const SMOOTHING = 14;
@@ -73,9 +81,11 @@ export function renderThings_get(id: number): THREE.Object3D | undefined {
 }
 
 /** Starts an action animation on a thing (ignored for things without a body to animate). */
-export function renderThings_play(id: number, action: RenderActorAction): void {
+export function renderThings_play(id: number, action: RenderActorAction, angle = 0): void {
   const entry = entries.get(id);
-  if (entry) renderActor_play(entry.object, action);
+  if (!entry) return;
+  if (action === 'bump' && !entry.object.userData.rig) entry.bump = { angle, time: 0 };
+  else renderActor_play(entry.object, action, angle);
 }
 
 /** Solid things cast and receive shadows; see-through ones and grass only receive. */
@@ -111,7 +121,7 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
         renderThings_shadows(object);
         parent.add(object);
       }
-      entry = { object, typeKey: thing.typeKey, seen: true, instanced };
+      entry = { object, typeKey: thing.typeKey, seen: true, instanced, bump: null };
       entries.set(thing.id, entry);
     }
     entry.seen = true;
@@ -131,14 +141,33 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
     const dying = thing.maxHealth > 0 && thing.health === 0;
     if (dying && thing.typeKey === 'astronaut') entry.object.scale.set(1.2, 0.3, 1.2); // collapsed: the end
     else entry.object.scale.setScalar(dying ? 0.6 : 1);
-    renderActor_update(entry.object, dt);
+    renderActor_update(entry.object, dt, (thing.crouch ?? 0) / 100);
   }
   for (const [id, entry] of entries) {
     if (entry.seen) continue;
     parent.remove(entry.object);
     entries.delete(id);
   }
+  // Bumps on bodiless things: lunge toward what blocked them and back, added only while drawing (the smoothed
+  // position stays as it was).
+  const lunges: [THREE.Object3D, THREE.Vector3][] = [];
+  for (const entry of entries.values()) {
+    if (!entry.bump) continue;
+    entry.bump.time += dt / BUMP_SECONDS;
+    if (entry.bump.time >= 1 || !entry.instanced) {
+      entry.bump = null;
+      continue;
+    }
+    const reach = BUMP_REACH * Math.sin(Math.PI * entry.bump.time);
+    const offset = new THREE.Vector3(Math.sin(entry.bump.angle), 0, Math.cos(entry.bump.angle)).applyQuaternion(entry.object.quaternion).multiplyScalar(reach);
+    entry.object.position.add(offset);
+    lunges.push([entry.object, offset]);
+  }
   renderBatches_draw([...entries.values()].filter((e) => e.instanced));
+  for (const [object, offset] of lunges) {
+    object.position.sub(offset);
+    object.updateMatrix();
+  }
 }
 
 /**
@@ -195,11 +224,16 @@ function renderThings_placeHeld(object: THREE.Object3D, thing: RenderThingsThing
     anchor.getWorldPosition(object.position);
     anchor.getWorldQuaternion(object.quaternion);
   } else {
+    // On an astronaut, relative to its animated body (not the root), so the tank, jetpack and backpack move with
+    // bumps, leans and squashes instead of staying behind.
+    const frame = (holder.userData.rig as { body?: THREE.Object3D } | undefined)?.body ?? holder;
+    holder.updateMatrixWorld(true);
     const offset = SLOT_OFFSET[thing.slot] ?? [0, 1, 0];
-    object.position.copy(holder.localToWorld(new THREE.Vector3(...offset)));
-    object.quaternion.copy(holder.quaternion);
+    object.position.copy(frame.localToWorld(new THREE.Vector3(...offset)));
+    frame.getWorldQuaternion(object.quaternion);
   }
-  object.scale.setScalar(thing.slot === 4 ? 1 : 0.8);
+  // Hands 0.8; the tank, jetpack and backpack a bit smaller (the astronaut's body is small next to its helmet).
+  object.scale.setScalar(thing.slot === 4 ? 1 : thing.slot === 1 || thing.slot === 2 ? 0.8 : 0.7);
 }
 
 /** Suit hue of another human's group: colony ochre, other crews violet / magenta, a newly landed crew teal. */
