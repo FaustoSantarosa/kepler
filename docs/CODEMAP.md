@@ -88,7 +88,7 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | I want to… | Go to |
 |---|---|
 | Change speed, planet size, crew size, tick rate, offline grace time | `src/shared/config.ts` |
-| Change how players move | `src/client/game/gameMove.ts` (hop, what is too high to step onto (`gameMove_tooHigh`; terrain never is), bump into obstacles, jump, fall); speeds in `src/shared/config.ts`; animals/NPCs going around obstacles: `lifeWalk_step` / `lifeWalk_follow` in `src/client/game/lifeWalk.ts`; the bump's lunge: `renderActor.ts` (astronauts), `renderThings.ts` (others) |
+| Change how players move | `src/client/game/gameMove.ts` (hop, heading follow: turning toward the averaged walk direction, tuning in `gameMove_FOLLOW`, what is too high to step onto (`gameMove_tooHigh`; terrain never is), bump into obstacles, jump, fall); speeds in `src/shared/config.ts`; animals/NPCs going around obstacles: `lifeWalk_step` / `lifeWalk_follow` in `src/client/game/lifeWalk.ts`; the bump's lunge: `renderActor.ts` (astronauts), `renderThings.ts` (others) |
 | Change hand keys and gestures | `src/client/game/gameControls.ts`, `gameHands.ts`, `gameSuit.ts` |
 | Change meters (oxygen, food, battery…) | `src/client/game/gameSurvival.ts` |
 | Add a thing type | `src/client/game/thingTypes.ts` + a shape in `src/client/render/renderShapes.ts` + names in `src/client/ui/uiText.ts` |
@@ -108,6 +108,7 @@ Inside `client/app`: `appSession` (modes, screens, server messages) uses `appFli
 | Change crew rules (joining, host, offline) | `src/server/lobbyRooms.ts` |
 | Add a crew/server message | `src/shared/protocol.ts`, `src/server/lobbyServer.ts`, `appSession_onServerMessage` |
 | Change the menus | `src/client/ui/menuScreen.ts` (looks) + `appSession_crewView` (what is shown) + `src/client/app/style.css` |
+| Change the walking camera (distance, height, duck / jump poses, field of view) | `renderCamera_POSES` and `renderCamera_follow` in `src/client/render/renderCamera.ts`; the duck/air flags come from `gameView_things` (`crouch`, `airborne`) |
 | Change how things look in 3D | `src/client/render/renderWorld.ts` (lights, shadows, camera), `renderShapes.ts` (meshes) |
 | Change the astronaut's body or its animations | `src/client/render/renderActor.ts`; which event plays which animation: `src/client/app/appActions.ts` |
 | Change grass or clouds | Which grass kinds a planet gets (archetypes, ranges, colors, tips) and where they grow: `src/client/game/gameGrass.ts`. How a kind is built (blades, bending, tip shapes): `src/client/render/renderGrassShape.ts`; wind, materials and ground tint: `renderGrass.ts`. Clouds: `renderClouds.ts`, cloud counts per planet in `renderSky.ts` |

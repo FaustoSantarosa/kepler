@@ -4,7 +4,7 @@
 - `hexGrid.ts` — the icosphere hex grid: cells, neighbors (counter-clockwise), 24-step directions, hops.
 - `gameState.ts` — the state (header, players, things, suits) and basic operations (spawn, remove, move, stack, ground height).
 - `gameStep.ts` — one host tick, in a fixed order. Calls `gameControls`, `gameMove`, `gameSurvival`, `gamePause`.
-- `gameMove.ts` — turning, hopping, jumping, falling. `gameControls.ts` — hand keys and gestures. `gameSurvival.ts` — meters. `gamePause.ts` — pause/ready.
+- `gameMove.ts` — turning (Q/E, and heading follow toward the averaged walk direction), hopping, jumping, falling. `gameControls.ts` — hand keys and gestures. `gameSurvival.ts` — meters. `gamePause.ts` — pause/ready.
 - `gameRules.ts` — damage, death results, fusion, crafting. `gameRecipes.ts` — fusion/crafting data. `thingTypes.ts` — the type table.
 - `gameRandom.ts` — `random(seed, tick, thingId, purpose)`. `gameEvents.ts` — one-time event kinds.
 - `gameSetup.ts` / `gameWorld.ts` — a new flight from the seed: world base, things, astronauts with suits.

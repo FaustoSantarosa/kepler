@@ -3,13 +3,19 @@
 // W hops to the neighbor closest to the facing direction; when it lies exactly between two, `parity` alternates
 // them (a straight zig-zag). The renderer smooths every hop and rotation step. Walking into something bumps
 // (a bump event for the renderer, and a one-step turn to the side of the last turn).
+//
+// Heading follow (players): the walk direction is latched while the same W/A/S/D keys stay held, and an average of
+// the recent walk directions (the drift) is kept relative to the facing. When the drift points clearly elsewhere for
+// a while, the walker turns step by step toward it (and the camera behind it); the held keys keep walking the same
+// way while it turns. A few steps aside or back barely move the drift, so they turn nothing.
 import { config_HOP_TICKS, config_HOP_TICKS_SLOW, config_JUMP_SPEED, config_STEP_UP, config_TURN_TICKS, config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
-import type { GameState, GameStateThing } from './gameState';
+import type { GameState, GameStateSuit, GameStateThing } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameState_blocked, gameState_event, gameState_groundAt, gameState_moveTo } from './gameState';
 import { hexGrid_carryFacing, hexGrid_closestSlot, hexGrid_wrap } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
+import { gameTrig_ONE, gameTrig_STEPS, gameTrig_cos, gameTrig_sin } from './gameTrig';
 
 /** Direction offsets (in 24 steps, + = left) for each W/A/S/D combination; null = not moving. */
 export function gameMove_offset(keys: number): number | null {
@@ -23,8 +29,18 @@ export function gameMove_offset(keys: number): number | null {
   return side > 0 ? 9 : -9;
 }
 
-/** One tick of walking/turning from held keys. `canWalk` false = immobilized (no oxygen…). */
-export function gameMove_walk(state: GameState, thing: GameStateThing, keys: number, canWalk: boolean): void {
+/**
+ * Heading follow tuning (ticks at 20 per second). The drift moves 1/2^shift of the way toward the walk direction
+ * each tick spent walking (shift 6: about the last 3 seconds count). A turn starts when the drift points at least
+ * `startSteps` (of 24) off the facing and is at least `minLength` long (of gameTrig_ONE: the walking was steady),
+ * then the walker turns one step every `turnTicks` until the drift is straight ahead.
+ */
+export const gameMove_FOLLOW = { shift: 6, startSteps: 3, minLength: 6554, stopLength: 3277, turnTicks: 3 };
+
+const MOVE_KEYS = peerProtocol_KEY.forward | peerProtocol_KEY.back | peerProtocol_KEY.left | peerProtocol_KEY.right;
+
+/** One tick of walking/turning from held keys. `canWalk` false = immobilized (no oxygen…). With a suit: heading follow. */
+export function gameMove_walk(state: GameState, thing: GameStateThing, keys: number, canWalk: boolean, suit?: GameStateSuit): void {
   if (thing.turnCooldown > 0) thing.turnCooldown--;
   if (thing.cooldown > 0) thing.cooldown--;
   if (!canWalk) return;
@@ -37,14 +53,85 @@ export function gameMove_walk(state: GameState, thing: GameStateThing, keys: num
     thing.turnCooldown = config_TURN_TICKS;
   }
 
-  const offset = gameMove_offset(keys);
+  let offset = gameMove_offset(keys);
+  if (suit) {
+    if (turn !== 0) suit.driftTurn = 0; // steering by hand: the player chose the heading
+    if ((keys & MOVE_KEYS) !== suit.walkKeys) {
+      suit.walkKeys = keys & MOVE_KEYS;
+      suit.walkOffset = offset ?? 0;
+    }
+    if (offset !== null) {
+      offset = suit.walkOffset;
+      gameMove_drift(suit, offset);
+    }
+    gameMove_follow(state, thing, suit);
+  }
   if (offset !== null && thing.cooldown === 0) {
     if (gameMove_hop(state, thing, thing.facing + offset)) {
-      thing.cooldown = offset === 0 || offset === 3 || offset === -3 ? config_HOP_TICKS : config_HOP_TICKS_SLOW;
+      thing.cooldown = Math.abs(offset) <= 3 ? config_HOP_TICKS : config_HOP_TICKS_SLOW;
     } else {
       gameMove_bump(state, thing, offset);
     }
   }
+}
+
+/** sin/cos of a direction in 24 steps (+ = left), scaled by gameTrig_ONE. */
+function gameMove_dir(step: number): [number, number] {
+  const angle = Math.round((step * gameTrig_STEPS) / 24);
+  return [gameTrig_cos(angle), gameTrig_sin(angle)];
+}
+
+/** Moves the drift (x forward, y left, relative to the facing) a little toward walking `offset`. */
+function gameMove_drift(suit: GameStateSuit, offset: number): void {
+  const [tx, ty] = gameMove_dir(offset);
+  const shift = 2 ** gameMove_FOLLOW.shift;
+  suit.driftX += Math.trunc((tx - suit.driftX) / shift);
+  suit.driftY += Math.trunc((ty - suit.driftY) / shift);
+}
+
+/** The drift's direction rounded to 24 steps (-11..12, + = left): the closest of the 24 directions. */
+export function gameMove_driftStep(suit: GameStateSuit): number {
+  let best = 0;
+  let bestDot = -Infinity;
+  for (let s = -11; s <= 12; s++) {
+    const [c, n] = gameMove_dir(s);
+    const dot = suit.driftX * c + suit.driftY * n;
+    if (dot > bestDot) { bestDot = dot; best = s; }
+  }
+  return best;
+}
+
+/** Starts, continues or ends a heading-follow turn (see the file comment). */
+function gameMove_follow(state: GameState, thing: GameStateThing, suit: GameStateSuit): void {
+  const f = gameMove_FOLLOW;
+  const length = Math.round(Math.sqrt(suit.driftX * suit.driftX + suit.driftY * suit.driftY));
+  const step = gameMove_driftStep(suit);
+  if (suit.driftTurn === 0) {
+    if (Math.abs(step) >= f.startSteps && length >= f.minLength && (suit.walkKeys & MOVE_KEYS) !== 0) suit.driftTurn = 1;
+    else return;
+  }
+  if (step === 0 || length < f.stopLength) {
+    suit.driftTurn = 0;
+    return;
+  }
+  if (state.header.tick % f.turnTicks !== 0) return;
+  const side = step === 12 ? gameMove_turnSide(thing) : Math.sign(step);
+  const turnSteps = thingTypes_get(thing.type).turnSteps === 24 ? 1 : 2;
+  thing.facing = hexGrid_wrap(thing.facing + side * turnSteps);
+  thing.turnSide = side;
+  // The facing turned: the latched walk and the drift turn back by as much, so they keep pointing the same way.
+  suit.walkOffset = gameMove_wrapOffset(suit.walkOffset - side * turnSteps);
+  const [c, n] = gameMove_dir(-side * turnSteps);
+  const x = suit.driftX;
+  const y = suit.driftY;
+  suit.driftX = Math.trunc((x * c - y * n) / gameTrig_ONE);
+  suit.driftY = Math.trunc((x * n + y * c) / gameTrig_ONE);
+}
+
+/** A walk offset in 24 steps back into -11..12. */
+function gameMove_wrapOffset(offset: number): number {
+  const o = ((offset % 24) + 24) % 24;
+  return o > 12 ? o - 24 : o;
 }
 
 /**

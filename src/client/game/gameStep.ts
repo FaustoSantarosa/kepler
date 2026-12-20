@@ -55,7 +55,7 @@ function gameStep_players(state: GameState): void {
       const suit = state.suits.get(thing.id);
       const canAct = !suit || suit.immobile === 0;
       gameControls_apply(state, player, thing, canAct);
-      gameMove_walk(state, thing, player.keys, canAct && (!suit || suit.ducking === 0));
+      gameMove_walk(state, thing, player.keys, canAct && (!suit || suit.ducking === 0), suit);
     }
   }
 }

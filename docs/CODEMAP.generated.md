@@ -258,6 +258,7 @@ flowchart LR
   src_client_game_gameMove_ts --> src_client_game_gameEvents_ts
   src_client_game_gameMove_ts --> src_client_game_hexGrid_ts
   src_client_game_gameMove_ts --> src_client_game_thingTypes_ts
+  src_client_game_gameMove_ts --> src_client_game_gameTrig_ts
   src_client_game_gamePause_ts --> src_shared_peerProtocol_ts
   src_client_game_gamePause_ts --> src_client_game_gameState_ts
   src_client_game_gamePause_ts --> src_client_game_gameEvents_ts
@@ -677,8 +678,8 @@ What a hand does: tap (use / grab / interact / punch), throw, drop. Depends on w
 Movement rules on the grid: turning in steps, hopping cell to cell, jumping and falling. Integers only.
 
 - **Layer:** client/game
-- **Exports:** `gameMove_offset`, `gameMove_walk`, `gameMove_turnSide`, `gameMove_hop`, `gameMove_tooHigh`, `gameMove_jump`, `gameMove_grounded`, `gameMove_fall`
-- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts)
+- **Exports:** `gameMove_offset`, `gameMove_FOLLOW`, `gameMove_walk`, `gameMove_driftStep`, `gameMove_turnSide`, `gameMove_hop`, `gameMove_tooHigh`, `gameMove_jump`, `gameMove_grounded`, `gameMove_fall`
+- **Imports:** [src/shared/config.ts](../src/shared/config.ts), [src/shared/peerProtocol.ts](../src/shared/peerProtocol.ts), [src/client/game/gameState.ts](../src/client/game/gameState.ts), [src/client/game/gameEvents.ts](../src/client/game/gameEvents.ts), [src/client/game/hexGrid.ts](../src/client/game/hexGrid.ts), [src/client/game/thingTypes.ts](../src/client/game/thingTypes.ts), [src/client/game/gameTrig.ts](../src/client/game/gameTrig.ts)
 - **Imported by:** [src/client/game/gameControls.ts](../src/client/game/gameControls.ts), [src/client/game/gameStep.ts](../src/client/game/gameStep.ts), [src/client/game/lifeWalk.ts](../src/client/game/lifeWalk.ts)
 
 ### [src/client/game/gamePause.ts](../src/client/game/gamePause.ts)
@@ -832,7 +833,7 @@ Integer trigonometry: a sine table of 4096 steps per turn, built with exact inte
 - **Layer:** client/game
 - **Exports:** `gameTrig_STEPS`, `gameTrig_ONE`, `gameTrig_sin`, `gameTrig_cos`, `gameTrig_angleAt`
 - **Imports:** —
-- **Imported by:** [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameTravel.ts](../src/client/game/gameTravel.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/worldSystem.ts](../src/client/game/worldSystem.ts)
+- **Imported by:** [src/client/app/appView.ts](../src/client/app/appView.ts), [src/client/game/gameMove.ts](../src/client/game/gameMove.ts), [src/client/game/gameShip.ts](../src/client/game/gameShip.ts), [src/client/game/gameTravel.ts](../src/client/game/gameTravel.ts), [src/client/game/gameView.ts](../src/client/game/gameView.ts), [src/client/game/worldSystem.ts](../src/client/game/worldSystem.ts)
 
 ### [src/client/game/gameView.ts](../src/client/game/gameView.ts)
 
@@ -1037,7 +1038,7 @@ Text bubbles above things (NPC speech, the helper text over what a hand would ac
 Where the camera goes: behind the followed thing on a planet, behind the ship's nose in space, or an overview.
 
 - **Layer:** client/render
-- **Exports:** `renderCamera_worldPose`, `renderCamera_setSpace`, `renderCamera_space`, `renderCamera_follow`, `RenderCameraPose`
+- **Exports:** `renderCamera_POSES`, `renderCamera_worldPose`, `renderCamera_setSpace`, `renderCamera_space`, `renderCamera_follow`, `RenderCameraPose`
 - **Imports:** `three`
 - **Imported by:** [src/client/render/renderWorld.ts](../src/client/render/renderWorld.ts)
 

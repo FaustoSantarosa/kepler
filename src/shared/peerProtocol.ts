@@ -42,8 +42,13 @@ export type PeerProtocolThing = Record<(typeof peerProtocol_THING_FIELDS)[number
 export const peerProtocol_SUIT_FIELDS = [
   'thingId', 'oxygen', 'feeding', 'battery', 'fuel', 'temperature', 'radiation', 'suitBroken', 'helmetOn', 'instruments',
   'immobile', 'jetting', 'leftHold', 'rightHold', 'bothHold', 'ducking', 'airTicks',
+  'walkKeys', 'walkOffset', 'driftX', 'driftY', 'driftTurn',
 ] as const;
-/** The suit and body meters of an astronaut (player or NPC). */
+/**
+ * The suit and body meters of an astronaut (player or NPC).
+ * Heading follow (gameMove): walkKeys = W/A/S/D bits held, walkOffset = their latched walk direction (24 steps, + = left,
+ * from the facing), driftX/driftY = recent walk directions averaged (x forward, y left, 16384 = 1), driftTurn = 1 while turning.
+ */
 export type PeerProtocolSuit = Record<(typeof peerProtocol_SUIT_FIELDS)[number], number>;
 
 export const peerProtocol_HEADER_FIELDS = [

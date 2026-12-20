@@ -159,8 +159,8 @@ export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   const followed = frame.followId ? renderThings_get(frame.followId) : undefined;
   const view = followed ? renderCamera_worldPose(followed, thingsGroup) : undefined;
   const blend = 1 - Math.exp(-8 * dt);
-  if (frame.space && view && followed?.userData.flying) renderCamera_space(camera, view, blend);
-  else renderCamera_follow(camera, followed, view, blend, frame.overview ?? null, radius, [thingsGroup, ...(planetGroup ? [planetGroup] : [])]);
+  if (frame.space && view && followed?.userData.flying) renderCamera_space(camera, view, blend, dt);
+  else renderCamera_follow(camera, followed, view, blend, dt, frame.overview ?? null, radius, [thingsGroup, ...(planetGroup ? [planetGroup] : [])]);
   renderWorld_updateSky(frame.sky, view?.position, !!frame.space);
   stars.position.copy(camera.position); // the star field is "infinitely" far: it moves with the eye
   renderMarkers_update(

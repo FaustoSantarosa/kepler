@@ -1,6 +1,6 @@
 // @file What to draw, as plain data for the renderer: the grid once, then every visible thing each frame. No rules here.
 import type { GameState } from './gameState';
-import { gameState_SLOT, gameState_inSlot } from './gameState';
+import { gameState_SLOT, gameState_groundAt, gameState_inSlot } from './gameState';
 import type { HexGrid } from './hexGrid';
 import { hexGrid_SCALE } from './hexGrid';
 import { thingTypes_get, thingTypes_isGenerated } from './thingTypes';
@@ -52,6 +52,8 @@ export interface GameViewThing {
   spaceHeading: [number, number, number] | null;
   /** Astronauts: how far down they crouch, 0 standing … 100 ducked (L held: the push-off before a jump, then the duck). */
   crouch: number;
+  /** Astronauts: off the ground (jumping, falling, jetting): the camera's jump pose. */
+  airborne: boolean;
 }
 
 export function gameView_world(state: GameState): GameViewWorld {
@@ -91,6 +93,7 @@ export function gameView_things(state: GameState): GameViewThing[] {
       space: space && type.key === 'ship' ? space : null,
       spaceHeading: heading && type.key === 'ship' ? heading : null,
       crouch: gameView_crouch(state, t.id),
+      airborne: type.key === 'astronaut' && t.holder === 0 && t.z > gameState_groundAt(state, t.layer, t.cell, t.id),
     });
   }
   return list;

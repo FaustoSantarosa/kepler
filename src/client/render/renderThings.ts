@@ -28,6 +28,8 @@ export interface RenderThingsThing {
   spaceHeading?: [number, number, number] | null;
   /** Astronauts: 0 standing … 100 ducked. */
   crouch?: number;
+  /** Astronauts: off the ground (the camera's jump pose). */
+  airborne?: boolean;
 }
 
 interface RenderThingsEntry {
@@ -131,6 +133,8 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
     }
     const target = thing.space ? renderThings_spaceTransform(thing.space, thing.spaceHeading ?? null) : renderThings_transform(thing);
     entry.object.userData.flying = !!thing.space && !!thing.spaceHeading;
+    entry.object.userData.crouch = (thing.crouch ?? 0) / 100; // read by renderCamera (duck pose)
+    entry.object.userData.airborne = !!thing.airborne; // read by renderCamera (jump pose)
     if (fresh || entry.object.position.distanceTo(target.position) > 4) {
       entry.object.position.copy(target.position);
       entry.object.quaternion.copy(target.quaternion);
