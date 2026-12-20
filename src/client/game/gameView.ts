@@ -1,9 +1,11 @@
 // @file What to draw, as plain data for the renderer: the grid once, then every visible thing each frame. No rules here.
 import type { GameState } from './gameState';
-import { gameState_SLOT } from './gameState';
+import { gameState_SLOT, gameState_inSlot } from './gameState';
 import type { HexGrid } from './hexGrid';
 import { hexGrid_SCALE } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
+import { gameHands_target } from './gameHands';
+import { gameWorld_FULL } from './gameWorld';
 
 /** The planet's fixed geometry (integers; render scales them). */
 export interface GameViewWorld {
@@ -65,4 +67,57 @@ export function gameView_things(state: GameState): GameViewThing[] {
     });
   }
   return list;
+}
+
+/** One astronaut's suit as the HUD needs it (all integers; the app turns them into bars and words). */
+export interface GameViewSuit {
+  health: number;
+  maxHealth: number;
+  oxygen: number;
+  oxygenMax: number;
+  /** Oxygen in the environment 0..3. */
+  airOutside: number;
+  battery: number;
+  batteryMax: number;
+  feeding: number;
+  feedingMax: number;
+  temperature: number;
+  radiation: number;
+  fuel: number;
+  fuelMax: number;
+  /** Broken instruments: bit 0 temperature, 1 battery, 2 oxygen tank, 3 air outside. */
+  instruments: number;
+  helmetOn: boolean;
+  suitBroken: boolean;
+  immobile: boolean;
+  leftHand: string;
+  rightHand: string;
+  stored: string[];
+  /** What is in front (type key) or ''. */
+  target: string;
+}
+
+export function gameView_suit(state: GameState, thingId: number): GameViewSuit | null {
+  const astro = state.things.get(thingId);
+  const suit = state.suits.get(thingId);
+  if (!astro || !suit) return null;
+  const jetpack = gameState_inSlot(state, thingId, gameState_SLOT.jetpack);
+  const stored: string[] = [];
+  for (const t of state.things.values()) if (t.holder === thingId && t.slot === gameState_SLOT.storage) stored.push(thingTypes_get(t.type).key);
+  const target = gameHands_target(state, astro);
+  return {
+    health: astro.health, maxHealth: thingTypes_get(astro.type).maxHealth,
+    oxygen: suit.oxygen, oxygenMax: gameWorld_FULL.oxygen, airOutside: state.planet.oxygen,
+    battery: suit.battery, batteryMax: gameWorld_FULL.battery, feeding: suit.feeding, feedingMax: gameWorld_FULL.feeding,
+    temperature: suit.temperature, radiation: suit.radiation,
+    fuel: jetpack?.value ?? 0, fuelMax: gameWorld_FULL.fuel, instruments: suit.instruments,
+    helmetOn: suit.helmetOn === 1, suitBroken: suit.suitBroken === 1, immobile: suit.immobile === 1,
+    leftHand: gameView_slotKey(state, thingId, gameState_SLOT.left), rightHand: gameView_slotKey(state, thingId, gameState_SLOT.right), stored,
+    target: target ? thingTypes_get(target.type).key : '',
+  };
+}
+
+function gameView_slotKey(state: GameState, holder: number, slot: number): string {
+  const thing = gameState_inSlot(state, holder, slot);
+  return thing ? thingTypes_get(thing.type).key : '';
 }

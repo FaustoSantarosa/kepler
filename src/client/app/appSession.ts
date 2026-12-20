@@ -24,6 +24,9 @@ import {
 } from './appFlight';
 import { appPeers_acceptsSignal, appPeers_sync } from './appPeers';
 import { appView_frame } from './appView';
+import { appHud_actions, appHud_frame, appHud_loadBindings } from './appHud';
+import { hudScreen_mount } from '../ui/hudScreen';
+import { pauseScreen_mount } from '../ui/pauseScreen';
 import { localMemory_getNickname, localMemory_getRejoinToken, localMemory_setNickname, localMemory_setRejoinToken } from './localMemory';
 import { urlFlags_read, urlFlags_roomLink, urlFlags_setPlace } from './urlFlags';
 
@@ -49,6 +52,19 @@ export function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLE
     onLeave: appSession_toStart,
     onAbort: appSession_abort,
   });
+  hudScreen_mount(uiContainer);
+  pauseScreen_mount(
+    uiContainer,
+    appHud_actions({
+      onAbort: appSession_abort,
+      onLeave: appSession_toStart,
+      onSave: () => menuScreen_showMessage('Saving comes soon.'),
+      onMail: () => menuScreen_showMessage('Mail comes soon.'),
+      onSaveFinal: () => menuScreen_showMessage('Saving comes soon.'),
+      onBackToRoom: appSession_endAfterGameOver,
+    }),
+  );
+  appHud_loadBindings();
   peerLink_setEvents({ onOpen: appFlight_onPeerOpen, onMessage: appFlight_onPeerMessage, onClose: appFlight_onPeerClosed });
   lobbySocket_subscribe(appSession_onServerMessage);
   requestAnimationFrame(appSession_frame);
@@ -164,6 +180,12 @@ function appSession_abort(): void {
   else lobbySocket_send({ t: 'endFlight', reason: 'abort' });
 }
 
+/** After the end: the host takes the crew back to the waiting room (solo: back to the start screen). */
+function appSession_endAfterGameOver(): void {
+  if (mode === 'solo') appSession_toStart();
+  else lobbySocket_send({ t: 'endFlight', reason: 'gameOver' });
+}
+
 function appSession_toStart(): void {
   appSession_leaveCrew();
   appFlight_stop();
@@ -193,5 +215,6 @@ function appSession_frame(time: number): void {
   const dt = Math.min((time - lastFrameTime) / 1000, 0.1);
   lastFrameTime = time;
   appView_frame(dt);
+  appHud_frame(time, { canAbort: mode === 'solo' || room?.hostId === myId, canLeave: mode === 'crew' });
   requestAnimationFrame(appSession_frame);
 }

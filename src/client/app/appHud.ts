@@ -1,0 +1,157 @@
+// @file Glue for the in-flight overlays: HUD from the suit, pause menu, key bindings screen, game-over panel, event log.
+import { peerProtocol_KEY } from '../../shared/peerProtocol';
+import type { PeerProtocolEvent, PeerProtocolKeyName } from '../../shared/peerProtocol';
+import { gameEvents_KIND } from '../game/gameEvents';
+import type { GameState } from '../game/gameState';
+import { gameView_suit } from '../game/gameView';
+import { thingTypes_get } from '../game/thingTypes';
+import type { InputKeysBindings } from '../input/inputKeys';
+import { inputKeys_DEFAULT_BINDINGS, inputKeys_bindings, inputKeys_captureNext, inputKeys_setBindings } from '../input/inputKeys';
+import type { HudScreenMeter } from '../ui/hudScreen';
+import { hudScreen_hide, hudScreen_show } from '../ui/hudScreen';
+import type { PauseScreenActions } from '../ui/pauseScreen';
+import { pauseScreen_hide, pauseScreen_isOpen, pauseScreen_showControls, pauseScreen_showGameOver, pauseScreen_showPause } from '../ui/pauseScreen';
+import type { UiTextId } from '../ui/uiText';
+import { uiText_t, uiText_thing } from '../ui/uiText';
+import { appFlight_blockKeys, appFlight_isHost, appFlight_myId, appFlight_pulseKeys, appFlight_state, appFlight_takeEvents } from './appFlight';
+import { localMemory_getBindings, localMemory_setBindings } from './localMemory';
+
+export interface AppHudContext {
+  canAbort: boolean;
+  canLeave: boolean;
+}
+
+const KEY_LABELS: Record<PeerProtocolKeyName, UiTextId> = {
+  forward: 'keyForward', back: 'keyBack', left: 'keyLeft', right: 'keyRight', turnLeft: 'keyTurnLeft', turnRight: 'keyTurnRight',
+  jump: 'keyJump', leftHand: 'keyLeftHand', rightHand: 'keyRightHand', pause: 'keyPause',
+};
+
+let controlsOpen = false;
+let capturing = '';
+const log: string[] = [];
+let lastHudTime = 0;
+
+export function appHud_loadBindings(): void {
+  const saved = localMemory_getBindings();
+  if (saved) inputKeys_setBindings(saved as InputKeysBindings);
+}
+
+/** The pause-panel buttons that only need the hud (others come from appSession). */
+export function appHud_actions(rest: Pick<PauseScreenActions, 'onAbort' | 'onLeave' | 'onSave' | 'onMail' | 'onSaveFinal' | 'onBackToRoom'>): PauseScreenActions {
+  return {
+    ...rest,
+    onReady: () => appFlight_pulseKeys(peerProtocol_KEY.pause),
+    onControls: () => (controlsOpen = true),
+    onCloseControls: () => {
+      controlsOpen = false;
+      capturing = '';
+    },
+    onResetKeys: () => {
+      inputKeys_setBindings(inputKeys_DEFAULT_BINDINGS);
+      localMemory_setBindings(null);
+    },
+    onRebind: (key) => {
+      capturing = key;
+      inputKeys_captureNext((code) => {
+        const next = { ...inputKeys_bindings(), [key]: [code] } as InputKeysBindings;
+        inputKeys_setBindings(next);
+        localMemory_setBindings(next);
+        capturing = '';
+      });
+    },
+  };
+}
+
+/** Each frame: updates the overlays from the state (HUD ~6 times a second). */
+export function appHud_frame(time: number, context: AppHudContext): void {
+  const state = appFlight_state();
+  if (!state) {
+    hudScreen_hide();
+    if (pauseScreen_isOpen()) pauseScreen_hide();
+    appFlight_blockKeys(false);
+    return;
+  }
+  for (const event of appFlight_takeEvents()) appHud_log(state, event);
+  const me = state.players.get(appFlight_myId());
+
+  if (controlsOpen) {
+    const bindings = inputKeys_bindings();
+    pauseScreen_showControls({
+      rows: (Object.keys(KEY_LABELS) as PeerProtocolKeyName[]).map((key) => ({ key, label: KEY_LABELS[key], codes: bindings[key] })),
+      capturing,
+    });
+  } else if (state.header.gameOver) {
+    const dead = [...state.players.values()].find((p) => p.thingId === state.header.deadThingId);
+    pauseScreen_showGameOver({ deadName: dead?.name ?? '?', minutes: appHud_minutes(state), isHost: appFlight_isHost() && context.canAbort, canLeave: context.canLeave });
+  } else if (state.header.paused) {
+    pauseScreen_showPause({
+      players: [...state.players.values()].map((p) => ({ name: p.name, ready: p.ready === 1, isYou: p.id === me?.id })),
+      canAbort: context.canAbort,
+      canLeave: context.canLeave,
+    });
+  } else if (pauseScreen_isOpen()) {
+    pauseScreen_hide();
+  }
+  appFlight_blockKeys(controlsOpen);
+
+  if (time - lastHudTime < 160 || !me) return;
+  lastHudTime = time;
+  const suit = gameView_suit(state, me.thingId);
+  if (!suit) return;
+  const broken = suit.instruments;
+  const meters: HudScreenMeter[] = [
+    { label: 'health', value: suit.health / suit.maxHealth, text: `${suit.health}`, broken: false, danger: suit.health * 3 < suit.maxHealth },
+    { label: 'oxygen', value: suit.oxygen / suit.oxygenMax, text: `${Math.round((suit.oxygen * 100) / suit.oxygenMax)}%`, broken: (broken & 4) !== 0, danger: suit.oxygen * 5 < suit.oxygenMax },
+    { label: 'air', value: suit.airOutside / 3, text: `${suit.airOutside}/3`, broken: (broken & 8) !== 0, danger: false },
+    { label: 'battery', value: suit.battery / suit.batteryMax, text: `${Math.round((suit.battery * 100) / suit.batteryMax)}%`, broken: (broken & 2) !== 0, danger: suit.battery * 10 < suit.batteryMax },
+    { label: 'feeding', value: suit.feeding / suit.feedingMax, text: `${Math.round((suit.feeding * 100) / suit.feedingMax)}%`, broken: false, danger: suit.feeding * 5 < suit.feedingMax },
+    { label: 'temperature', value: (suit.temperature + 50) / 150, text: `${suit.temperature}°C`, broken: (broken & 1) !== 0, danger: suit.temperature < -30 || suit.temperature > 50 },
+    { label: 'radiation', value: suit.radiation / 9, text: `${suit.radiation}/9`, broken: false, danger: suit.radiation >= 5 },
+    { label: 'fuel', value: suit.fuel / suit.fuelMax, text: `${Math.round((suit.fuel * 100) / suit.fuelMax)}%`, broken: false, danger: false },
+  ];
+  const alerts: UiTextId[] = [];
+  if (!suit.helmetOn) alerts.push('helmetOff');
+  if (suit.suitBroken) alerts.push('suitBroken');
+  if (suit.immobile) alerts.push('noOxygen');
+  hudScreen_show({
+    minutes: appHud_minutes(state),
+    meters,
+    alerts,
+    leftHand: suit.leftHand ? uiText_thing(suit.leftHand) : '',
+    rightHand: suit.rightHand ? uiText_thing(suit.rightHand) : '',
+    stored: suit.stored.map(uiText_thing),
+    hint: suit.target ? `→ ${uiText_thing(suit.target)}` : '',
+    log: log.slice(-5),
+  });
+}
+
+/** Whole minutes survived (paused time excluded). */
+export function appHud_minutes(state: GameState): number {
+  return Math.floor(state.header.activeTicks / 20 / 60);
+}
+
+/** Notable events become short lines (names of players where known). */
+function appHud_log(state: GameState, event: PeerProtocolEvent): void {
+  const K = gameEvents_KIND;
+  const lines: Partial<Record<number, string>> = {
+    [K.death]: `✖ ${appHud_nameOf(state, event.a)}`,
+    [K.fusion]: `✦ ${uiText_thing(thingTypes_get(event.a).key)}`,
+    [K.craft]: `⚒ ${uiText_thing(thingTypes_get(event.a).key)}`,
+    [K.suitBroken]: `⚠ ${appHud_nameOf(state, event.a)}: ${uiText_t('suitBroken').split('—')[0].trim()}`,
+    [K.suitRepaired]: `✓ ${appHud_nameOf(state, event.a)}`,
+    [K.oxygenGiven]: `O₂ ${appHud_nameOf(state, event.a)} → ${appHud_nameOf(state, event.b)}`,
+    [K.eat]: `🍴 ${appHud_nameOf(state, event.a)}: ${uiText_thing(thingTypes_get(event.b).key)}`,
+    [K.noOxygen]: `⚠ ${appHud_nameOf(state, event.a)}: O₂ 0`,
+    [K.pause]: `❚❚ ${uiText_t('paused')}`,
+  };
+  const line = lines[event.kind];
+  if (!line) return;
+  log.push(line);
+  if (log.length > 20) log.shift();
+}
+
+function appHud_nameOf(state: GameState, thingId: number): string {
+  for (const p of state.players.values()) if (p.thingId === thingId) return p.name;
+  const thing = state.things.get(thingId);
+  return thing ? uiText_thing(thingTypes_get(thing.type).key) : '?';
+}

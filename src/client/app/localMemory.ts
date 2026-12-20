@@ -1,4 +1,4 @@
-// @file What this browser remembers between visits (localStorage/sessionStorage): last nickname and crew rejoin tokens.
+// @file What this browser remembers between visits (localStorage/sessionStorage): nickname, crew rejoin tokens, key bindings.
 //
 // Storage can be blocked (private mode, settings); every function then quietly does nothing.
 
@@ -25,6 +25,22 @@ export function localMemory_getRejoinToken(roomId: string): string | null {
 export function localMemory_setRejoinToken(roomId: string, token: string): void {
   localMemory_write(REJOIN_PREFIX + roomId, token, 'tab');
   localMemory_write(REJOIN_PREFIX + roomId, token);
+}
+
+const BINDINGS_KEY = 'kepler.bindings';
+
+/** This player's key bindings (JSON), or null for the defaults. */
+export function localMemory_getBindings(): Record<string, string[]> | null {
+  try {
+    const raw = localMemory_read(BINDINGS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string[]>) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function localMemory_setBindings(bindings: Record<string, string[]> | null): void {
+  localMemory_write(BINDINGS_KEY, bindings ? JSON.stringify(bindings) : '');
 }
 
 function localMemory_read(key: string, scope: 'tab' | 'browser' = 'browser'): string | null {

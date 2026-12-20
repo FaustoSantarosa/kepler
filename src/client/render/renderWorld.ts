@@ -46,6 +46,7 @@ let stars: THREE.Points;
 let radius = 10;
 let skyColor = new THREE.Color(0x6fa8dc);
 const nightColor = new THREE.Color(0x05070f);
+const raycaster = new THREE.Raycaster();
 
 export function renderWorld_create(container: HTMLElement): void {
   renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -97,7 +98,15 @@ function renderWorld_updateCamera(target: THREE.Object3D | undefined, blend: num
   }
   const up = target.position.clone().normalize();
   const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(target.quaternion);
-  const desired = target.position.clone().addScaledVector(up, 3.2).addScaledVector(forward, -5.5);
+  const desired = target.position.clone().addScaledVector(up, 2.6).addScaledVector(forward, -4.4);
+  // Something big between the player and the camera (the ship, a tree): move the camera in front of it.
+  const head = target.position.clone().addScaledVector(up, 1.2);
+  const toCamera = desired.clone().sub(head);
+  const distance = toCamera.length();
+  raycaster.set(head, toCamera.normalize());
+  raycaster.far = distance;
+  const hit = raycaster.intersectObjects([thingsGroup, ...(planetGroup ? [planetGroup] : [])], true).find((h) => h.distance > 0.7 && !renderWorld_isPartOf(h.object, target)); // near hits = own helmet, tank…
+  if (hit) desired.copy(head).addScaledVector(toCamera, Math.max(0.6, hit.distance - 0.3));
   camera.position.lerp(desired, blend);
   camera.up.lerp(up, blend).normalize();
   camera.lookAt(target.position.clone().addScaledVector(up, 0.8).addScaledVector(forward, 3));
@@ -130,6 +139,12 @@ function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Object3
     }
     mesh.position.set(...body.position);
   });
+}
+
+/** True if `object` is `root` or inside it (the followed player and what it holds). */
+function renderWorld_isPartOf(object: THREE.Object3D, root: THREE.Object3D): boolean {
+  for (let o: THREE.Object3D | null = object; o; o = o.parent) if (o === root) return true;
+  return false;
 }
 
 function renderWorld_stars(): THREE.Points {

@@ -27,7 +27,7 @@ export const peerProtocol_KEY = {
 export type PeerProtocolKeyName = keyof typeof peerProtocol_KEY;
 
 export const peerProtocol_THING_FIELDS = [
-  'id', 'type', 'body', 'layer', 'cell', 'z', 'vz', 'facing', 'health', 'holder', 'slot', 'prevOwner', 'value', 'cooldown', 'turnCooldown', 'parity',
+  'id', 'type', 'body', 'layer', 'cell', 'z', 'vz', 'facing', 'health', 'holder', 'slot', 'prevOwner', 'value', 'cooldown', 'turnCooldown', 'parity', 'flight', 'thrower', 'species',
 ] as const;
 /** A thing: anything in the world. `holder` = id of the thing holding it (0 = lying in the world). */
 export type PeerProtocolThing = Record<(typeof peerProtocol_THING_FIELDS)[number], number>;

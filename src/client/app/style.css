@@ -29,3 +29,27 @@ button:disabled { opacity: 0.4; cursor: default; }
 .flight-bar .hint { opacity: 0.6; }
 
 .message { position: absolute; bottom: 20px; max-width: 90vw; padding: 10px 14px; border-radius: 8px; background: #2b3a8a; word-break: break-all; }
+
+/* HUD (src/client/ui/hudScreen.ts) */
+.hud { position: absolute; inset: 0; pointer-events: none !important; }
+.hud-top { position: absolute; top: 12px; right: 16px; font-size: 20px; font-weight: 700; text-shadow: 0 1px 3px #000; }
+.hud-meters { position: absolute; top: 64px; left: 12px; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px; background: rgba(12, 18, 44, 0.65); font-size: 13px; }
+.meter { display: flex; align-items: center; gap: 6px; }
+.meter-label { width: 92px; opacity: 0.8; }
+.meter-bar { width: 110px; height: 8px; border-radius: 4px; background: #222a55; overflow: hidden; }
+.meter-bar > span { display: block; height: 100%; background: #6fd08c; }
+.meter-bar.danger > span { background: #ff5a5a; }
+.meter-text { width: 44px; text-align: right; opacity: 0.8; }
+.meter-broken { width: 160px; color: #ff9a6a; font-style: italic; }
+.hud-alerts { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.alert { padding: 6px 12px; border-radius: 8px; background: rgba(160, 30, 30, 0.85); font-weight: 700; }
+.hud-hands { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; padding: 8px 14px; border-radius: 10px; background: rgba(12, 18, 44, 0.65); }
+.hud-hands .hint, .hud-hands .stored { opacity: 0.75; font-size: 13px; }
+.hud-log { position: absolute; bottom: 70px; right: 16px; font-size: 13px; text-align: right; opacity: 0.85; text-shadow: 0 1px 3px #000; }
+
+/* In-flight panels (src/client/ui/pauseScreen.ts) */
+.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5, 8, 20, 0.45); }
+.crew-list li.ready .tags { color: #6fd08c; opacity: 1; }
+.binds { display: flex; flex-direction: column; gap: 4px; }
+.bind-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.small { font-size: 12px; }

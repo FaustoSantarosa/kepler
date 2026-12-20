@@ -6,7 +6,7 @@ import { config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_blocked, gameState_newSuit, gameState_remove, gameState_spawn } from './gameState';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
-import { hexGrid_ring } from './hexGrid';
+import { hexGrid_distance2, hexGrid_neighborAngle, hexGrid_ring } from './hexGrid';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
 /** Full meters. Oxygen 3000 ticks = 2.5 minutes of breathing from a full tank (tuned in gameSurvival.ts). */
@@ -57,9 +57,9 @@ export function gameWorld_populate(state: GameState, scarcityPercent = 100): num
 export function gameWorld_addAstronaut(state: GameState, playerId: string, name: string): GameStateThing {
   const ship = [...state.things.values()].find((t) => t.type === thingTypes_id('ship'));
   const center = ship?.cell ?? 0;
-  const ring = hexGrid_ring(state.grid, center, 6).slice(19); // outside the ship's two rings
+  const ring = hexGrid_ring(state.grid, center, 7).slice(61); // ring 5+: clear of the ship (2 rings) so the camera behind sees past it
   const cell = ring.find((c) => !gameState_blocked(state, 1, c, 0)) ?? center;
-  const astronaut = gameState_spawn(state, thingTypes_id('astronaut'), cell, { facing: 0 });
+  const astronaut = gameState_spawn(state, thingTypes_id('astronaut'), cell, { facing: gameWorld_facingAway(state, cell, center) });
   state.players.set(playerId, { id: playerId, name, thingId: astronaut.id, keys: 0, prevKeys: 0, ready: 0 });
   gameWorld_equip(state, astronaut);
   return astronaut;
@@ -82,4 +82,19 @@ export function gameWorld_equip(state: GameState, astronaut: GameStateThing): vo
   gameWorld_held('backpack', gameState_SLOT.backpack);
   gameWorld_held('ductTape', gameState_SLOT.storage);
   gameWorld_held('ductTape', gameState_SLOT.storage);
+}
+
+/** The facing (24 steps) from `cell` toward the neighbor farthest from `from`: start looking away from the ship. */
+function gameWorld_facingAway(state: GameState, cell: number, from: number): number {
+  const grid = state.grid;
+  let best = 0;
+  let bestDistance = -1;
+  for (let k = 0; k < grid.neighborCount[cell]; k++) {
+    const d = hexGrid_distance2(grid, grid.neighbors[cell * 6 + k], from);
+    if (d > bestDistance) {
+      bestDistance = d;
+      best = k;
+    }
+  }
+  return hexGrid_neighborAngle(grid, cell, best);
 }

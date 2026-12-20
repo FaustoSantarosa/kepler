@@ -65,7 +65,7 @@ const TEMPLATE = `
   </div>
 
   <div class="flight-bar" data-view="flight" hidden>
-    <span class="hint">WASD / arrows to walk</span>
+    <span class="hint">WASD walk · QE turn · L jump · J/K hands · P pause</span>
     <button type="button" data-ref="abort">Abort mission</button>
     <button type="button" class="secondary" data-ref="leaveFlight">Leave</button>
   </div>

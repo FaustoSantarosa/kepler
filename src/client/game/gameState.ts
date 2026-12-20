@@ -3,7 +3,7 @@
 // Records are the protocol's records (shared/peerProtocol.ts), so the keyframe IS the state: nothing extra to copy.
 // Things are kept in id order (Map insertion order); rules visit them in that order, so every browser agrees.
 // `byCell` and `ground` are derived (rebuilt from the records), never sent.
-import { config_GRID_SUBDIVISION, config_Z_UNITS_PER_LAYER } from '../../shared/config';
+import { config_GRAVITY, config_GRID_SUBDIVISION, config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import type { PeerProtocolEvent, PeerProtocolHeader, PeerProtocolPlayer, PeerProtocolSuit, PeerProtocolThing } from '../../shared/peerProtocol';
 import { peerProtocol_HEADER_FIELDS, peerProtocol_SUIT_FIELDS, peerProtocol_THING_FIELDS, peerProtocol_blank } from '../../shared/peerProtocol';
 import type { HexGrid } from './hexGrid';
@@ -13,6 +13,24 @@ import { thingTypes_get } from './thingTypes';
 export type GameStateThing = PeerProtocolThing;
 export type GameStateSuit = PeerProtocolSuit;
 export type GameStatePlayer = PeerProtocolPlayer;
+
+/** The planet the crew is on (derived from the seed by worldGen; never sent). */
+export interface GameStatePlanet {
+  /** z units per tick per tick. */
+  gravity: number;
+  /** Air you can breathe without a helmet. */
+  breathable: boolean;
+  /** Oxygen in the environment (0 none … 3 rich): a tank can be recharged from it. */
+  oxygen: number;
+  /** Degrees C at the surface (day average). */
+  temperature: number;
+  /** 0 none … 9 deadly. */
+  radiation: number;
+  /** Water surface in z units, or -1 for no sea. */
+  seaLevel: number;
+  /** Ticks per full day. */
+  dayTicks: number;
+}
 
 export interface GameState {
   header: PeerProtocolHeader;
@@ -26,6 +44,7 @@ export interface GameState {
   byCell: Map<number, number[]>;
   /** Derived from the seed: ground height of each cell (z units) on the surface layer. */
   ground: Int16Array;
+  planet: GameStatePlanet;
   /** What happened this tick (sent reliably, then cleared). */
   events: PeerProtocolEvent[];
 }
@@ -42,6 +61,7 @@ export function gameState_create(seed: number, difficulty: number): GameState {
   return {
     header, crewName: '', grid, players: new Map(), things: new Map(), suits: new Map(), byCell: new Map(),
     ground: new Int16Array(grid.cellCount), events: [],
+    planet: { gravity: config_GRAVITY, breathable: false, oxygen: 1, temperature: 15, radiation: 0, seaLevel: -1, dayTicks: 20 * 60 * 4 },
   };
 }
 

@@ -11,6 +11,7 @@ import { gameRandom_newSeed } from '../game/gameRandom';
 import type { GameSetupPlayer } from '../game/gameSetup';
 import { gameSetup_new } from '../game/gameSetup';
 import type { GameState } from '../game/gameState';
+import { gamePause_pause } from '../game/gamePause';
 import { gameStep_tick } from '../game/gameStep';
 import type { GameSyncReplica, GameSyncTracker } from '../game/gameSync';
 import { gameSync_applyEvents, gameSync_applyMotion, gameSync_fromKeyframe, gameSync_keyframe, gameSync_motion, gameSync_replica, gameSync_tracker } from '../game/gameSync';
@@ -38,6 +39,7 @@ let tickTimer = 0;
 let pendingEvents: PeerProtocolEvent[] = [];
 /** Set by the app (pause menu, keys screen) to stop this browser's keys reaching the game. */
 let keysBlocked = false;
+let pulsedKeys = 0;
 
 export function appFlight_isRunning(): boolean {
   return role !== null;
@@ -85,9 +87,17 @@ export function appFlight_setHost(newHostId: string, players: AppFlightPlayer[])
   }
 }
 
-/** Members currently offline. Their characters keep existing but get no keys. */
+/** Members currently offline. Their characters keep existing but get no keys. A new disconnect pauses the game. */
 export function appFlight_setIdle(ids: string[]): void {
-  idleIds = new Set(ids);
+  const next = new Set(ids);
+  const someoneDropped = ids.some((id) => !idleIds.has(id));
+  idleIds = next;
+  if (someoneDropped && role === 'host' && state) gamePause_pause(state);
+}
+
+/** Adds key bits to this browser's next tick only (a click on "Ready" = a P press). */
+export function appFlight_pulseKeys(bits: number): void {
+  pulsedKeys |= bits;
 }
 
 /** A link to a guest just opened: it needs the whole state now. */
@@ -146,7 +156,9 @@ function appFlight_setRole(next: 'host' | 'guest', host: string): void {
 }
 
 function appFlight_myKeys(): number {
-  return keysBlocked ? 0 : inputKeys_read();
+  const keys = (keysBlocked ? 0 : inputKeys_read()) | pulsedKeys;
+  pulsedKeys = 0;
+  return keys;
 }
 
 function appFlight_hostTick(): void {
@@ -155,7 +167,9 @@ function appFlight_hostTick(): void {
   if (me) me.keys = appFlight_myKeys();
   for (const id of idleIds) {
     const player = state.players.get(id);
-    if (player) player.keys = 0;
+    if (!player) continue;
+    player.keys = 0;
+    if (state.header.paused) player.ready = 1; // offline players never block the others
   }
   gameStep_tick(state);
   peerLink_broadcast(peerProtocol_encode(gameSync_motion(state, tracker)), false);

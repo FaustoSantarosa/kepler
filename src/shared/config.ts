@@ -44,5 +44,21 @@ export const config_KEYFRAME_TICKS = 60;
 /** Motion packets repeat things changed in the last few ticks, so a lost packet costs nothing. */
 export const config_MOTION_REPEAT_TICKS = 3;
 
+/** Gestures (ticks, 20 per second). A hand key released within TAP is a tap (use/grab/punch); held longer and
+ * released before DROP is a throw (longer = farther); held to DROP drops what it holds. */
+export const config_TAP_TICKS = 4;
+export const config_DROP_TICKS = 16;
+/** Holding an EMPTY hand this long unpacks: J = oxygen tank, K = storage backpack. */
+export const config_UNPACK_TICKS = 12;
+/** J + K held together this long takes the helmet off / puts it on. */
+export const config_HELMET_TICKS = 16;
+/** L held this long while standing = duck (released earlier = jump). */
+export const config_DUCK_TICKS = 6;
+export const config_THROW_MAX_HOPS = 6;
+/** How many small things the storage backpack holds. */
+export const config_STORAGE_CAPACITY = 8;
+/** Oxygen moved per tap between astronauts / added per recharge tap. */
+export const config_OXYGEN_TRANSFER = 300;
+
 /** Public STUN server: lets WebRTC find each player's public address so browsers can talk directly. */
 export const config_ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];

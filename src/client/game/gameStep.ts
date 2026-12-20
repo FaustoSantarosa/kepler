@@ -2,20 +2,23 @@
 //
 // Fixed order, so every browser that replays the same keys gets the same state: players in seat order,
 // then things in id order.
-import { config_GRAVITY } from '../../shared/config';
-import type { GameState } from './gameState';
+import type { GameState, GameStateThing } from './gameState';
 import { gameControls_apply } from './gameControls';
 import { gameEvents_KIND } from './gameEvents';
-import { gameMove_fall, gameMove_walk } from './gameMove';
+import { gameMove_fall, gameMove_hop, gameMove_walk } from './gameMove';
+import { gameHands_hit } from './gameHands';
+import { hexGrid_closestSlot } from './hexGrid';
+import { thingTypes_get } from './thingTypes';
 import { gameRules_damage, gameRules_tryFusion } from './gameRules';
-import { gameState_event } from './gameState';
+import { gameState_at, gameState_blocked, gameState_event, gameState_groundAt } from './gameState';
 import { gameSurvival_tick } from './gameSurvival';
 import { gamePause_tick } from './gamePause';
 
 /** Landing faster than this (z units per tick) hurts. */
 const FALL_HURT_SPEED = 22;
 
-export function gameStep_tick(state: GameState, gravity = config_GRAVITY): void {
+export function gameStep_tick(state: GameState): void {
+  const gravity = state.planet.gravity;
   state.header.tick++;
   if (state.header.gameOver) return; // frozen: the end stays on screen
   if (gamePause_tick(state)) return;
@@ -34,6 +37,8 @@ export function gameStep_tick(state: GameState, gravity = config_GRAVITY): void 
 
   for (const thing of [...state.things.values()]) {
     if (thing.holder !== 0 || !state.things.has(thing.id)) continue;
+    if (thing.flight > 0) gameStep_fly(state, thing);
+    if (!state.things.has(thing.id)) continue;
     const impact = gameMove_fall(state, thing, gravity);
     if (impact > 0) {
       gameState_event(state, gameEvents_KIND.land, thing.id, impact);
@@ -43,4 +48,26 @@ export function gameStep_tick(state: GameState, gravity = config_GRAVITY): void 
   }
 
   gameSurvival_tick(state);
+}
+
+/** A thrown thing moves one cell a tick along its facing; hitting something stops it and hurts what it hit. */
+function gameStep_fly(state: GameState, thing: GameStateThing): void {
+  const grid = state.grid;
+  const slot = hexGrid_closestSlot(grid, thing.cell, thing.facing, thing.parity);
+  const next = grid.neighbors[thing.cell * 6 + slot];
+  const wall = gameState_groundAt(state, thing.layer, next, thing.id) > thing.z;
+  if (wall || gameState_blocked(state, thing.layer, next, thing.id)) {
+    const victim = gameState_at(state, thing.layer, next)
+      .map((id) => state.things.get(id))
+      .find((t) => t && !thingTypes_get(t.type).standable);
+    const thrower = state.things.get(thing.thrower);
+    if (victim) {
+      if (thrower) gameHands_hit(state, thrower, victim, thingTypes_get(thing.type).hitDamage);
+      else gameRules_damage(state, victim, thingTypes_get(thing.type).hitDamage, 0);
+    }
+    thing.flight = 0;
+    return;
+  }
+  gameMove_hop(state, thing, thing.facing);
+  thing.flight--;
 }
