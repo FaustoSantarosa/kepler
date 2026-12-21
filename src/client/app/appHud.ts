@@ -11,14 +11,14 @@ import { gameView_flight, gameView_suit, gameView_understands } from '../game/ga
 import { thingTypes_get } from '../game/thingTypes';
 import type { InputKeysBindings } from '../input/inputKeys';
 import { inputKeys_DEFAULT_BINDINGS, inputKeys_bindings, inputKeys_captureNext, inputKeys_setBindings } from '../input/inputKeys';
-import type { HudScreenMeter } from '../ui/hudScreen';
+import type { HudScreenAlert, HudScreenMeter } from '../ui/hudScreen';
 import { hudScreen_hide, hudScreen_show } from '../ui/hudScreen';
 import type { PauseScreenActions } from '../ui/pauseScreen';
 import { pauseScreen_codeName, pauseScreen_hide, pauseScreen_isOpen, pauseScreen_showControls, pauseScreen_showGameOver, pauseScreen_showPause } from '../ui/pauseScreen';
 import type { UiTextId } from '../ui/uiText';
 import { uiText_t, uiText_thing } from '../ui/uiText';
 import { appFlight_blockKeys, appFlight_isHost, appFlight_myId, appFlight_pulseKeys, appFlight_state, appFlight_takeEvents } from './appFlight';
-import { appBubbles_say, appBubbles_setHint } from './appBubbles';
+import { appBubbles_say, appBubbles_setHint, appBubbles_setNames } from './appBubbles';
 import { localMemory_getBindings, localMemory_setBindings } from './localMemory';
 
 export interface AppHudContext {
@@ -120,15 +120,19 @@ export function appHud_frame(time: number, context: AppHudContext): void {
     { label: 'temperature', value: (suit.temperature + 50) / 150, text: `${suit.temperature}°C`, broken: (broken & 1) !== 0, danger: suit.temperature < -30 || suit.temperature > 50 },
     { label: 'radiation', value: suit.radiation / 9, text: `${suit.radiation}/9`, broken: false, danger: suit.radiation >= 5 },
   ];
-  const alerts: string[] = [];
-  if (suit.coreWarning) alerts.push(uiText_t('coreWarning', { minutes: suit.coreWarning }));
-  if (!suit.helmetOn) alerts.push(uiText_t('helmetOff'));
-  if (suit.suitBroken) alerts.push(uiText_t('suitBroken'));
-  if (suit.immobile) alerts.push(uiText_t('noOxygen'));
+  // The helmet's computer warns about the core and the suit; feeling no air and missing the helmet need no display.
+  const alerts: HudScreenAlert[] = [];
+  if (suit.coreWarning) alerts.push({ text: uiText_t('coreWarning', { minutes: suit.coreWarning }), layer: 'helmet' });
+  if (!suit.helmetOn) alerts.push({ text: uiText_t('helmetOff'), layer: 'always' });
+  if (suit.suitBroken) alerts.push({ text: uiText_t('suitBroken'), layer: 'helmet' });
+  if (suit.immobile) alerts.push({ text: uiText_t('noOxygen'), layer: 'always' });
+  // Through the helmet: the other crew members' names over their heads (on this planet, not aboard the ship).
+  appBubbles_setNames(suit.helmetOn ? appHud_crewNames(state, me.id) : []);
   const flightHint = appHud_flightHint(state, me.thingId);
   const hands = flightHint === null ? appHud_handHints(suit) : { over: '', self: '' };
   appBubbles_setHint(hands.over ? suit.targetId : 0, hands.over);
   hudScreen_show({
+    helmetOn: suit.helmetOn,
     minutes: appHud_minutes(state),
     meters,
     outside,
@@ -163,6 +167,18 @@ function appHud_handHints(suit: GameViewSuit): { over: string; self: string } {
     appHud_add(suit.rightVerb, 'rightHand');
   }
   return { over: over.join(' · '), self: self.join(' · ') };
+}
+
+/** The other crew members standing in the world here, for name tags. */
+function appHud_crewNames(state: GameState, myId: string): { thingId: number; name: string; playerId: string }[] {
+  const list: { thingId: number; name: string; playerId: string }[] = [];
+  for (const p of state.players.values()) {
+    if (p.id === myId) continue;
+    const thing = state.things.get(p.thingId);
+    if (!thing || thing.holder !== 0) continue; // aboard the ship or carried: no tag
+    list.push({ thingId: p.thingId, name: p.name, playerId: p.id });
+  }
+  return list;
 }
 
 /** Whole minutes survived (paused time excluded). */

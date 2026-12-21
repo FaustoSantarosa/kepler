@@ -1,0 +1,17 @@
+{
+  "jetpackGas": {
+    "max": 600,
+    "rate": 90,
+    "life": [0.45, 0.75],
+    "size": [0.04, 0.17],
+    "speed": [1.1, 1.8],
+    "drag": 3.5,
+    "spread": 0.35,
+    "swell": 0.6,
+    "rise": 0,
+    "wind": 0,
+    "colorStart": [238, 241, 245],
+    "colorEnd": [238, 241, 245],
+    "opacity": [0.85, 0.85]
+  }
+}

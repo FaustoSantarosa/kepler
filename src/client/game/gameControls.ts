@@ -1,9 +1,13 @@
-// @file Gestures from how long keys stay down: hand taps / throws / drops / unpacking, J+K helmet, L jump / duck / jetpack.
+// @file Gestures from how long keys stay down: hand taps / throws / drops / unpacking, J+K helmet, L jump / duck / jetpack (refills on the ground).
 //
 // Counted in ticks on the host from the key bits, so host and guests behave the same. Per hand (suit.leftHold/rightHold):
 //   0 = up; n > 0 = held n ticks; -1 = held but already used (drop/unpack fired, or part of J+K) until released.
 // A hold action (unpack at UNPACK_TICKS, drop at DROP_TICKS) fires only after the J+K join window has passed.
-import { config_DROP_TICKS, config_DUCK_TICKS, config_HELMET_TICKS, config_JUMP_CROUCH_TICKS, config_TAP_TICKS, config_UNPACK_TICKS } from '../../shared/config';
+import {
+  config_DROP_TICKS, config_DUCK_TICKS, config_HELMET_TICKS, config_JETPACK, config_JUMP_CROUCH_TICKS, config_TAP_TICKS,
+  config_TICK_RATE_HZ, config_UNPACK_TICKS,
+} from '../../shared/config';
+import { gameWorld_FULL } from './gameWorld';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { GameState, GameStatePlayer, GameStateSuit, GameStateThing } from './gameState';
 import { gameState_event } from './gameState';
@@ -91,6 +95,7 @@ function gameControls_jump(state: GameState, astro: GameStateThing, suit: GameSt
     if (down && suit.airTicks === -1) gameControls_jet(state, astro, suit);
     return;
   }
+  gameControls_refill(state, astro);
   if (suit.ducking === 2) {
     // Pushing off: crouch a little longer whatever L does, then jump.
     suit.airTicks++;
@@ -123,4 +128,19 @@ function gameControls_jet(state: GameState, astro: GameStateThing, suit: GameSta
   astro.vz = Math.max(astro.vz, JET_SPEED);
   suit.jetting = 1;
   if (jetpack.value % 20 === 0) gameState_event(state, gameEvents_KIND.jetpack, astro.id);
+}
+
+/**
+ * On the ground the worn jetpack refills from the air, empty to full in `config_JETPACK.refillSeconds[air]`.
+ * Integer steps spread over the refill time by the tick count, so the fill is exact and the same on every peer.
+ */
+function gameControls_refill(state: GameState, astro: GameStateThing): void {
+  const jetpack = gameState_inSlot(state, astro.id, gameState_SLOT.jetpack);
+  const full = gameWorld_FULL.fuel;
+  if (!jetpack || jetpack.health <= 0 || jetpack.value >= full) return;
+  const ticks = (config_JETPACK.refillSeconds[state.planet.air] ?? 0) * config_TICK_RATE_HZ;
+  if (ticks <= 0) return;
+  const n = state.header.tick % ticks;
+  const add = Math.floor((full * (n + 1)) / ticks) - Math.floor((full * n) / ticks);
+  jetpack.value = Math.min(full, jetpack.value + add);
 }

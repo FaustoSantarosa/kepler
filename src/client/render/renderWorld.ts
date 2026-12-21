@@ -10,6 +10,8 @@ import { renderBubbles_init, renderBubbles_update } from './renderBubbles';
 import type { RenderCloudsLook } from './renderClouds';
 import { renderClouds_build, renderClouds_setLight, renderClouds_update } from './renderClouds';
 import { renderGas_init, renderGas_update } from './renderGas';
+import { renderStars_create, renderStars_update } from './renderStars';
+import { renderSkyDome_create, renderSkyDome_fadeBody, renderSkyDome_hide, renderSkyDome_setHaze, renderSkyDome_update } from './renderSkyDome';
 import type { RenderGrassField } from './renderGrass';
 import { renderGrass_field, renderGrass_groundTint, renderGrass_shadows } from './renderGrass';
 import { renderGrassWind_set, renderGrassWind_tick } from './renderGrassWind';
@@ -35,6 +37,10 @@ export interface RenderWorldScene extends RenderTerrainInput {
   grass?: RenderGrassField;
   /** Sky color at full day (from the atmosphere). */
   skyColor: number;
+  /** The sky's middle band at full day (per atmosphere); default the sky color. */
+  skyMiddleColor?: number;
+  /** How much air lights the sky: 0 none (flat dark sky, stars by day) … 1 full (pale horizon, sun glow, sunsets). Default 1. */
+  haze?: number;
   looks: Map<string, RenderShapesLook>;
   /** Wind strength 0..1 for grass (default 1; 0 = still air). */
   wind?: number;
@@ -93,6 +99,9 @@ let frameGroup: THREE.Group;
 let thingsGroup: THREE.Group;
 let bodiesGroup: THREE.Group;
 let stars: THREE.Points;
+let skyDome: THREE.Mesh;
+/** How much air lights this planet's sky (RenderWorldScene.haze). */
+let haze = 1;
 /** Resolution scales tried when frames are slow (weak GPU), from full down. */
 const SCALES = [1, 0.85, 0.7, 0.55];
 let scaleStep = 0;
@@ -102,6 +111,7 @@ let fastSeconds = 0;
 const SHADOW_HALF_SIZE = 11;
 let radius = 10;
 let skyColor = new THREE.Color(0x6fa8dc);
+let skyMiddleColor = new THREE.Color(0x6fa8dc);
 const nightColor = new THREE.Color(0x0a0e1e);
 const spaceColor = new THREE.Color(0x02030a);
 
@@ -123,8 +133,9 @@ export function renderWorld_create(container: HTMLElement): void {
   frameGroup.add(thingsGroup);
   renderGas_init(thingsGroup);
   bodiesGroup = new THREE.Group();
-  stars = renderWorld_stars();
-  scene.add(frameGroup, bodiesGroup, stars);
+  stars = renderStars_create();
+  skyDome = renderSkyDome_create();
+  scene.add(skyDome, frameGroup, bodiesGroup, stars);
   renderMarkers_init(container, scene);
   renderWorld_resize();
   window.addEventListener('resize', renderWorld_resize);
@@ -135,6 +146,9 @@ export function renderWorld_setScene(world: RenderWorldScene): void {
   if (planetGroup) frameGroup.remove(planetGroup);
   radius = world.radius;
   skyColor = new THREE.Color(world.skyColor);
+  skyMiddleColor = new THREE.Color(world.skyMiddleColor ?? world.skyColor);
+  haze = world.haze ?? 1;
+  renderSkyDome_setHaze(haze);
   planetGroup = renderTerrain_build({ ...world, tint: world.grass ? renderGrass_groundTint(world.grass, world.ground.length) : undefined });
   const grass = renderGrass_field(world, world.grass);
   if (grass) planetGroup.add(grass);
@@ -167,7 +181,7 @@ export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   if (frame.space && view && followed?.userData.flying) renderCamera_space(camera, view, blend, dt);
   else renderCamera_follow(camera, followed, view, blend, dt, frame.overview ?? null, radius, thingsGroup);
   renderWorld_updateSky(orbits ? renderOrbits_sky(orbits, t, frameTick) : null, view?.position, !!frame.space);
-  stars.position.copy(camera.position); // the star field is "infinitely" far: it moves with the eye
+  renderStars_update(stars, camera.position, dt, !!frame.space, renderer.getPixelRatio());
   renderMarkers_update(
     frame.space ? spaceBodies : [],
     view?.position ?? camera.position,
@@ -181,7 +195,7 @@ export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
 /** Bodies with labels this frame (space view), for renderMarkers. */
 let spaceBodies: RenderMarkersBody[] = [];
 
-/** Sun light, day/night sky color at the viewer's spot (always night in space), other bodies. */
+/** Sun light, the sky dome lit for the viewer's spot (hidden in space: black sky), other bodies. */
 function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Vector3 | undefined, space: boolean): void {
   const sunDir = sky ? new THREE.Vector3(...sky.sunDirection).normalize() : new THREE.Vector3(0.5, 0.7, 0.4).normalize();
   // The shadow box sits on the viewer (or the whole planet in the overview), the light far up the sun's direction.
@@ -191,22 +205,22 @@ function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Vector3
   if (space) {
     // Out of the air: black sky, every star, full sunlight on whatever faces the star.
     (scene.background as THREE.Color).copy(spaceColor);
+    renderSkyDome_hide(skyDome);
     sun.intensity = 2.4;
     ambient.intensity = 0.25;
     renderActor_setNight(0);
-    (stars.material as THREE.PointsMaterial).opacity = 1;
     renderGrass_shadows(null);
   } else {
     const up = viewer ? viewer.clone().normalize() : camera.position.clone().normalize();
     const daylight = renderLight_daylight(up, sunDir);
     // At night the crew's chest lamps are the main lights (renderActorLamp); sky and sun stay faint.
     renderLight_surface({ sun, ambient }, daylight, scene.background as THREE.Color, skyColor, nightColor);
-    (stars.material as THREE.PointsMaterial).opacity = 1 - daylight;
+    renderSkyDome_update(skyDome, camera.position, up, sunDir, daylight, skyColor, skyMiddleColor, nightColor, sun.color, false);
     // Near grass casts sun shadows while the sun is up (at night the sun's shadows are too faint to see).
     renderGrass_shadows(viewer && daylight > 0 ? viewer : null);
   }
 
-  renderClouds_setLight(sunDir, sun.color, skyColor, nightColor, space);
+  renderClouds_setLight(sunDir, sun.color, skyColor, nightColor, space, haze, skyMiddleColor);
 
   const bodies = sky?.bodies ?? [];
   spaceBodies = space ? bodies.filter((b) => b.label).map((b) => ({ position: new THREE.Vector3(...b.position), radius: b.radius, label: b.label ?? '' })) : [];
@@ -222,30 +236,16 @@ function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Vector3
         (mesh.material as THREE.Material).dispose();
       }
       // Up close in the space view a body fills the screen: more detail then (still very low poly).
-      mesh = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(body.radius, space ? 4 : 1),
-        new THREE.MeshStandardMaterial({ color: body.color, emissive: isStar ? body.color : 0, roughness: 0.9 }),
-      );
+      const material = new THREE.MeshStandardMaterial({ color: body.color, emissive: isStar ? body.color : 0, roughness: 0.9 });
+      // Moons and planets fade into a bright sky; the star stays as bright as it is.
+      if (!isStar) renderSkyDome_fadeBody(material);
+      mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(body.radius, space ? 4 : 1), material);
       mesh.userData.key = key;
       bodiesGroup.children.splice(i, 0, mesh);
       mesh.parent = bodiesGroup;
     }
     mesh.position.set(...body.position);
   });
-}
-
-function renderWorld_stars(): THREE.Points {
-  const count = 1500;
-  const positions = new Float32Array(count * 3);
-  let s = 12345;
-  const renderWorld_next = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1;
-  for (let i = 0; i < count; i++) {
-    const v = new THREE.Vector3(renderWorld_next(), renderWorld_next(), renderWorld_next()).normalize().multiplyScalar(1800);
-    positions.set([v.x, v.y, v.z], i * 3);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  return new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true }));
 }
 
 /** The renderer's resolution scale now (1 = full; lower when the computer is slow). */

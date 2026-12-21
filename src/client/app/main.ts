@@ -1,6 +1,8 @@
 // @file Browser entry point: loads the styles and starts the app session.
 import './style.css';
 import { appSession_start } from './appSession';
+import { appBench_expose } from './appBench';
+import { urlFlags_read } from './urlFlags';
 
 function main_start(): void {
   const world = document.getElementById('world');
@@ -13,6 +15,7 @@ function main_start(): void {
   version.textContent = `v${typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '?'}`;
   document.body.append(version);
   void appSession_start(world, ui);
+  if (urlFlags_read().bench) appBench_expose(); // &bench: window.kepler_bench() measures the frame cost
 }
 
 main_start();

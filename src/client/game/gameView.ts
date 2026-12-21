@@ -54,7 +54,7 @@ export interface GameViewThing {
   crouch: number;
   /** Astronauts: off the ground (jumping, falling, jetting): the camera's jump pose. */
   airborne: boolean;
-  /** Disc lights (renderLights). Tanks: oxygen left, 0..100. */
+  /** Disc lights (renderLights). Tanks: oxygen left, 0..100. Jetpacks: fuel left, 0..100 (how strong its gas puffs). */
   level: number;
   /** Helmets: the comm device is damaged (emit or receive below perfect, or its wearer's translator broken). */
   broken: boolean;
@@ -100,7 +100,7 @@ export function gameView_things(state: GameState): GameViewThing[] {
       spaceYaw: space && type.key === 'ship' ? h.shipYaw : 0,
       crouch: gameView_crouch(state, t.id),
       airborne: type.key === 'astronaut' && t.holder === 0 && t.z > gameState_groundAt(state, t.layer, t.cell, t.id),
-      level: type.key === 'tank' ? Math.round((t.value * 100) / gameWorld_FULL.oxygen) : 0,
+      level: type.key === 'tank' ? Math.round((t.value * 100) / gameWorld_FULL.oxygen) : type.key === 'jetpack' ? Math.round((t.value * 100) / gameWorld_FULL.fuel) : 0,
       broken: type.key === 'helmet' && ((t.value & 15) < 15 || (t.value >> 4) < 15 || ((state.suits.get(t.holder)?.instruments ?? 0) & gameView_TRANSLATOR) !== 0),
       firing: type.key === 'jetpack' && t.slot === gameState_SLOT.jetpack && state.suits.get(t.holder)?.jetting === 1,
     });

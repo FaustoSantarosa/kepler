@@ -24,6 +24,15 @@ export const config_OFFLINE_GRACE_MS = 60_000;
 /** How many times per second the host advances the game and sends the state to guests. */
 export const config_TICK_RATE_HZ = 20;
 
+/**
+ * Jetpack. A full jetpack fires for `flightSeconds` (one fuel per tick). Worn by an astronaut standing on the
+ * ground it refills from the planet's air: `refillSeconds` from empty to full per atmosphere; 0 = never refills.
+ */
+export const config_JETPACK = {
+  flightSeconds: 6,
+  refillSeconds: { oxygen: 60, co2: 30, methane: 20, nitrogen: 8, none: 0 } as Record<string, number>,
+};
+
 export const config_PLANET_RADIUS = 10;
 /** Icosphere subdivision of a radius-10 planet: 10*n*n+2 hex cells. 20 -> 4002 cells of ~0.55 units (a bit smaller than an astronaut). */
 export const config_GRID_SUBDIVISION = 20;

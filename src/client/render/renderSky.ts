@@ -60,6 +60,35 @@ export function renderSky_color(air: string): number {
   return byAir[air] ?? 0x6fa8dc;
 }
 
+/**
+ * The sky's middle band by day (between the deep color overhead and the pale horizon), per atmosphere: for now a small
+ * hue turn (degrees) and lightness step from the main sky color. Each air can be given its own later.
+ */
+const MIDDLE_SHIFT: Record<string, { hue: number; light: number }> = {
+  oxygen: { hue: 10, light: 0.06 },
+  nitrogen: { hue: -22, light: 0.05 },
+  methane: { hue: 8, light: 0.05 },
+  co2: { hue: -10, light: 0.05 },
+  none: { hue: 0, light: 0.02 },
+};
+
+/** Sky color of the middle band at full day for an atmosphere. */
+export function renderSky_middleColor(air: string): number {
+  const shift = MIDDLE_SHIFT[air] ?? { hue: 8, light: 0.05 };
+  const [h, s, l] = renderSky_toHsl(renderSky_color(air));
+  return renderSky_hsl((h + shift.hue + 360) % 360, s, Math.min(1, Math.max(0, l + shift.light)));
+}
+
+/** 0xRRGGBB → [hue 0..360, saturation 0..1, lightness 0..1]. */
+function renderSky_toHsl(color: number): [number, number, number] {
+  const r = ((color >> 16) & 255) / 255, g = ((color >> 8) & 255) / 255, b = (color & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  if (d === 0) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+
 function renderSky_hsl(h: number, s: number, l: number): number {
   const a = s * Math.min(l, 1 - l);
   const renderSky_channel = (n: number) => {

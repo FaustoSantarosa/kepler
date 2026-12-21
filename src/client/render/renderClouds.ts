@@ -2,9 +2,10 @@
 //
 // Drawing only (they do not touch the rules): placed from a seed so every crew member sees the same sky.
 // Each cloud is a row of flattened spheres (puffs; ranges in renderClouds.config.json). Normals are projected from a sphere around each cloud's
-// center (not each puff's surface), so a cloud shades as one soft, flat mass. Its own small shader tints it by the light where the cloud is: sunlight (warm near sunset), sky
-// color from below, dark at night. All clouds are one mesh (one draw call).
+// center (not each puff's surface), so a cloud shades as one soft, flat mass. Its own small shader tints it by the light where the cloud is: sunlight (warm near sunset), and sky
+// light from the same sky function as the dome (renderSkyDome_SKY_GLSL) in the direction each side faces, from the cloud's own spot. All clouds are one mesh (one draw call).
 import * as THREE from 'three';
+import { renderSkyDome_SKY_GLSL } from './renderSkyDome';
 import config from './renderClouds.config.json';
 
 export interface RenderCloudsLook {
@@ -55,9 +56,13 @@ const uniforms = {
   uSunColor: { value: new THREE.Color(0xfff4e0) },
   uSunsetColor: { value: new THREE.Color(0xff8a4a) },
   uSkyColor: { value: new THREE.Color(0x6fa8dc) },
+  /** The sky's middle band color by day (renderSkyDome). */
+  uSkyMid: { value: new THREE.Color(0x6fa8dc) },
   uNightColor: { value: new THREE.Color(0x0a0e1e) },
   /** 1 inside the air, 0 in the space view (no sky light, only the star). */
   uAir: { value: 1 },
+  /** How much air lights the sky (renderSkyDome haze): 0 = flat dark sky, 1 = pale horizon, sunset band. */
+  uHaze: { value: 1 },
   /** See-through gas (renderGas); clouds are solid. */
   uOpacity: { value: 1 },
 };
@@ -75,13 +80,16 @@ void main() {
 `;
 
 const fragmentShader = /* glsl */ `
+${renderSkyDome_SKY_GLSL}
 uniform vec3 uColor;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec3 uSunsetColor;
 uniform vec3 uSkyColor;
+uniform vec3 uSkyMid;
 uniform vec3 uNightColor;
 uniform float uAir;
+uniform float uHaze;
 uniform float uOpacity;
 varying vec3 vNormal;
 varying vec3 vUp;
@@ -95,7 +103,10 @@ void main() {
   // Wrapped light: the side away from the sun still gets some, as light goes through a cloud.
   float wrap = 0.35 + 0.65 * max(dot(n, uSunDir) * 0.5 + 0.5, 0.0);
   float skyward = 0.55 + 0.45 * dot(n, vUp);
-  vec3 sky = mix(uNightColor * 2.5, uSkyColor, daylight) * uAir + vec3(0.12) * (1.0 - uAir);
+  // Sky light: the sky's color (renderSkyDome) in the direction this side faces, seen from the cloud's own spot, so
+  // the side toward a sunset takes its warm band and the top the deep blue overhead. Night sky brightened to stay visible.
+  vec3 skyLight = renderSkyDome_sky(n, vUp, uSunDir, daylight, uSkyColor, uSkyMid, uNightColor, uSunsetColor, uSunColor, uHaze);
+  vec3 sky = skyLight * mix(2.0, 1.0, daylight) * uAir + vec3(0.12) * (1.0 - uAir);
   vec3 ambient = sky * (0.3 + 0.65 * daylight) * skyward * 1.6;
   vec3 light = sun * wrap + ambient;
   gl_FragColor = vec4(uColor * light * 0.42, uOpacity);
@@ -201,13 +212,17 @@ function renderClouds_mesh(clouds: RenderCloudsCloud[], c: RenderCloudsConfig): 
   return mesh;
 }
 
-/** Gas puffs of an instanced mesh (renderGas) shaded like clouds: each puff's normals point away from `center` (an
- * instanced attribute: the middle of its plume, in the mesh's frame, whose origin is the planet's center). */
+/** Particles of an instanced mesh (renderParticles) shaded like clouds: each one's normals point away from `center` (an
+ * instanced attribute: the middle of its plume, in the mesh's frame, whose origin is the planet's center); `tint` is its
+ * color and opacity at its age. */
 const gasVertexShader = /* glsl */ `
 attribute vec3 center;
+attribute vec4 tint;
 varying vec3 vNormal;
 varying vec3 vUp;
+varying vec4 vTint;
 void main() {
+  vTint = tint;
   vec3 local = (instanceMatrix * vec4(position, 1.0)).xyz;
   vNormal = normalize(mat3(modelMatrix) * (local - center));
   vec3 planet = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -216,12 +231,13 @@ void main() {
 }
 `;
 
-/** The cloud look for gas (same light, own color and see-through). */
-export function renderClouds_gasMaterial(color: number, opacity: number): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, uColor: { value: new THREE.Color(color) }, uOpacity: { value: opacity } },
-    vertexShader: gasVertexShader, fragmentShader, transparent: true, depthWrite: false,
-  });
+const gasFragmentShader = fragmentShader
+  .replace('varying vec3 vUp;', 'varying vec3 vUp;\nvarying vec4 vTint;')
+  .replace('gl_FragColor = vec4(uColor * light * 0.42, uOpacity);', 'gl_FragColor = vec4(vTint.rgb * light * 0.42, vTint.a);');
+
+/** The cloud look for particles (same light; color and see-through per particle, from its `tint`). */
+export function renderClouds_gasMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({ uniforms, vertexShader: gasVertexShader, fragmentShader: gasFragmentShader, transparent: true, depthWrite: false });
 }
 
 /** Each frame: the clouds drift around the planet. */
@@ -230,7 +246,9 @@ export function renderClouds_update(dt: number): void {
 }
 
 /** Each frame: the light the clouds take their tint from (world sun direction, sky colors; space = no air light). */
-export function renderClouds_setLight(sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color, nightColor: THREE.Color, space: boolean): void {
+export function renderClouds_setLight(sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color, nightColor: THREE.Color, space: boolean, haze = 1, middleColor = skyColor): void {
+  uniforms.uSkyMid.value.copy(middleColor);
+  uniforms.uHaze.value = haze;
   uniforms.uSunDir.value.copy(sunDir).normalize();
   uniforms.uSunColor.value.copy(sunColor);
   uniforms.uSkyColor.value.copy(skyColor);

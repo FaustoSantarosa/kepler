@@ -21,8 +21,14 @@ interface RenderLightsMark {
   off: THREE.Material | null;
 }
 
-/** The disc meshes of firing thrusters (renderGas puffs gas out of them). */
-const firing = new Set<THREE.Mesh>();
+/** The disc meshes of firing thrusters (renderGas puffs gas out of them), with their jetpack's fuel left 0..100. */
+const firing = new Map<THREE.Mesh, number>();
+
+/** A firing thruster's disc and its jetpack's fuel left (0..100). */
+export interface RenderLightsFiring {
+  disc: THREE.Mesh;
+  fuel: number;
+}
 
 /** Whether a fixed model has lights (things with lights draw as their own objects, not instanced). */
 export function renderLights_has(typeKey: string): boolean {
@@ -39,7 +45,7 @@ export function renderLights_set(object: THREE.Object3D, state: RenderLightsStat
     mesh.material = on || !mark.off ? mark.on : mark.off;
     mesh.visible = on || !!mark.off;
     if (o.userData.halo) (o.userData.halo as THREE.Object3D).visible = on;
-    if (mark.key === 'firing' && on) firing.add(mesh);
+    if (mark.key === 'firing' && on) firing.set(mesh, state.level ?? 100);
     else firing.delete(mesh);
   });
 }
@@ -53,9 +59,9 @@ function renderLights_on(key: string, state: RenderLightsState): boolean {
 }
 
 /** Thruster discs firing now and still drawn (removed things drop out). */
-export function renderLights_firing(): THREE.Mesh[] {
-  const list: THREE.Mesh[] = [];
-  for (const mesh of firing) {
+export function renderLights_firing(): RenderLightsFiring[] {
+  const list: RenderLightsFiring[] = [];
+  for (const [mesh, fuel] of firing) {
     let root: THREE.Object3D = mesh;
     let shown = mesh.visible;
     while (root.parent) {
@@ -63,7 +69,7 @@ export function renderLights_firing(): THREE.Mesh[] {
       shown &&= root.visible;
     }
     if (root.type !== 'Scene') firing.delete(mesh);
-    else if (shown) list.push(mesh);
+    else if (shown) list.push({ disc: mesh, fuel });
   }
   return list;
 }

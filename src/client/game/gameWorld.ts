@@ -2,15 +2,20 @@
 //
 // Everything here follows from the seed, so a world can be rebuilt exactly. The world generator (worldGen.ts) decides
 // the planet; this file puts things on it.
-import { config_Z_UNITS_PER_LAYER } from '../../shared/config';
+import { config_JETPACK, config_TICK_RATE_HZ, config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_blocked, gameState_newSuit, gameState_remove, gameState_spawn } from './gameState';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { hexGrid_distance2, hexGrid_neighborAngle, hexGrid_ring } from './hexGrid';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
-/** Full meters. Oxygen 3000 = 7.5 minutes of breathing (1 every 3 ticks) from a full tank (tuned in gameSurvival.ts). */
-export const gameWorld_FULL = { oxygen: 3000, feeding: 6000, battery: 3000, fuel: 400 } as const;
+/**
+ * Full meters. Oxygen 3000 = 7.5 minutes of breathing (1 every 3 ticks) from a full tank (tuned in gameSurvival.ts).
+ * Jetpack fuel: one per tick of firing, `config_JETPACK.flightSeconds` of flight.
+ */
+export const gameWorld_FULL = {
+  oxygen: 3000, feeding: 6000, battery: 3000, fuel: config_JETPACK.flightSeconds * config_TICK_RATE_HZ,
+} as const;
 
 /** How many of each loose thing a planet gets (before difficulty scarcity). */
 const SCATTER: [string, number][] = [

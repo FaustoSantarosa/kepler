@@ -6,7 +6,7 @@ import type { GameViewThing } from '../game/gameView';
 import { gameView_things, gameView_world } from '../game/gameView';
 import type { GameViewSkyOrbits } from '../game/gameViewSky';
 import { gameViewSky_orbits } from '../game/gameViewSky';
-import { renderSky_cloudCount, renderSky_color, renderSky_palette } from '../render/renderSky';
+import { renderSky_cloudCount, renderSky_color, renderSky_middleColor, renderSky_palette } from '../render/renderSky';
 import { renderWorld_draw, renderWorld_setScene } from '../render/renderWorld';
 import { appFlight_myId, appFlight_state } from './appFlight';
 import { appActions_take } from './appActions';
@@ -61,8 +61,10 @@ export function appView_setScene(state: GameState): void {
     seaLevel: planet.hasSea ? planet.seaLevel : null,
     cloudLevel: planet.layers >= 3 && planet.air !== 'none' ? 520 : null,
     skyColor: renderSky_color(planet.air),
+    skyMiddleColor: renderSky_middleColor(planet.air),
     looks: appLooks_forState(state),
     wind: planet.air === 'none' ? 0 : 1,
+    haze: planet.air === 'none' ? 0 : 1,
     clouds: { count: renderSky_cloudCount(planet.air), seed: state.header.seed + planet.bodyIndex * 7919, altitude: 4.5, color: 0xffffff },
   });
 }

@@ -16,6 +16,11 @@ export function renderGrassWind_set(windStrength: number): void {
   uniforms.uWind.value.setLength(Math.max(0.0001, windStrength));
 }
 
+/** The wind now (world space, length = strength 0..1), for other drifting things (renderParticles). */
+export function renderGrassWind_vector(target: THREE.Vector3): THREE.Vector3 {
+  return target.copy(uniforms.uWind.value).setLength(uniforms.uWind.value.length() < 0.001 ? 0 : uniforms.uWind.value.length());
+}
+
 /** Each frame: advance the wind (direction turns slowly so gusts come from changing sides). */
 export function renderGrassWind_tick(dt: number): void {
   uniforms.uTime.value += dt;
