@@ -10,7 +10,7 @@ import { renderBubbles_init, renderBubbles_update } from './renderBubbles';
 import type { RenderCloudsLook } from './renderClouds';
 import { renderClouds_build, renderClouds_setLight, renderClouds_update } from './renderClouds';
 import { renderGas_init, renderGas_update } from './renderGas';
-import { renderStars_create, renderStars_update } from './renderStars';
+import { renderStars_create, renderStars_setSeed, renderStars_update } from './renderStars';
 import { renderSkyDome_create, renderSkyDome_fadeBody, renderSkyDome_hide, renderSkyDome_setHaze, renderSkyDome_update } from './renderSkyDome';
 import type { RenderGrassField } from './renderGrass';
 import { renderGrass_field, renderGrass_groundTint, renderGrass_shadows } from './renderGrass';
@@ -18,11 +18,12 @@ import { renderGrassWind_set, renderGrassWind_tick } from './renderGrassWind';
 import type { RenderShapesLook } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_build } from './renderTerrain';
+import { renderLiquid_setTide, renderLiquid_tick } from './renderLiquid';
 import { renderCells_setThings, renderCells_setWorld } from './renderCells';
 import { renderCamera_follow, renderCamera_setSpace, renderCamera_space, renderCamera_worldPose } from './renderCamera';
 import { renderMarkers_init, renderMarkers_update } from './renderMarkers';
 import type { RenderOrbitsInput } from './renderOrbits';
-import { renderOrbits_ship, renderOrbits_sky, renderOrbits_tick, renderOrbits_turn } from './renderOrbits';
+import { renderOrbits_ship, renderOrbits_sky, renderOrbits_skyTurn, renderOrbits_tick, renderOrbits_turn } from './renderOrbits';
 import type { RenderMarkersBody } from './renderMarkers';
 import type { RenderThingsThing } from './renderThings';
 import { renderThings_get, renderThings_init, renderThings_play, renderThings_setFirstNeighbors, renderThings_setLooks, renderThings_update } from './renderThings';
@@ -46,6 +47,8 @@ export interface RenderWorldScene extends RenderTerrainInput {
   wind?: number;
   /** Floating clouds; null or missing = clear sky. */
   clouds?: RenderCloudsLook | null;
+  /** The game's seed: one star field per game, the same from every planet and in space. */
+  starSeed?: number;
 }
 
 /** An action that just happened: plays its animation once on that thing. */
@@ -84,6 +87,10 @@ export interface RenderWorldFrame {
    */
   space?: boolean;
   frameTick?: number;
+  /** Sea tide from a tide-locked moon (worldTide): direction to the moon in the planet's frame, bulge height in world units. */
+  tide?: { dir: [number, number, number]; height: number } | null;
+  /** Space view: ticks into a warp (1 = just pressed … 120; 0 = none): the camera's field of view narrows, then eases back. */
+  warp?: number;
 }
 
 export type RenderWorldThing = RenderThingsThing;
@@ -99,6 +106,8 @@ let frameGroup: THREE.Group;
 let thingsGroup: THREE.Group;
 let bodiesGroup: THREE.Group;
 let stars: THREE.Points;
+/** The star field's turn this frame (reused). */
+const SKY_TURN = new THREE.Quaternion();
 let skyDome: THREE.Mesh;
 /** How much air lights this planet's sky (RenderWorldScene.haze). */
 let haze = 1;
@@ -155,6 +164,7 @@ export function renderWorld_setScene(world: RenderWorldScene): void {
   frameGroup.add(planetGroup);
   renderClouds_build(frameGroup, radius, world.clouds ?? null);
   renderGrassWind_set(world.wind ?? 1);
+  renderStars_setSeed(stars, world.starSeed ?? 12345);
   renderThings_init(thingsGroup, world);
   renderThings_setFirstNeighbors(world.firstNeighbor);
   renderThings_setLooks(world.looks);
@@ -170,18 +180,20 @@ export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   frameGroup.rotation.y = orbits && frameTick !== null ? renderOrbits_turn(orbits, t, frameTick) : 0;
   frameGroup.updateMatrixWorld(true);
   renderCells_setThings(frame.things);
-  renderThings_update(frame.things, dt, orbits ? (system, nose) => renderOrbits_ship(orbits, t, system, nose) : null);
+  renderThings_update(frame.things, dt, orbits ? (system, turn) => renderOrbits_ship(orbits, t, system, turn) : null);
   for (const a of frame.actions ?? []) renderThings_play(a.thingId, a.action, a.angle);
+  renderLiquid_setTide(frame.tide?.dir ?? null, frame.tide?.height ?? 0);
+  renderLiquid_tick(dt);
   renderGas_update(dt);
   renderGrassWind_tick(dt);
   renderClouds_update(dt);
   const followed = frame.followId ? renderThings_get(frame.followId) : undefined;
   const view = followed ? renderCamera_worldPose(followed, thingsGroup) : undefined;
   const blend = 1 - Math.exp(-8 * dt);
-  if (frame.space && view && followed?.userData.flying) renderCamera_space(camera, view, blend, dt);
+  if (frame.space && view && followed?.userData.flying) renderCamera_space(camera, view, blend, dt, frame.warp ?? 0);
   else renderCamera_follow(camera, followed, view, blend, dt, frame.overview ?? null, radius, thingsGroup);
   renderWorld_updateSky(orbits ? renderOrbits_sky(orbits, t, frameTick) : null, view?.position, !!frame.space);
-  renderStars_update(stars, camera.position, dt, !!frame.space, renderer.getPixelRatio());
+  renderStars_update(stars, camera.position, dt, !!frame.space, renderer.getPixelRatio(), orbits ? renderOrbits_skyTurn(orbits, t, frameTick, SKY_TURN) : SKY_TURN.identity());
   renderMarkers_update(
     frame.space ? spaceBodies : [],
     view?.position ?? camera.position,

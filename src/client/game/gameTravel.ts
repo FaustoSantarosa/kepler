@@ -3,39 +3,32 @@
 // Split crew: whoever stayed behind keeps playing on the old planet (gamePlanets simulates both). A planet nobody is on
 // waits unchanged until someone lands there again.
 import type { GameState, GameStateThing } from './gameState';
-import { gameState_groundAt, gameState_moveTo, gameState_reindex } from './gameState';
+import { gameState_groundAt, gameState_moveTo, gameState_reindex, gameState_skyTick } from './gameState';
 import { gamePlanets_enter } from './gamePlanets';
 import { gameCrash_scarcity } from './gameCrash';
-import { gameTrig_ONE, gameTrig_cos, gameTrig_sin } from './gameTrig';
-import { gameWorld_populate } from './gameWorld';
+import { gameWorld_populate, gameWorld_underSea } from './gameWorld';
 import { hexGrid_nearestCell, hexGrid_ring } from './hexGrid';
 import { lifePlace_populate } from './lifePlace';
 import { gameColony_populate } from './gameColony';
 import { worldSystem_spin } from './worldSystem';
+import { worldSystemFrame_toBody, worldSystemFrame_toSystem } from './worldSystemFrame';
 
-/** Unit direction × ONE of a cell of the current planet, in the system frame at a tick (spin applied). */
+/** Unit direction × ONE of a cell of the current planet, in the system frame at a tick (spin and axial tilt applied). */
 export function gameTravel_bodyPoint(state: GameState, body: number, cell: number, tick: number): [number, number, number] {
   const p = state.grid.positions;
   const lx = Math.trunc(p[cell * 3] / 4);
   const ly = Math.trunc(p[cell * 3 + 1] / 4);
   const lz = Math.trunc(p[cell * 3 + 2] / 4);
-  const spin = worldSystem_spin(state.system, body, tick);
-  const cos = gameTrig_cos(spin);
-  const sin = gameTrig_sin(spin);
-  return [Math.trunc((lx * cos - lz * sin) / gameTrig_ONE), ly, Math.trunc((lz * cos + lx * sin) / gameTrig_ONE)];
+  return worldSystemFrame_toSystem(state.system.bodies[body], worldSystem_spin(state.system, body, tick), [lx, ly, lz]);
 }
 
 /** The ship touches a body at `rel` (z units from its center, system frame): switch planet if needed, then set it down. */
 export function gameTravel_land(state: GameState, ship: GameStateThing, body: number, rel: [number, number, number]): void {
   if (ship.body !== body + 1) gameTravel_switch(state, ship, body);
   else gamePlanets_enter(state, body + 1);
-  const spin = worldSystem_spin(state.system, body, state.header.tick);
-  const cos = gameTrig_cos(spin);
-  const sin = gameTrig_sin(spin);
-  const lx = Math.trunc((rel[0] * cos + rel[2] * sin) / gameTrig_ONE);
-  const lz = Math.trunc((rel[2] * cos - rel[0] * sin) / gameTrig_ONE);
-  let cell = hexGrid_nearestCell(state.grid, lx, rel[1], lz);
-  const dry = hexGrid_ring(state.grid, cell, 4).find((c) => !(state.planet.hasSea && state.ground[c] < state.planet.seaLevel));
+  const [lx, ly, lz] = worldSystemFrame_toBody(state.system.bodies[body], worldSystem_spin(state.system, body, gameState_skyTick(state)), rel);
+  let cell = hexGrid_nearestCell(state.grid, lx, ly, lz);
+  const dry = hexGrid_ring(state.grid, cell, 4).find((c) => !gameWorld_underSea(state, c));
   if (dry !== undefined) cell = dry; // ships float badly: prefer the nearest dry cell
   gameState_moveTo(state, ship, cell);
   ship.z = gameState_groundAt(state, 1, cell, ship.id);

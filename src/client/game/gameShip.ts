@@ -1,42 +1,54 @@
-// @file Ship state: boarding and leaving, take-off, free XYZ flight pulled by every body's gravity, landing (or crashing).
+// @file Ship state: boarding and leaving, take-off, free 3D flight (gameShipFlight), landing (or crashing).
 //
 // WORLD.md §1: in space the ship moves freely in integer fixed-point XYZ (z units, 1/64 world unit), system frame.
 // Ship numbers live in the header (shipMode, shipX…, shipFuel), so they travel in every motion packet and keyframe.
 // Split crew: the ship takes off with whoever is aboard; the others stay on the planet (and keep being simulated).
-// Pilot = the first player aboard in seat order. Keys in flight: W thrust, S brake, Q/E turn, L (jump) thrust away
-// from the nearest body. Landing on another body switches the simulated planet (gameTravel).
+// Pilot = the first player aboard in seat order. Flying keys, gravity's reach and warp: gameShipFlight.
+// Landing on another body switches the simulated planet (gameTravel).
 // Refuelling: tapping the landed ship while holding a battery turns the battery into fuel.
+// Devices (gameShipDevices): take-off needs propulsion (and burns takeOffFuel), the battery refills only while the reactor
+// works; a hard landing is a hit (hull and devices, gameShipDevices_hit); the ship's computer says why a key does nothing (on the press, not every tick).
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { GameState, GameStatePlayer, GameStateThing } from './gameState';
-import { gameState_SLOT, gameState_blocked, gameState_event, gameState_groundAt, gameState_setHolder } from './gameState';
+import { gameState_SLOT, gameState_blocked, gameState_event, gameState_groundAt, gameState_setHolder, gameState_skyTick } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRules_damage, gameRules_removeThing } from './gameRules';
 import { gamePlanets_enter } from './gamePlanets';
+import type { GameShipDevicesKey } from './gameShipDevices';
+import { gameShipDevices_hit, gameShipDevices_state, gameShipDevices_works } from './gameShipDevices';
 import { gameTravel_bodyPoint, gameTravel_land } from './gameTravel';
-import { gameTrig_ONE, gameTrig_cos, gameTrig_sin } from './gameTrig';
+import { gameTrig_ONE } from './gameTrig';
 import { hexGrid_ring } from './hexGrid';
-import { thingTypes_get, thingTypes_id } from './thingTypes';
+import { thingTypes_id } from './thingTypes';
 import { worldSystem_position } from './worldSystem';
+import {
+  gameShipFlight_FINE, gameShipFlight_TUNING, gameShipFlight_move, gameShipFlight_orient, gameShipFlight_pointNose, gameShipFlight_pull,
+  gameShipFlight_TURN_KEYS, gameShipFlight_reach, gameShipFlight_steer, gameShipFlight_warpTick,
+} from './gameShipFlight';
 
 export const gameShip_TUNING = {
   fuel: 4000,
-  /** z units / tick² of thrust (64 z units = 1 world unit). */
-  thrust: 4,
+  /** Fuel a take-off burns (needs at least this much). */
+  takeOffFuel: 200,
   /** Gravity: accel × 64 = gravity × size² / distance² (z units). At a planet's surface: gravity / 65536 z units/tick² (2). */
   gravity: 131072,
-  turnStep: 48,
   /** Relative speed (z units/tick) under which touching a body is a landing; above it the ship is damaged. */
   safeLanding: 96,
+  /** Hard landing impact = 1 + (speed − safeLanding) / impactSpeed: hull damage (never the last point) and device breaks. */
+  impactSpeed: 48,
   /** Take-off: height above the surface and speed away from it (z units, z units/tick). */
   launchHeight: 192,
   launchSpeed: 40,
+  /** Top speed per axis (z units/tick). */
   maxSpeed: 4000,
   /** Fuel one battery gives (ticks of thrust); the tank holds `fuel` at most. */
   batteryFuel: 1000,
 } as const;
 
 /** Phrases the ship's computer says (bubbles over the ship). Continues gameRobot_PHRASE. */
-export const gameShip_PHRASE = { /** No longer said (the ship leaves with whoever is aboard); kept so ids stay stable. */ waitCrew: 13, tooDamaged: 14, noFuel: 15, takeOff: 16, landed: 17, refuelled: 18, tankFull: 19 } as const;
+export const gameShip_PHRASE = { /** No longer said (the ship leaves with whoever is aboard); kept so ids stay stable. */ waitCrew: 13, tooDamaged: 14, noFuel: 15, takeOff: 16, landed: 17, refuelled: 18, tankFull: 19,
+  /** Ids 26+ (20–25 are lifeHumans_PHRASE). */
+  noPropulsion: 26, noManeuver: 27, noWarp: 28, chassisLow: 29 } as const;
 
 export function gameShip_find(state: GameState): GameStateThing | undefined {
   const type = thingTypes_id('ship');
@@ -90,64 +102,62 @@ export function gameShip_control(state: GameState, player: GameStatePlayer, astr
     if (pressed & peerProtocol_KEY.jump && gameShip_pilot(state, ship) === player) gameShip_takeOff(state, ship);
     return;
   }
-  if (gameShip_pilot(state, ship) !== player) return;
-  const h = state.header;
-  if (player.keys & peerProtocol_KEY.turnLeft) h.shipYaw = (h.shipYaw + gameShip_TUNING.turnStep) & 4095;
-  if (player.keys & peerProtocol_KEY.turnRight) h.shipYaw = (h.shipYaw - gameShip_TUNING.turnStep) & 4095;
-  if (player.keys & peerProtocol_KEY.back) {
-    h.shipVX -= Math.trunc(h.shipVX / 16);
-    h.shipVY -= Math.trunc(h.shipVY / 16);
-    h.shipVZ -= Math.trunc(h.shipVZ / 16);
-  }
-  if (h.shipFuel <= 0) return;
-  const t = gameShip_TUNING.thrust;
-  if (player.keys & peerProtocol_KEY.forward) {
-    h.shipVX += Math.trunc((gameTrig_cos(h.shipYaw) * t) / gameTrig_ONE);
-    h.shipVZ += Math.trunc((gameTrig_sin(h.shipYaw) * t) / gameTrig_ONE);
-    h.shipFuel--;
-  }
-  if (player.keys & peerProtocol_KEY.jump) {
-    const away = gameShip_awayFromNearest(state);
-    h.shipVX += Math.trunc((away[0] * t) / gameTrig_ONE);
-    h.shipVY += Math.trunc((away[1] * t) / gameTrig_ONE);
-    h.shipVZ += Math.trunc((away[2] * t) / gameTrig_ONE);
-    h.shipFuel--;
-  }
+  if (gameShip_pilot(state, ship) !== player || state.header.shipWarp > 0) return; // a warp cannot be steered or stopped
+  const can = {
+    turn: gameShipDevices_works(ship, 'maneuver'),
+    thrust: gameShipDevices_works(ship, 'propulsion'),
+    warp: gameShipDevices_works(ship, 'warp'),
+  };
+  const K = peerProtocol_KEY;
+  if (!can.turn && pressed & gameShipFlight_TURN_KEYS) gameShip_sayDown(state, ship, 'maneuver');
+  else if (!can.thrust && pressed & (K.jump | K.rightHand)) gameShip_sayDown(state, ship, 'propulsion');
+  else if (!can.warp && pressed & K.leftHand) gameShip_sayDown(state, ship, 'warp');
+  gameShipFlight_steer(state, player.keys, pressed, can);
 }
 
-/** Flight physics, once per tick while flying: gravity of every body, move, then touch-down checks. */
+/** The ship's computer says why a device does not answer: its own fault, or the chassis too damaged for it. */
+function gameShip_sayDown(state: GameState, ship: GameStateThing, key: GameShipDevicesKey): void {
+  const P = gameShip_PHRASE;
+  const phrase = gameShipDevices_state(ship, key) === 'chassis' ? P.chassisLow
+    : key === 'maneuver' ? P.noManeuver : key === 'propulsion' ? P.noPropulsion : P.noWarp;
+  gameState_event(state, gameEvents_KIND.say, ship.id, phrase);
+}
+
+/**
+ * Once per tick: the warp battery charges (reactor working); flying, a warp step, or gravity of every body in reach (pull, and the nose
+ * turned away from the nearest), move, then touch-down checks.
+ */
 export function gameShip_tick(state: GameState): void {
   const h = state.header;
-  if (h.shipMode !== 1) return;
   const ship = gameShip_find(state);
   if (!ship) return;
+  if (h.shipWarp === 0 && h.shipBattery < gameShipFlight_TUNING.battery && gameShipDevices_works(ship, 'reactor')) h.shipBattery++;
+  if (h.shipMode !== 1) return;
   gamePlanets_enter(state, ship.body);
-  const tick = h.tick;
+  if (h.shipWarp > 0) return gameShipFlight_warpTick(h);
+  const tick = gameState_skyTick(state);
+  let nearest: { d: number; away: [number, number, number] } | null = null;
   for (const body of state.system.bodies) {
     if (h.destroyed & (1 << body.index)) continue; // exploded: gone
     const p = worldSystem_position(state.system, body.index, tick);
     const dx = p[0] - h.shipX;
     const dy = p[1] - h.shipY;
     const dz = p[2] - h.shipZ;
-    const d2 = dx * dx + dy * dy + dz * dz;
-    const d = Math.max(1, Math.floor(Math.sqrt(d2)));
-    const radius = gameShip_radius(body.kind, body.size);
-    if (d <= radius) {
+    const d = Math.max(1, Math.floor(Math.sqrt(dx * dx + dy * dy + dz * dz)));
+    if (d <= gameShip_radius(body.kind, body.size)) {
       if (body.kind === 'star') return gameShip_burn(state);
       return gameShip_touchDown(state, ship, body.index, p);
     }
-    const accel = Math.floor((gameShip_TUNING.gravity * body.size * body.size) / Math.max(1, d2));
-    h.shipVX += Math.trunc((dx * accel) / (d * 64));
-    h.shipVY += Math.trunc((dy * accel) / (d * 64));
-    h.shipVZ += Math.trunc((dz * accel) / (d * 64));
+    if (d > gameShipFlight_reach(body.kind, body.size)) continue; // out of its reach: no pull
+    gameShipFlight_pull(h, dx, dy, dz, d, body.size, gameShip_TUNING.gravity);
+    if (!nearest || d < nearest.d) nearest = { d, away: [-dx, -dy, -dz] };
   }
-  const max = gameShip_TUNING.maxSpeed;
+  if (nearest) gameShipFlight_orient(h, nearest.away);
+  const max = gameShip_TUNING.maxSpeed * gameShipFlight_FINE;
   h.shipVX = Math.max(-max, Math.min(max, h.shipVX));
   h.shipVY = Math.max(-max, Math.min(max, h.shipVY));
   h.shipVZ = Math.max(-max, Math.min(max, h.shipVZ));
-  h.shipX += h.shipVX;
-  h.shipY += h.shipVY;
-  h.shipZ += h.shipVZ;
+  gameShipFlight_move(h);
 }
 
 /** Surface radius of a body in z units (planets and moons: subdivision / 2 world units; the star: its size). */
@@ -164,16 +174,18 @@ function gameShip_pilot(state: GameState, ship: GameStateThing): GameStatePlayer
 }
 
 function gameShip_takeOff(state: GameState, ship: GameStateThing): void {
-  const type = thingTypes_get(ship.type);
-  const phrase = ship.health * 2 < type.maxHealth ? gameShip_PHRASE.tooDamaged : state.header.shipFuel <= 0 ? gameShip_PHRASE.noFuel : 0;
+  const propulsion = gameShipDevices_state(ship, 'propulsion');
+  const phrase = propulsion === 'chassis' ? gameShip_PHRASE.tooDamaged : propulsion === 'broken' ? gameShip_PHRASE.noPropulsion
+    : state.header.shipFuel < gameShip_TUNING.takeOffFuel ? gameShip_PHRASE.noFuel : 0;
   if (phrase) {
     gameState_event(state, gameEvents_KIND.say, ship.id, phrase);
     return;
   }
   const h = state.header;
+  h.shipFuel -= gameShip_TUNING.takeOffFuel;
   const body = ship.body - 1;
   h.planetBody = ship.body;
-  const tick = h.tick;
+  const tick = gameState_skyTick(state);
   const center = worldSystem_position(state.system, body, tick);
   const next = worldSystem_position(state.system, body, tick + 1);
   const up = gameTravel_bodyPoint(state, body, ship.cell, tick); // unit direction × ONE, system frame
@@ -181,26 +193,36 @@ function gameShip_takeOff(state: GameState, ship: GameStateThing): void {
   h.shipX = center[0] + Math.trunc((up[0] * radius) / gameTrig_ONE);
   h.shipY = center[1] + Math.trunc((up[1] * radius) / gameTrig_ONE);
   h.shipZ = center[2] + Math.trunc((up[2] * radius) / gameTrig_ONE);
-  const s = gameShip_TUNING.launchSpeed;
-  h.shipVX = (next[0] - center[0]) + Math.trunc((up[0] * s) / gameTrig_ONE);
-  h.shipVY = (next[1] - center[1]) + Math.trunc((up[1] * s) / gameTrig_ONE);
-  h.shipVZ = (next[2] - center[2]) + Math.trunc((up[2] * s) / gameTrig_ONE);
+  h.shipFX = h.shipFY = h.shipFZ = 0;
+  const F = gameShipFlight_FINE;
+  const s = gameShip_TUNING.launchSpeed * F;
+  h.shipVX = (next[0] - center[0]) * F + Math.trunc((up[0] * s) / gameTrig_ONE);
+  h.shipVY = (next[1] - center[1]) * F + Math.trunc((up[1] * s) / gameTrig_ONE);
+  h.shipVZ = (next[2] - center[2]) * F + Math.trunc((up[2] * s) / gameTrig_ONE);
+  gameShipFlight_pointNose(h, up);
+  h.shipWarp = 0;
   h.shipMode = 1;
   gameState_event(state, gameEvents_KIND.say, ship.id, gameShip_PHRASE.takeOff);
 }
 
-/** Touching a body: a landing when slow, a crash landing (ship damage by speed) when fast. */
+/** Touching a body: a landing when slow, a crash landing (hull damage and broken devices by speed) when fast. */
 function gameShip_touchDown(state: GameState, ship: GameStateThing, body: number, center: [number, number, number]): void {
   const h = state.header;
-  const next = worldSystem_position(state.system, body, h.tick + 1);
-  const rvx = h.shipVX - (next[0] - center[0]);
-  const rvy = h.shipVY - (next[1] - center[1]);
-  const rvz = h.shipVZ - (next[2] - center[2]);
-  const speed = Math.floor(Math.sqrt(rvx * rvx + rvy * rvy + rvz * rvz));
+  const next = worldSystem_position(state.system, body, gameState_skyTick(state) + 1);
+  const F = gameShipFlight_FINE;
+  const rvx = h.shipVX - (next[0] - center[0]) * F;
+  const rvy = h.shipVY - (next[1] - center[1]) * F;
+  const rvz = h.shipVZ - (next[2] - center[2]) * F;
+  const speed = Math.floor(Math.sqrt(rvx * rvx + rvy * rvy + rvz * rvz) / F);
   h.shipMode = 0;
   h.shipVX = h.shipVY = h.shipVZ = 0;
+  h.shipFX = h.shipFY = h.shipFZ = 0;
   gameTravel_land(state, ship, body, [h.shipX - center[0], h.shipY - center[1], h.shipZ - center[2]]);
-  if (speed > gameShip_TUNING.safeLanding) gameRules_damage(state, ship, Math.min(ship.health - 1, Math.floor((speed - gameShip_TUNING.safeLanding) / 48) + 1), 0);
+  if (speed > gameShip_TUNING.safeLanding) {
+    const impact = Math.floor((speed - gameShip_TUNING.safeLanding) / gameShip_TUNING.impactSpeed) + 1;
+    gameRules_damage(state, ship, Math.min(ship.health - 1, impact), 0); // rolls devices for the hull damage
+    gameShipDevices_hit(state, ship, impact); // the full impact, even when the hull has nothing left to lose
+  }
   gameState_event(state, gameEvents_KIND.say, ship.id, gameShip_PHRASE.landed);
 }
 
@@ -213,23 +235,4 @@ function gameShip_burn(state: GameState): void {
     const astro = state.things.get(player.thingId);
     if (astro && astro.health > 0 && astro.holder === ship.id && astro.slot === gameState_SLOT.aboard) gameRules_damage(state, astro, astro.health, ship.id);
   }
-}
-
-/** Unit vector × ONE pointing away from the nearest body. */
-function gameShip_awayFromNearest(state: GameState): [number, number, number] {
-  const h = state.header;
-  let best: [number, number, number] = [0, gameTrig_ONE, 0];
-  let bestD2 = Infinity;
-  for (const body of state.system.bodies) {
-    const p = worldSystem_position(state.system, body.index, h.tick);
-    const dx = h.shipX - p[0];
-    const dy = h.shipY - p[1];
-    const dz = h.shipZ - p[2];
-    const d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 >= bestD2) continue;
-    bestD2 = d2;
-    const d = Math.max(1, Math.floor(Math.sqrt(d2)));
-    best = [Math.trunc((dx * gameTrig_ONE) / d), Math.trunc((dy * gameTrig_ONE) / d), Math.trunc((dz * gameTrig_ONE) / d)];
-  }
-  return best;
 }

@@ -23,11 +23,16 @@ export const gameStory_TUNING = {
   /** Interference storms: percent chance per minute (× planet interference + 1), length in ticks. */
   stormChance: 6,
   stormTicks: 1800,
-  /** Eruptions on planets with a core (layers ≥ 2): percent chance per minute, damage within rings, rocks thrown out. */
+  /**
+   * Eruptions on planets with a core (layers ≥ 2): percent chance per minute, damage within rings (not the crew's ship),
+   * rocks thrown out of the vent in random directions, flying rockHops cells (min, max) like thrown things: whatever
+   * they hit (ships too) takes the rock's hitDamage, and a ship hit may lose devices (gameShipDevices_hit).
+   */
   eruptionChance: 8,
   eruptionRings: 2,
   eruptionDamage: 2,
-  eruptionRocks: 3,
+  eruptionRocks: 5,
+  eruptionRockHops: [3, 9] as const,
   /** A planet explosion: possible after this many minutes, percent chance per minute; warned this many minutes before. */
   explosionAfterMinutes: 30,
   explosionChance: 1,
@@ -125,10 +130,16 @@ function gameStory_eruption(state: GameState, minute: number): void {
   }
   for (const thing of hit) if (state.things.has(thing.id)) gameRules_damage(state, thing, gameStory_TUNING.eruptionDamage, 0);
   const rock = thingTypes_id('rock');
+  const [minHops, maxHops] = gameStory_TUNING.eruptionRockHops;
   for (let i = 0; i < gameStory_TUNING.eruptionRocks; i++) {
-    const at = area[gameRandom_below(area.length, state.header.seed, minute, 10 + i + salt, gameRandom_PURPOSE.story)];
-    const thrown = gameState_spawn(state, rock, at);
-    thrown.z += 200; // falls back down (and may hurt what it lands on)
+    const gameStory_pick = (n: number, k: number) => gameRandom_below(n, state.header.seed, minute, 10 + 4 * i + k + salt, gameRandom_PURPOSE.story);
+    const thrown = gameState_spawn(state, rock, cell);
+    thrown.z += 70;
+    thrown.vz = 6;
+    thrown.facing = gameStory_pick(24, 0);
+    thrown.parity = gameStory_pick(2, 1);
+    thrown.flight = minHops + gameStory_pick(maxHops - minHops + 1, 2); // flies out of the vent; hits what is in the way (gameStep_fly)
+    thrown.thrower = 0;
   }
 }
 

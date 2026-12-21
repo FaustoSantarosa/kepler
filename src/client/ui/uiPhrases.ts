@@ -29,6 +29,10 @@ const EN: Record<number, string> = {
   23: 'Give me your oxygen!',
   24: 'We have been here too long. Help us.',
   25: 'We just landed. Who are you?',
+  26: 'Propulsion offline.',
+  27: 'Maneuvering offline: cannot steer.',
+  28: 'Warp drive offline.',
+  29: 'Hull too damaged for that system.',
 };
 
 const ES: Record<number, string> = {
@@ -57,6 +61,10 @@ const ES: Record<number, string> = {
   23: '¡Dame tu oxígeno!',
   24: 'Llevamos demasiado tiempo aquí. Ayúdennos.',
   25: 'Acabamos de aterrizar. ¿Quiénes son?',
+  26: 'Propulsión fuera de servicio.',
+  27: 'Maniobra fuera de servicio: no puedo girar.',
+  28: 'Motor de salto fuera de servicio.',
+  29: 'El casco está demasiado dañado para ese sistema.',
 };
 
 /** The bubble text for a phrase id, with the named thing (already translated) filled in. */

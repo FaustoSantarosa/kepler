@@ -140,7 +140,7 @@ function appSession_flySolo(name: string): void {
   mode = 'solo';
   myId = SOLO_PLAYER_ID;
   urlFlags_setPlace('solo');
-  appFlight_startAsHost(myId, [{ id: myId, name: name || config_DEFAULT_NICKNAME }], { difficulty: 1, crewName: '', seed: urlFlags_read().seed, immortal: urlFlags_read().immortal });
+  appFlight_startAsHost(myId, [{ id: myId, name: name || config_DEFAULT_NICKNAME }], { difficulty: 1, crewName: '', seed: urlFlags_read().seed, immortal: urlFlags_read().immortal, aboard: urlFlags_read().aboard });
   menuScreen_showFlight({ canAbort: true, canLeave: false });
 }
 
@@ -218,7 +218,7 @@ function appSession_hostTakeOff(crew: ProtocolRoomState, players: { id: string; 
     gameSave_assignSeats(loaded.state, crew.members.map((m) => (m.online ? m.id : null)));
     appFlight_startAsHost(myId, players, { difficulty: crew.difficulty, crewName: crew.crewName, loaded: loaded.state });
   } else {
-    appFlight_startAsHost(myId, players, { difficulty: crew.difficulty, crewName: crew.crewName, seed: urlFlags_read().seed, immortal: urlFlags_read().immortal });
+    appFlight_startAsHost(myId, players, { difficulty: crew.difficulty, crewName: crew.crewName, seed: urlFlags_read().seed, immortal: urlFlags_read().immortal, aboard: urlFlags_read().aboard });
   }
 }
 

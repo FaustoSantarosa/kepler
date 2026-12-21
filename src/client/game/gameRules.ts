@@ -3,6 +3,7 @@ import type { GameState, GameStateThing } from './gameState';
 import { gameState_event, gameState_heldBy, gameState_remove, gameState_setHolder, gameState_spawn } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRecipes_craft, gameRecipes_fusion } from './gameRecipes';
+import { gameShipDevices_hit, gameShipDevices_isShip } from './gameShipDevices';
 import { hexGrid_ring } from './hexGrid';
 import { lifeRelations_hurt, lifeRelations_isCrew } from './lifeRelations';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
@@ -12,6 +13,7 @@ export function gameRules_damage(state: GameState, thing: GameStateThing, amount
   if (amount <= 0 || thing.health <= 0) return;
   thing.health = Math.max(0, thing.health - amount);
   gameState_event(state, gameEvents_KIND.damage, thing.id, amount, by);
+  if (gameShipDevices_isShip(thing)) gameShipDevices_hit(state, thing, amount); // a hit on a ship may also break its devices
   if (by !== 0) lifeRelations_hurt(state, thing, by);
   if (thing.health === 0) gameRules_kill(state, thing);
 }

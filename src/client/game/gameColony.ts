@@ -12,6 +12,7 @@ import { gameEvents_KIND } from './gameEvents';
 import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRandom';
 import { gameRobot_PHRASE } from './gameRobot';
 import { gameRules_removeThing } from './gameRules';
+import { gameShipDevices_start } from './gameShipDevices';
 import { gameWorld_FULL, gameWorld_underSea } from './gameWorld';
 import { hexGrid_ring } from './hexGrid';
 import { lifeRelations_isCrew } from './lifeRelations';
@@ -143,9 +144,15 @@ export function gameColony_populate(state: GameState): void {
     gameColony_clearSite(state, cell);
     const ship = gameState_spawn(state, thingTypes_id('otherShip'), cell, { species: crew.group });
     ship.health = gameRandom_range(5, 15, state.header.seed, 0, salt + 11 * crew.group, gameRandom_PURPOSE.colony);
+    gameShipDevices_start(state, ship, state.header.difficulty, gameColony_severity(ship), 3); // same landing rules as the crew's ship
     const count = gameRandom_range(T.crewSize[0], T.crewSize[1], state.header.seed, 0, salt + 12 * crew.group, gameRandom_PURPOSE.colony);
     gameColony_people(state, ship, crew.group, count, crew.ago, 0);
   }
+}
+
+/** Landing severity 0..3 read from a ship's hull (the crew ship loses 4 health per severity level, gameCrash). */
+function gameColony_severity(ship: GameStateThing): number {
+  return Math.min(3, Math.floor((thingTypes_get(ship.type).maxHealth - ship.health + 3) / 4));
 }
 
 /** The radio at the start: what the crew hears about the colony and other crews. */
@@ -170,6 +177,7 @@ export function gameColony_newCrew(state: GameState, minute: number, near: GameS
     gameColony_clearSite(state, cell);
     const ship = gameState_spawn(state, thingTypes_id('otherShip'), cell, { species: gameColony_GROUP.newCrew });
     if (crashed) ship.health = gameRandom_range(3, 7, seed, minute, 101, gameRandom_PURPOSE.colony);
+    gameShipDevices_start(state, ship, state.header.difficulty, gameColony_severity(ship), 4);
     state.header.newCrew = minute;
     const count = gameRandom_range(T.crewSize[0], T.crewSize[1], seed, minute, 102, gameRandom_PURPOSE.colony);
     for (const npc of gameColony_people(state, ship, gameColony_GROUP.newCrew, count, 0, 0)) {

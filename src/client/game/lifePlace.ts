@@ -9,7 +9,8 @@ import { gameState_blocked, gameState_remove, gameState_spawn } from './gameStat
 import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRandom';
 import type { LifeSpeciesDef } from './lifeSpecies';
 import { lifeSpecies_TUNING } from './lifeSpecies';
-import { gameWorld_underSea } from './gameWorld';
+import { gameWorld_alwaysUnderSea } from './gameWorld';
+import { worldTide_seaLevel } from './worldTide';
 import { hexGrid_ring } from './hexGrid';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
@@ -45,9 +46,9 @@ export function lifePlace_populate(state: GameState): void {
   }
 }
 
-/** Whether the species can live in that cell (sea life under water, land life on dry ground). */
+/** Whether the species can live in that cell (sea life under water even at low tide, land life elsewhere). */
 export function lifePlace_fits(state: GameState, species: LifeSpeciesDef, cell: number): boolean {
-  const wet = gameWorld_underSea(state, cell);
+  const wet = gameWorld_alwaysUnderSea(state, cell);
   return species.habitat === 'sea' ? wet : !wet;
 }
 
@@ -57,7 +58,7 @@ export function lifePlace_spawn(state: GameState, species: LifeSpeciesDef, cell:
   const tick = state.header.tick;
   const facing = gameRandom_below(12, seed, tick, salt, gameRandom_PURPOSE.worldKind) * 2;
   const thing = gameState_spawn(state, thingTypes_id(species.typeKey), cell, { facing });
-  if (species.habitat === 'sea') thing.z = Math.max(thing.z, state.planet.seaLevel - 40);
+  if (species.habitat === 'sea') thing.z = Math.max(thing.z, worldTide_seaLevel(state, cell) - 40);
   if (species.habitat === 'air') thing.z += lifePlace_FLY_HEIGHT;
   if (thing.z > config_Z_UNITS_PER_LAYER - 64) {
     gameState_remove(state, thing.id);

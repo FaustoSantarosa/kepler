@@ -200,6 +200,11 @@ export function gameState_inSlot(state: GameState, holder: number, slot: number)
   return undefined;
 }
 
+/** The sky clock: the tick orbits and planet spins run on (it stands still during part of a warp, gameShipWarp). */
+export function gameState_skyTick(state: GameState): number {
+  return state.header.tick - state.header.skyFrozen;
+}
+
 /**
  * Height (z units) a thing on this cell stands at: ground + the top of standable things there.
  * `belowZ` limits it to things lying lower than that (what is under a thing, not what was put on top of it).

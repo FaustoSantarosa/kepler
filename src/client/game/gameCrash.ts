@@ -2,10 +2,13 @@
 //
 // Severity 0 = landed. 1..3 = crashed: damaged ship, fewer and scattered supplies, broken suit instruments, damaged comm
 // devices (emit and receive never both broken), hurt astronauts.
+// Ship devices (gameShipDevices) can start broken even after a clean landing: chance by difficulty, more per severity;
+// the reactor almost always (gameShipDevices_START).
 import type { GameState } from './gameState';
 import { gameState_SLOT, gameState_inSlot, gameState_moveTo } from './gameState';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { gameRules_removeThing } from './gameRules';
+import { gameShipDevices_start } from './gameShipDevices';
 import { gameView_TRANSLATOR } from './gameView';
 import { hexGrid_ring } from './hexGrid';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
@@ -32,11 +35,12 @@ export function gameCrash_arrive(state: GameState): void {
   const gameCrash_roll = (max: number) => gameRandom_below(max, seed, 0, 900000 + ++n, gameRandom_PURPOSE.crash);
 
   const crashed = gameCrash_roll(100) < difficulty * 10;
+  const severity = crashed ? Math.min(3, 1 + gameCrash_roll(2) + (difficulty >= 7 ? 1 : 0)) : 0;
+  const ship = [...state.things.values()].find((t) => thingTypes_get(t.type).key === 'ship');
+  if (ship) gameShipDevices_start(state, ship, difficulty, severity, 2); // own random stream: other arrival rolls stay put
   if (!crashed) return;
-  const severity = Math.min(3, 1 + gameCrash_roll(2) + (difficulty >= 7 ? 1 : 0));
   state.header.crashSeverity = severity;
 
-  const ship = [...state.things.values()].find((t) => thingTypes_get(t.type).key === 'ship');
   if (ship) ship.health = Math.max(2, ship.health - severity * 4);
 
   // Supplies: lose one tank per severity level, scatter the rest farther away.

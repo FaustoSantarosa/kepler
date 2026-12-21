@@ -1,4 +1,4 @@
-// @file The in-flight HUD: suit meters and outside measurements in separate boxes (instruments can be broken), alerts, what each hand holds, storage, minutes, a short log. Every element is either always shown or shown only with the helmet on (HUD_LAYER).
+// @file The in-flight HUD: ship stats (aboard), suit meters and outside measurements in separate boxes (instruments can be broken), alerts, what each hand holds, storage, minutes, a short log. Every element is either always shown or shown only with the helmet on (HUD_LAYER).
 import type { UiTextId } from './uiText';
 import { uiText_t } from './uiText';
 
@@ -17,8 +17,9 @@ export interface HudScreenMeter {
 export type HudScreenLayer = 'always' | 'helmet';
 
 /** Which elements the helmet shows. Name tags over the crew are helmet too (appHud, drawn by renderBubbles). */
-export const hudScreen_LAYER: Record<'minutes' | 'suit' | 'outside' | 'hands' | 'hint' | 'log', HudScreenLayer> = {
+export const hudScreen_LAYER: Record<'minutes' | 'suit' | 'outside' | 'ship' | 'hands' | 'hint' | 'log', HudScreenLayer> = {
   minutes: 'always',
+  ship: 'always', // the ship's own display
   suit: 'helmet',
   outside: 'helmet',
   hands: 'always',
@@ -40,6 +41,8 @@ export interface HudScreenView {
   meters: HudScreenMeter[];
   /** Outside measurements (air, temperature, radiation); null = a kind place, one "benign ambient" line instead. */
   outside: HudScreenMeter[] | null;
+  /** Aboard the ship: its stats (fuel, battery); null = not aboard. */
+  ship: HudScreenMeter[] | null;
   alerts: HudScreenAlert[];
   leftHand: string;
   rightHand: string;
@@ -70,6 +73,7 @@ export function hudScreen_show(view: HudScreenView): void {
   const outside = view.outside ? view.outside.map(hudScreen_meter).join('') : `<div class="benign">${uiText_t('benignAmbient')}</div>`;
   const suitBox = hudScreen_on(hudScreen_LAYER.suit) ? `<div class="hud-meters"><div class="box-title">${uiText_t('suitBox')}</div>${meters}</div>` : '';
   const outsideBox = hudScreen_on(hudScreen_LAYER.outside) ? `<div class="hud-meters outside"><div class="box-title">${uiText_t('outsideBox')}</div>${outside}</div>` : '';
+  const shipBox = view.ship && hudScreen_on(hudScreen_LAYER.ship) ? `<div class="hud-meters"><div class="box-title">${uiText_t('shipBox')}</div>${view.ship.map(hudScreen_meter).join('')}</div>` : '';
   const alerts = view.alerts.filter((a) => hudScreen_on(a.layer)).map((a) => `<div class="alert">${a.text}</div>`).join('');
   const stored = view.stored.length ? `<div class="stored">${uiText_t('storage')}: ${view.stored.map(hudScreen_escape).join(', ')}</div>` : '';
   const hint = hudScreen_on(hudScreen_LAYER.hint) ? `<div class="hint">${hudScreen_escape(view.hint)}</div>` : '';
@@ -85,7 +89,7 @@ export function hudScreen_show(view: HudScreenView): void {
   const log = hudScreen_on(hudScreen_LAYER.log) ? `<div class="hud-log">${view.log.map((line) => `<div>${hudScreen_escape(line)}</div>`).join('')}</div>` : '';
   root.innerHTML = `
     ${minutes}
-    <div class="hud-boxes">${suitBox}${outsideBox}</div>
+    <div class="hud-boxes">${shipBox}${suitBox}${outsideBox}</div>
     <div class="hud-alerts">${alerts}</div>
     ${hands}
     ${log}`;

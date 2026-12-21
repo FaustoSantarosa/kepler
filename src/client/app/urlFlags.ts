@@ -9,6 +9,7 @@
 //   &inmortal    crew astronauts cannot die (also &immortal); the host's flag counts for the whole crew
 //   &nobounce    no ground bounce light from chest lamps (renderActorBounce): to compare looks and cost
 //   &fps         show frames per second, the slowest frame and the render scale under the score and version
+//   &aboard      a new flight starts with the crew already in the ship (to try flying: tap L to take off)
 //   &bench       adds window.kepler_bench(): draws frames back to back and returns their cost (dev/docs/PERFORMANCE.md)
 //
 // To add a flag: add a field to UrlFlags, read it in urlFlags_read, list it here and in
@@ -31,13 +32,15 @@ export interface UrlFlags {
   noBounce: boolean;
   /** Expose window.kepler_bench() to measure the frame cost. */
   bench: boolean;
+  /** New flights start with the crew aboard the ship. */
+  aboard: boolean;
 }
 
 export function urlFlags_read(): UrlFlags {
   const params = new URLSearchParams(location.search);
   const room = params.get('room');
   const solo = params.has('solo') || room === 'solo';
-  return { roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), seed: params.has('seed') ? Number(params.get('seed')) >>> 0 : null, immortal: params.has('inmortal') || params.has('immortal'), fps: params.has('fps'), noBounce: params.has('nobounce'), bench: params.has('bench') };
+  return { roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), seed: params.has('seed') ? Number(params.get('seed')) >>> 0 : null, immortal: params.has('inmortal') || params.has('immortal'), fps: params.has('fps'), noBounce: params.has('nobounce'), bench: params.has('bench'), aboard: params.has('aboard') };
 }
 
 /** The link a crew member shares so friends land directly in the crew. */

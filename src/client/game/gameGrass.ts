@@ -4,6 +4,7 @@
 // and the planet. All integers; the renderer turns them into blades. Kinds start from an archetype (meadow, reeds,
 // short thick tuft, curly fern, spikes, bush) and every number is then varied, so no two planets look alike.
 import type { GameState } from './gameState';
+import { worldTide_highest } from './worldTide';
 import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRandom';
 import { worldPlanet_MATERIAL } from './worldPlanet';
 import config from './gameGrass.config.json';
@@ -135,7 +136,7 @@ export function gameGrass_field(state: GameState): GameGrassField {
   const body = state.planet.bodyIndex;
   const suits: number[] = [];
   for (let c = 0; c < cells; c++) {
-    if (state.planet.hasSea && state.ground[c] < state.planet.seaLevel) continue;
+    if (state.planet.hasSea && state.ground[c] < worldTide_highest(state)) continue; // the sea reaches it at high tide
     suits.length = 0;
     for (let i = 0; i < kinds.length; i++) if (kinds[i].grounds & (1 << state.material[c])) suits.push(i);
     if (suits.length === 0) continue;

@@ -4,6 +4,7 @@
 // the planet; this file puts things on it.
 import { config_JETPACK, config_TICK_RATE_HZ, config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import type { GameState, GameStateThing } from './gameState';
+import { worldTide_highest, worldTide_lowest } from './worldTide';
 import { gameState_SLOT, gameState_blocked, gameState_newSuit, gameState_remove, gameState_spawn } from './gameState';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { hexGrid_distance2, hexGrid_neighborAngle, hexGrid_ring } from './hexGrid';
@@ -26,8 +27,14 @@ const SCATTER: [string, number][] = [
 /** Things that only grow where there is air and a mild climate. */
 const LIVING = new Set(['tree', 'fruit', 'redBerry', 'healRoot', 'wood']);
 
+/** Under the sea at least at high tide (worldTide): nothing is built or scattered there. */
 export function gameWorld_underSea(state: GameState, cell: number): boolean {
-  return state.planet.hasSea && state.ground[cell] < state.planet.seaLevel;
+  return state.planet.hasSea && state.ground[cell] < worldTide_highest(state);
+}
+
+/** Under the sea even at low tide: where sea life lives. */
+export function gameWorld_alwaysUnderSea(state: GameState, cell: number): boolean {
+  return state.planet.hasSea && state.ground[cell] < worldTide_lowest(state);
 }
 
 /** A dry, fairly flat cell for the ship (tries cells in seed order). */

@@ -4,6 +4,7 @@ import { gameState_SLOT, gameState_at, gameState_event, gameState_inSlot, gameSt
 import { gameEvents_KIND } from './gameEvents';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { gameRules_removeThing } from './gameRules';
+import { gameShipDevices_isShip, gameShipDevices_works } from './gameShipDevices';
 import { gameWorld_FULL } from './gameWorld';
 import { hexGrid_closestSlot, hexGrid_ring } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
@@ -124,14 +125,15 @@ export function gameSuit_oxygenNear(state: GameState, astro: GameStateThing, tan
   return true;
 }
 
-/** Inside or right next to a ship at half health or more: breathable. */
+/** Inside or right next to a breathable place: a ship while its life support works, the colony's dome at half health or more. */
 export function gameSuit_nearBreathableShip(state: GameState, astro: GameStateThing): boolean {
   for (const cell of hexGrid_ring(state.grid, astro.cell, 1)) {
     for (const id of gameState_at(state, astro.layer, cell)) {
       const thing = state.things.get(id);
       if (!thing) continue;
       const type = thingTypes_get(thing.type);
-      if (type.breathable && thing.health * 2 >= type.maxHealth) return true;
+      if (!type.breathable) continue;
+      if (gameShipDevices_isShip(thing) ? gameShipDevices_works(thing, 'lifeSupport') : thing.health * 2 >= type.maxHealth) return true;
     }
   }
   return false;

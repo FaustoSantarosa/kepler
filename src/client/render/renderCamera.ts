@@ -68,9 +68,29 @@ export function renderCamera_setSpace(camera: THREE.PerspectiveCamera, space: bo
   camera.updateProjectionMatrix();
 }
 
-/** Space view: behind the ship's tail and a little above, looking past its nose; "up" is the ship's back. */
-export function renderCamera_space(camera: THREE.PerspectiveCamera, ship: RenderCameraPose, blend: number, dt: number): void {
+/** Warp: ticks of loading (the view narrows to WARP_NARROW of itself, linearly), then of the jump (eases back, ease-out cubic). */
+const WARP_LOAD = 60;
+const WARP_JUMP = 60;
+const WARP_NARROW = 0.25;
+/** The warp tick drawn now (runs on between game ticks, 20 a second; 0 = none). */
+let warpShown = 0;
+
+/**
+ * Space view: behind the ship's tail and a little above, looking past its nose; "up" is the ship's back. The ship stays
+ * put on screen; turns swing the camera softly round behind it (the ship shows turned for a moment). `warp` = ticks
+ * into a warp from the game (0 = none): the field of view narrows while it loads and eases back during the jump.
+ */
+export function renderCamera_space(camera: THREE.PerspectiveCamera, ship: RenderCameraPose, blend: number, dt: number, warp: number): void {
   renderCamera_ease(camera, 0, 0, dt);
+  warpShown = warp <= 0 ? 0 : Math.min(warp + 1, Math.max(warp, warpShown + dt * 20));
+  const k = Math.max(0, warpShown - 1);
+  const narrow = warpShown <= 0 ? 1
+    : k < WARP_LOAD ? 1 - (1 - WARP_NARROW) * (k / WARP_LOAD)
+    : WARP_NARROW + (1 - WARP_NARROW) * (1 - Math.pow(1 - Math.min(1, (k - WARP_LOAD) / WARP_JUMP), 3));
+  if (narrow < 1) {
+    camera.fov *= narrow;
+    camera.updateProjectionMatrix();
+  }
   follow.target = null; // back on the ground the follow camera eases in from here
   const nose = new THREE.Vector3(0, 1, 0).applyQuaternion(ship.quaternion);
   const up = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion);

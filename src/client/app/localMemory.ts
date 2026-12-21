@@ -1,4 +1,4 @@
-// @file What this browser remembers between visits (localStorage/sessionStorage): nickname, crew rejoin tokens, key bindings.
+// @file What this browser remembers between visits (localStorage/sessionStorage): nickname, crew rejoin tokens, key bindings, invert pitch.
 //
 // Storage can be blocked (private mode, settings); every function then quietly does nothing.
 
@@ -41,6 +41,17 @@ export function localMemory_getBindings(): Record<string, string[]> | null {
 
 export function localMemory_setBindings(bindings: Record<string, string[]> | null): void {
   localMemory_write(BINDINGS_KEY, bindings ? JSON.stringify(bindings) : '');
+}
+
+const INVERT_PITCH_KEY = 'kepler.invertPitch';
+
+/** Flying the ship with the pitch keys swapped (W nose up). */
+export function localMemory_getInvertPitch(): boolean {
+  return localMemory_read(INVERT_PITCH_KEY) === '1';
+}
+
+export function localMemory_setInvertPitch(on: boolean): void {
+  localMemory_write(INVERT_PITCH_KEY, on ? '1' : '');
 }
 
 function localMemory_read(key: string, scope: 'tab' | 'browser' = 'browser'): string | null {

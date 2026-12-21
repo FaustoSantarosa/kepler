@@ -2,12 +2,14 @@
 //
 // LIFE.md §8. Players give it things by tapping a hand key with the thing held while facing the robot (gameHands_tap).
 // Given things go into its storage. Charge = batteries given (each battery is used up for gameRobot_TUNING.repairsPerBattery
-// repairs). Once the ship is whole it crafts from what it holds, using the same recipes as players (gameRecipes).
+// repairs). Each step mends 1 chassis health; with the chassis whole, each step fixes one broken ship device
+// (gameShipDevices, in HUD order). Once the ship is whole it crafts from what it holds, using the same recipes as players (gameRecipes).
 // It speaks through 'say' events (phrase ids in gameRobot_PHRASE; the UI turns them into bubbles in the player's language).
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_event, gameState_heldBy, gameState_remove, gameState_setHolder, gameState_spawn } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRecipes_CRAFTS } from './gameRecipes';
+import { gameShipDevices_firstBroken, gameShipDevices_repair } from './gameShipDevices';
 import { hexGrid_distance2, hexGrid_ring } from './hexGrid';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
@@ -74,7 +76,7 @@ export function gameRobot_tick(state: GameState): void {
   for (const robot of state.things.values()) {
     if (robot.type !== robotType || robot.health <= 0 || robot.holder !== 0 || robot.body !== state.here) continue;
     const ship = gameRobot_ship(state, robot.body);
-    const broken = ship ? ship.health < thingTypes_get(ship.type).maxHealth : false;
+    const broken = ship ? ship.health < thingTypes_get(ship.type).maxHealth || gameShipDevices_firstBroken(ship) !== null : false;
     if (ship && broken && (tick + robot.id) % gameRobot_TUNING.repairTicks === 0) gameRobot_repair(state, robot, ship);
     if (!broken && (tick + robot.id) % gameRobot_TUNING.craftTicks === 0) gameRobot_craft(state, robot);
     if ((tick + robot.id) % gameRobot_TUNING.sayTicks === 0 && gameRobot_crewNear(state, robot)) {
@@ -107,8 +109,11 @@ function gameRobot_repair(state: GameState, robot: GameStateThing, ship: GameSta
   gameState_remove(state, material.id);
   gameState_event(state, gameEvents_KIND.removed, material.id);
   robot.value--;
-  ship.health = Math.min(thingTypes_get(ship.type).maxHealth, ship.health + 1);
-  const whole = ship.health === thingTypes_get(ship.type).maxHealth;
+  const max = thingTypes_get(ship.type).maxHealth;
+  const device = ship.health >= max ? gameShipDevices_firstBroken(ship) : null;
+  if (device) gameShipDevices_repair(ship, device);
+  else ship.health = Math.min(max, ship.health + 1);
+  const whole = ship.health === max && gameShipDevices_firstBroken(ship) === null;
   gameState_event(state, gameEvents_KIND.say, robot.id, whole ? gameRobot_PHRASE.shipRepaired : gameRobot_PHRASE.repairing);
 }
 

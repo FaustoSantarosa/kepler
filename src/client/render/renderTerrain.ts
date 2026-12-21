@@ -1,5 +1,13 @@
-// @file The planet's ground drawn from the grid: one vertex per cell, the icosphere's triangles, colors per material and height.
+// @file The planet's ground drawn from the grid: one vertex per cell, the icosphere's triangles, colors per material and
+// height; its sea (renderLiquid's shader over the whole sphere) and cloud shell.
 import * as THREE from 'three';
+import { renderLiquid_PRESETS, renderLiquid_seaGeometry, renderLiquid_seaMaterial } from './renderLiquid';
+
+/**
+ * Seas here are a few z units deep (half under 0.1 units on some planets); the liquid presets are tuned for the lab's
+ * basin, so the sea's depth counts 8 times over for its color, foam and calm.
+ */
+const SEA_DEPTH_SCALE = 8;
 
 export interface RenderTerrainInput {
   radius: number;
@@ -13,6 +21,10 @@ export interface RenderTerrainInput {
   palette: number[];
   /** Water surface height in z units, or null for no sea. */
   seaLevel: number | null;
+  /** The sea's liquid preset (renderLiquid.config.json: water, methane, lava); default water. */
+  liquid?: string;
+  /** Highest the tide lifts the sea (world units), so the shore it floods is drawn too. */
+  tideReach?: number;
   /** Ceiling layers above (cloud tops), drawn as a faint shell; null = none. */
   cloudLevel: number | null;
   /** Optional per cell [r, g, b, amount 0..1]: a color mixed into the ground (grass over it). */
@@ -52,12 +64,18 @@ export function renderTerrain_build(input: RenderTerrainInput): THREE.Group {
   group.add(ground);
 
   if (input.seaLevel !== null) {
-    const sea = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(input.radius + input.seaLevel * input.zUnitSize, 5),
-      new THREE.MeshStandardMaterial({ color: 0x2a6fb0, transparent: true, opacity: 0.55, roughness: 0.3, depthWrite: false }),
-    );
+    // The sea: the liquid shader over the whole sphere, its shore cut along the ground's own triangles.
+    const directions = new Float32Array(cellCount * 3);
+    const heights = new Float32Array(cellCount);
+    for (let c = 0; c < cellCount; c++) {
+      const dir = renderTerrain_cellDirection(input, c);
+      directions.set([dir.x, dir.y, dir.z], c * 3);
+      heights[c] = input.radius + input.ground[c] * input.zUnitSize;
+    }
+    const seaRadius = input.radius + input.seaLevel * input.zUnitSize;
+    const look = renderLiquid_PRESETS[input.liquid ?? 'water'] ?? renderLiquid_PRESETS.water;
+    const sea = new THREE.Mesh(renderLiquid_seaGeometry(directions, input.triangles, heights, seaRadius, (input.tideReach ?? 0) + 0.1), renderLiquid_seaMaterial(look, SEA_DEPTH_SCALE));
     sea.renderOrder = 2;
-    sea.receiveShadow = true;
     group.add(sea);
   }
   if (input.cloudLevel !== null) {
@@ -69,3 +87,4 @@ export function renderTerrain_build(input: RenderTerrainInput): THREE.Group {
   }
   return group;
 }
+

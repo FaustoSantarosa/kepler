@@ -15,6 +15,7 @@ import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { GameState, GameStateSuit, GameStateThing } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameState_blocked, gameState_event, gameState_groundAt, gameState_moveTo } from './gameState';
+import { worldTide_seaLevel } from './worldTide';
 import { gamePush_collide } from './gamePush';
 import { hexGrid_carryFacing, hexGrid_closestSlot, hexGrid_wrap } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
@@ -221,8 +222,8 @@ export function gameMove_grounded(state: GameState, thing: GameStateThing): bool
  */
 export function gameMove_fall(state: GameState, thing: GameStateThing, gravity: number): number {
   let below = gameState_groundAt(state, thing.layer, thing.cell, thing.id, thing.z + 1);
-  // Light things float on the sea; heavy ones (astronauts) walk on the bottom.
-  if (state.planet.hasSea && thingTypes_get(thing.type).floats && below < state.planet.seaLevel) below = state.planet.seaLevel;
+  // Light things float on the sea, rising and falling with the tide; heavy ones (astronauts) walk on the bottom.
+  if (state.planet.hasSea && thingTypes_get(thing.type).floats) below = Math.max(below, worldTide_seaLevel(state, thing.cell));
   if (thing.vz === 0 && thing.z <= below) {
     thing.z = below;
     return 0;

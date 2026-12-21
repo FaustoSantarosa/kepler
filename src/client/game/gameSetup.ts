@@ -4,7 +4,8 @@ import type { GameState } from './gameState';
 import { gameState_create } from './gameState';
 import { gameCrash_arrive, gameCrash_scarcity } from './gameCrash';
 import { gameWorld_addAstronaut, gameWorld_populate } from './gameWorld';
-import { gameShip_TUNING } from './gameShip';
+import { gameShip_TUNING, gameShip_board, gameShip_find } from './gameShip';
+import { gameShipFlight_TUNING } from './gameShipFlight';
 import { gameRobot_place } from './gameRobot';
 import { lifePlace_populate } from './lifePlace';
 import { gameColony_populate } from './gameColony';
@@ -36,6 +37,7 @@ export function gameSetup_new(seed: number, difficulty: number, players: GameSet
   state.crewName = crewName;
   state.header.visited = 1 << state.system.landing;
   state.header.shipFuel = gameShip_TUNING.fuel;
+  state.header.shipBattery = gameShipFlight_TUNING.battery;
   gameWorld_populate(state, gameCrash_scarcity(difficulty));
   gameRobot_place(state);
   lifePlace_populate(state);
@@ -43,4 +45,14 @@ export function gameSetup_new(seed: number, difficulty: number, players: GameSet
   for (const player of players) gameWorld_addAstronaut(state, player.id, player.name);
   gameCrash_arrive(state);
   return state;
+}
+
+/** Test flag &aboard: every crew astronaut starts in the ship (L takes off). */
+export function gameSetup_aboard(state: GameState): void {
+  const ship = gameShip_find(state);
+  if (!ship) return;
+  for (const player of state.players.values()) {
+    const astro = state.things.get(player.thingId);
+    if (astro) gameShip_board(state, astro, ship);
+  }
 }

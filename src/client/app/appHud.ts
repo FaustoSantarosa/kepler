@@ -6,7 +6,7 @@ import { gameEvents_KIND } from '../game/gameEvents';
 import type { GameState } from '../game/gameState';
 import type { GameHandsVerb } from '../game/gameHands';
 import { gameHands_ON_TARGET } from '../game/gameHands';
-import type { GameViewSuit } from '../game/gameView';
+import type { GameViewFlight, GameViewSuit } from '../game/gameView';
 import { gameView_flight, gameView_suit, gameView_understands } from '../game/gameView';
 import { thingTypes_get } from '../game/thingTypes';
 import type { InputKeysBindings } from '../input/inputKeys';
@@ -17,9 +17,9 @@ import type { PauseScreenActions } from '../ui/pauseScreen';
 import { pauseScreen_codeName, pauseScreen_hide, pauseScreen_isOpen, pauseScreen_showControls, pauseScreen_showGameOver, pauseScreen_showPause } from '../ui/pauseScreen';
 import type { UiTextId } from '../ui/uiText';
 import { uiText_t, uiText_thing } from '../ui/uiText';
-import { appFlight_blockKeys, appFlight_isHost, appFlight_myId, appFlight_pulseKeys, appFlight_state, appFlight_takeEvents } from './appFlight';
+import { appFlight_blockKeys, appFlight_invertPitch, appFlight_isHost, appFlight_setInvertPitch, appFlight_myId, appFlight_pulseKeys, appFlight_state, appFlight_takeEvents } from './appFlight';
 import { appBubbles_say, appBubbles_setHint, appBubbles_setNames } from './appBubbles';
-import { localMemory_getBindings, localMemory_setBindings } from './localMemory';
+import { localMemory_getBindings, localMemory_getInvertPitch, localMemory_setBindings, localMemory_setInvertPitch } from './localMemory';
 
 export interface AppHudContext {
   canAbort: boolean;
@@ -39,6 +39,7 @@ let lastHudTime = 0;
 export function appHud_loadBindings(): void {
   const saved = localMemory_getBindings();
   if (saved) inputKeys_setBindings(saved as InputKeysBindings);
+  appFlight_setInvertPitch(localMemory_getInvertPitch());
 }
 
 /** The pause-panel buttons that only need the hud (others come from appSession). */
@@ -47,6 +48,11 @@ export function appHud_actions(rest: Pick<PauseScreenActions, 'onAbort' | 'onLea
     ...rest,
     onReady: () => appFlight_pulseKeys(peerProtocol_KEY.pause),
     onControls: () => (controlsOpen = true),
+    onInvertPitch: () => {
+      const next = !appFlight_invertPitch();
+      appFlight_setInvertPitch(next);
+      localMemory_setInvertPitch(next);
+    },
     onCloseControls: () => {
       controlsOpen = false;
       capturing = '';
@@ -87,6 +93,7 @@ export function appHud_frame(time: number, context: AppHudContext): void {
     pauseScreen_showControls({
       rows: (Object.keys(KEY_LABELS) as PeerProtocolKeyName[]).map((key) => ({ key, label: KEY_LABELS[key], codes: bindings[key] })),
       capturing,
+      invertPitch: appFlight_invertPitch(),
     });
   } else if (state.header.gameOver) {
     const dead = [...state.players.values()].find((p) => p.thingId === state.header.deadThingId);
@@ -128,7 +135,8 @@ export function appHud_frame(time: number, context: AppHudContext): void {
   if (suit.immobile) alerts.push({ text: uiText_t('noOxygen'), layer: 'always' });
   // Through the helmet: the other crew members' names over their heads (on this planet, not aboard the ship).
   appBubbles_setNames(suit.helmetOn ? appHud_crewNames(state, me.id) : []);
-  const flightHint = appHud_flightHint(state, me.thingId);
+  const flight = gameView_flight(state, me.thingId);
+  const flightHint = flight ? appHud_flightHint(flight) : null;
   const hands = flightHint === null ? appHud_handHints(suit) : { over: '', self: '' };
   appBubbles_setHint(hands.over ? suit.targetId : 0, hands.over);
   hudScreen_show({
@@ -136,6 +144,11 @@ export function appHud_frame(time: number, context: AppHudContext): void {
     minutes: appHud_minutes(state),
     meters,
     outside,
+    ship: flight ? [
+      { label: 'shipFuel', value: flight.fuel / flight.fuelMax, text: `${Math.round((flight.fuel * 100) / flight.fuelMax)}%`, broken: false, danger: flight.fuel * 10 < flight.fuelMax },
+      { label: 'battery', value: flight.battery / flight.batteryMax, text: `${Math.round((flight.battery * 100) / flight.batteryMax)}%`, broken: false, danger: !flight.warpCharged },
+      ...appHud_shipDevices(flight),
+    ] : null,
     alerts,
     leftHand: suit.leftHand ? uiText_thing(suit.leftHand) : '',
     rightHand: suit.rightHand ? uiText_thing(suit.rightHand) : '',
@@ -224,10 +237,25 @@ function appHud_nameOf(state: GameState, thingId: number): string {
   return thing ? uiText_thing(thingTypes_get(thing.type).key) : '?';
 }
 
-/** In the ship: what the keys do; flying: fuel, nearest body, speed. null when not aboard. */
-function appHud_flightHint(state: GameState, thingId: number): string | null {
-  const flight = gameView_flight(state, thingId);
-  if (!flight) return null;
+/** The hull bar, then one line per device: OK (full bar), broken, or idle because the hull is too weak for it. */
+function appHud_shipDevices(flight: GameViewFlight): HudScreenMeter[] {
+  const hull = flight.chassis / flight.chassisMax;
+  const meters: HudScreenMeter[] = [{ label: 'shipChassis', value: hull, text: `${Math.round(hull * 100)}%`, broken: false, danger: hull < 0.5 }];
+  for (const device of flight.devices) {
+    meters.push({
+      label: `device_${device.key}`, value: device.state === '' ? 1 : 0, text: uiText_t(device.state === '' ? 'deviceOk' : 'deviceHull'),
+      broken: device.state === 'broken', danger: device.state !== '',
+    });
+  }
+  return meters;
+}
+
+/** In the ship: what the keys do; flying: nearest body, speed and whether a warp can go (and where). */
+function appHud_flightHint(flight: GameViewFlight): string {
   if (!flight.flying) return uiText_t('aboardHint', { fuel: flight.fuel });
-  return uiText_t('flightHint', { fuel: flight.fuel, body: flight.nearest, distance: flight.distance, speed: flight.speed });
+  const warp = flight.warp > 0 ? uiText_t('warpOn')
+    : flight.devices.some((d) => d.key === 'warp' && d.state !== '') ? uiText_t('warpOffline')
+    : !flight.warpCharged ? uiText_t('warpCharging')
+    : flight.warpBody ? uiText_t('warpHint', { body: flight.warpBody }) : uiText_t('warpNoTarget');
+  return `${uiText_t('flightHint', { body: flight.nearest, distance: flight.distance, speed: flight.speed })} · ${warp}`;
 }

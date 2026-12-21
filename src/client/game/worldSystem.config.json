@@ -1,0 +1,36 @@
+{
+  "suns": {
+    "countWeights": [70, 22, 8],
+    "sizePercent": [55, 170],
+    "companionSizePercent": [35, 90],
+    "gapPercent": [30, 80],
+    "trioLoopPercent": [150, 220],
+    "orbitMinutes": [3, 10]
+  },
+  "planets": {
+    "count": [3, 5],
+    "firstOrbit": 500,
+    "orbitStep": 350,
+    "orbitJitter": [0, 150],
+    "size": [16, 24],
+    "orbitMinutes": [2, 20],
+    "orbitMinutesPerOrder": 6,
+    "dayMinutes": [2, 15],
+    "axisTiltDegrees": [0, 35],
+    "tideLockPercent": 10
+  },
+  "moons": {
+    "firstOrbit": 60,
+    "orbitStep": 40,
+    "orbitJitter": [0, 20],
+    "size": [12, 16],
+    "orbitMinutes": [3, 8],
+    "dayMinutes": [3, 10],
+    "axisTiltDegrees": [0, 20],
+    "tideLockPercent": 60,
+    "tideZ": [8, 32]
+  },
+  "tides": {
+    "scalePercent": 200
+  }
+}

@@ -4,6 +4,7 @@
 // obstacles instead of turning back and forth in front of them.
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_blocked, gameState_event, gameState_groundAt, gameState_moveTo } from './gameState';
+import { worldTide_seaLevel } from './worldTide';
 import { gameEvents_KIND } from './gameEvents';
 import { gameMove_tooHigh, gameMove_turnSide } from './gameMove';
 import { gamePush_collide } from './gamePush';
@@ -112,7 +113,7 @@ function lifeWalk_hop(state: GameState, thing: GameStateThing, species: LifeSpec
   gameState_moveTo(state, thing, next);
   const ground = gameState_groundAt(state, thing.layer, next, thing.id);
   if (species?.habitat === 'air') thing.z = ground + lifePlace_FLY_HEIGHT;
-  else if (species?.habitat === 'sea') thing.z = Math.max(ground, Math.min(thing.z, state.planet.seaLevel - 20));
+  else if (species?.habitat === 'sea') thing.z = Math.max(ground, Math.min(thing.z, worldTide_seaLevel(state, next) - 20));
   else if (thing.z < ground) thing.z = ground;
 }
 

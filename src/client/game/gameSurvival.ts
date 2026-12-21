@@ -1,12 +1,14 @@
 // @file Survival meters every tick for every astronaut: oxygen, feeding, battery, temperature, radiation; out of air.
 //
 // Breathing: helmet on -> from the tank (a broken suit leaks fast). Helmet off -> from the place: breathable air or a
-// ship at half health or more; anywhere else health drops fast. Out of oxygen -> immobilized and health drops fast,
+// dome at half health or more, or a ship while its life support works; anywhere else health drops fast. Aboard the
+// crew ship with life support working, it is also warm and shielded (no cold, heat or radiation). Out of oxygen -> immobilized and health drops fast,
 // until a teammate gives oxygen. Any astronaut dying ends the game (gameRules_kill).
 import type { GameState, GameStateSuit, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_event, gameState_inSlot } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRules_damage } from './gameRules';
+import { gameShipDevices_works } from './gameShipDevices';
 import { gameSuit_nearBreathableShip } from './gameSuit';
 import { thingTypes_get } from './thingTypes';
 
@@ -48,13 +50,21 @@ export function gameSurvival_tick(state: GameState): void {
     if (suit.feeding === 0 && tick % SURVIVAL.starveEvery === 0) gameRules_damage(state, astro, 1, 0);
 
     if (tick % SURVIVAL.batteryEvery === 0) suit.battery = Math.max(0, suit.battery - 1);
-    const outside = state.planet.temperature;
+    const sheltered = gameSurvival_sheltered(state, astro);
+    const outside = sheltered ? 20 : state.planet.temperature;
     suit.temperature = suit.battery > 0 ? 20 : outside;
     const [low, high] = SURVIVAL.safeTemperature;
     if ((suit.temperature < low || suit.temperature > high) && tick % SURVIVAL.exposureEvery === 0) gameRules_damage(state, astro, 1, 0);
-    suit.radiation = state.planet.radiation;
+    suit.radiation = sheltered ? 0 : state.planet.radiation;
     if (suit.radiation >= SURVIVAL.radiationHurts && tick % Math.max(20, 200 - suit.radiation * 20) === 0) gameRules_damage(state, astro, 1, 0);
   }
+}
+
+/** Aboard the crew ship with its life support working. */
+function gameSurvival_sheltered(state: GameState, astro: GameStateThing): boolean {
+  if (astro.slot !== gameState_SLOT.aboard || astro.holder === 0) return false;
+  const ship = state.things.get(astro.holder);
+  return !!ship && thingTypes_get(ship.type).key === 'ship' && gameShipDevices_works(ship, 'lifeSupport');
 }
 
 function gameSurvival_breathe(state: GameState, astro: GameStateThing, suit: GameStateSuit, tick: number): void {

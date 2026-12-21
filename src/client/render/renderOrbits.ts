@@ -18,6 +18,11 @@ export interface RenderOrbitsBody {
   orbitPhase: number;
   dayTicks: number;
   tilt: number;
+  centerX: number;
+  centerZ: number;
+  axisTilt: number;
+  spinPhase: number;
+  tideLocked: boolean;
   size: number;
   color: number;
   isStar: boolean;
@@ -57,11 +62,13 @@ function renderOrbits_angle(t: number, period: number, phase: number): number {
   return ((phase + ((t % period) * 4096) / period) / 4096) * TURN;
 }
 
-/** A body's position (world units, star at the origin) at a fractional tick. */
+/** A body's position (world units, the system's center at the origin) at a fractional tick. As worldSystem_position. */
 export function renderOrbits_position(input: RenderOrbitsInput, index: number, t: number): RenderWorldVec3 {
   const body = input.bodies[index];
-  if (!body || body.parent < 0) return [0, 0, 0];
-  const base = renderOrbits_position(input, body.parent, t);
+  if (!body) return [0, 0, 0];
+  const parent = body.parent < 0 ? null : input.bodies[body.parent];
+  const base: RenderWorldVec3 = !parent ? [body.centerX, 0, body.centerZ] : parent.isStar ? [0, 0, 0] : renderOrbits_position(input, body.parent, t);
+  if (body.orbitRadius === 0) return base;
   const a = renderOrbits_angle(t, body.orbitTicks, body.orbitPhase);
   const x = Math.cos(a) * body.orbitRadius;
   const z = Math.sin(a) * body.orbitRadius;
@@ -70,15 +77,32 @@ export function renderOrbits_position(input: RenderOrbitsInput, index: number, t
 
 /** The current planet's spin (radians) at a fractional tick. */
 function renderOrbits_spin(input: RenderOrbitsInput, t: number): number {
-  const body = input.bodies[input.here];
-  return body ? renderOrbits_angle(t, body.dayTicks, body.orbitPhase) : 0;
+  return renderOrbits_spinOf(input, input.here, t);
 }
 
-/** Turns a system-frame offset from the planet into the planet's frame (spin undone), as gameView did. */
-function renderOrbits_unspin(x: number, y: number, z: number, spin: number): RenderWorldVec3 {
+/**
+ * Any body's spin (radians about the system's +Y) at a fractional tick. The planet frame's +X then points along
+ * (cos, 0, sin) of it in the system frame (the inverse of renderOrbits_unspin).
+ */
+export function renderOrbits_spinOf(input: RenderOrbitsInput, index: number, t: number): number {
+  const body = input.bodies[index];
+  return body ? renderOrbits_angle(t, body.dayTicks, body.spinPhase) : 0;
+}
+
+/** A body's axial tilt (radians about the system's X axis). */
+function renderOrbits_axisTilt(input: RenderOrbitsInput, index: number): number {
+  return ((input.bodies[index]?.axisTilt ?? 0) / 4096) * TURN;
+}
+
+/** Turns a system-frame offset from the planet into the planet's frame (tilt and spin undone), as worldSystemFrame_toBody. */
+function renderOrbits_unspin(x: number, y: number, z: number, spin: number, tilt: number): RenderWorldVec3 {
+  const tc = Math.cos(tilt);
+  const ts = Math.sin(tilt);
+  const ty = y * tc + z * ts;
+  const tz = z * tc - y * ts;
   const cos = Math.cos(spin);
   const sin = Math.sin(spin);
-  return [x * cos + z * sin, y, z * cos - x * sin];
+  return [x * cos + tz * sin, ty, tz * cos - x * sin];
 }
 
 /**
@@ -89,16 +113,33 @@ export function renderOrbits_sky(input: RenderOrbitsInput, t: number, frameTick:
   if (input.bodies.length === 0) return renderSky_surface({ sun: [8000, 11000, 6000], bodies: [] });
   const origin = renderOrbits_position(input, input.here, t);
   const spin = renderOrbits_spin(input, frameTick ?? t);
-  const sky: RenderSkyInput = { sun: [0, 16384, 0], bodies: [] };
+  const tilt = renderOrbits_axisTilt(input, input.here);
+  // Daylight comes from the system's center: with one sun that is the sun, with two or three their middle.
+  const sky: RenderSkyInput = { sun: renderOrbits_unspin(-origin[0], -origin[1], -origin[2], spin, tilt), bodies: [] };
   for (const body of input.bodies) {
     if (body.index === input.here || body.gone) continue;
     const p = renderOrbits_position(input, body.index, t);
-    const local = renderOrbits_unspin(p[0] - origin[0], p[1] - origin[1], p[2] - origin[2], spin);
-    if (body.isStar) sky.sun = local;
+    const local = renderOrbits_unspin(p[0] - origin[0], p[1] - origin[1], p[2] - origin[2], spin, tilt);
     sky.bodies.push({ position: local, size: body.size, color: body.color, isStar: body.isStar, name: body.name });
   }
   return frameTick === null ? renderSky_surface(sky) : renderSky_trueScale(sky);
 }
+
+/**
+ * The turn taking system-frame directions into the drawn frame (axial tilt undone, then spin): the star field uses it
+ * so it is one sky, fixed in the solar system, from every planet and in space.
+ */
+export function renderOrbits_skyTurn(input: RenderOrbitsInput, t: number, frameTick: number | null, out: THREE.Quaternion): THREE.Quaternion {
+  if (input.bodies.length === 0) return out.identity();
+  const spin = renderOrbits_spin(input, frameTick ?? t);
+  const tilt = renderOrbits_axisTilt(input, input.here);
+  // Three's rotation about Y by `spin` is exactly renderOrbits_unspin's turn; about X by -tilt its untilt.
+  return out.setFromAxisAngle(AXIS_Y, spin).multiply(SCRATCH.setFromAxisAngle(AXIS_X, -tilt));
+}
+
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const AXIS_Y = new THREE.Vector3(0, 1, 0);
+const SCRATCH = new THREE.Quaternion();
 
 /** Flying: how far (radians about Y) the planet left behind has turned since frameTick; the planet frame turns by it. */
 export function renderOrbits_turn(input: RenderOrbitsInput, t: number, frameTick: number): number {
@@ -106,18 +147,22 @@ export function renderOrbits_turn(input: RenderOrbitsInput, t: number, frameTick
 }
 
 /**
- * The flying ship drawn at tick t, in the planet's frame (world units), from its system position (z units) and nose
- * (unit vector, system frame). Its local +Y (a rocket's nose) lies along the nose and its +Z (the belly) points down
- * the frame's -Y, so "up" for the camera is the system's up.
+ * The flying ship drawn at tick t, in the planet's frame (world units), from its system position (z units) and turn
+ * (system frame: +X its nose, +Y its top). The model's local +Y (a rocket's nose) lies along the nose and its +Z (the
+ * belly) points away from the top, so "up" for the camera is the ship's top.
  */
-export function renderOrbits_ship(input: RenderOrbitsInput, t: number, system: THREE.Vector3, nose: THREE.Vector3): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
+export function renderOrbits_ship(input: RenderOrbitsInput, t: number, system: THREE.Vector3, turn: THREE.Quaternion): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
   const origin = renderOrbits_position(input, input.here, t);
   const spin = renderOrbits_spin(input, t);
-  const p = renderOrbits_unspin(system.x - origin[0] * Z_PER_UNIT, system.y - origin[1] * Z_PER_UNIT, system.z - origin[2] * Z_PER_UNIT, spin);
-  const h = renderOrbits_unspin(nose.x, 0, nose.z, spin);
+  const tilt = renderOrbits_axisTilt(input, input.here);
+  const p = renderOrbits_unspin(system.x - origin[0] * Z_PER_UNIT, system.y - origin[1] * Z_PER_UNIT, system.z - origin[2] * Z_PER_UNIT, spin, tilt);
+  const nose = new THREE.Vector3(1, 0, 0).applyQuaternion(turn);
+  const top = new THREE.Vector3(0, 1, 0).applyQuaternion(turn);
+  const h = renderOrbits_unspin(nose.x, nose.y, nose.z, spin, tilt);
+  const u = renderOrbits_unspin(top.x, top.y, top.z, spin, tilt);
   const position = new THREE.Vector3(p[0], p[1], p[2]).divideScalar(Z_PER_UNIT);
-  const forward = new THREE.Vector3(h[0], 0, h[2]).normalize();
-  const belly = new THREE.Vector3(0, -1, 0);
+  const forward = new THREE.Vector3(h[0], h[1], h[2]).normalize();
+  const belly = new THREE.Vector3(-u[0], -u[1], -u[2]).normalize();
   const side = new THREE.Vector3().crossVectors(forward, belly);
   return { position, quaternion: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, forward, belly)) };
 }

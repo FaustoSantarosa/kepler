@@ -11,6 +11,7 @@ export interface PauseScreenActions {
   onRebind: (key: string) => void;
   onResetKeys: () => void;
   onCloseControls: () => void;
+  onInvertPitch: () => void;
   onMail: () => void;
   onSaveFinal: () => void;
   onBackToRoom: () => void;
@@ -27,6 +28,8 @@ export interface PauseScreenControlsView {
   rows: { key: string; label: UiTextId; codes: string[] }[];
   /** The game key waiting for a press, or ''. */
   capturing: string;
+  /** Flying the ship: W raises the nose instead of lowering it. */
+  invertPitch: boolean;
 }
 
 export interface PauseScreenGameOverView {
@@ -53,7 +56,7 @@ export function pauseScreen_mount(container: HTMLElement, handlers: PauseScreenA
     const act = button.dataset.act ?? '';
     const map: Record<string, () => void> = {
       ready: actions.onReady, save: actions.onSave, abort: actions.onAbort, leave: actions.onLeave, controls: actions.onControls,
-      reset: actions.onResetKeys, closeControls: actions.onCloseControls, mail: actions.onMail, saveFinal: actions.onSaveFinal,
+      reset: actions.onResetKeys, closeControls: actions.onCloseControls, invertPitch: actions.onInvertPitch, mail: actions.onMail, saveFinal: actions.onSaveFinal,
       back: actions.onBackToRoom,
     };
     if (act === 'rebind') actions.onRebind(button.dataset.key ?? '');
@@ -98,6 +101,7 @@ export function pauseScreen_showControls(view: PauseScreenControlsView): void {
     <div class="panel">
       <h2>${uiText_t('controls')}</h2>
       <div class="binds">${rows}</div>
+      <button type="button" class="secondary small" data-act="invertPitch">${uiText_t(view.invertPitch ? 'invertPitchOn' : 'invertPitch')}</button>
       <p class="small">${uiText_t('hintHelp')}</p>
       <div class="row">
         <button type="button" class="secondary" data-act="reset">${uiText_t('resetKeys')}</button>

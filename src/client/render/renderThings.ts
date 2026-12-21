@@ -32,8 +32,8 @@ export interface RenderThingsThing {
   team?: number;
   /** Flying (the ship in space): its position in the solar system (z units). Replaces cell/z. */
   spaceSystem?: [number, number, number] | null;
-  /** Flying: its nose's yaw in the system's horizontal plane (1/4096 turns). */
-  spaceYaw?: number;
+  /** Flying: its turn in the system frame, quaternion [w, x, y, z] × 16384 (+X nose, +Y top). */
+  spaceTurn?: [number, number, number, number] | null;
   /** Astronauts: 0 standing … 100 ducked. */
   crouch?: number;
   /** Astronauts: off the ground (the camera's jump pose). */
@@ -65,10 +65,10 @@ interface RenderThingsEntry {
 }
 
 /**
- * Places the flying ship from its glided system position (z units) and nose (unit vector, system frame), in the planet
- * frame now. Given by renderWorld (it knows the drawing tick): renderOrbits_ship.
+ * Places the flying ship from its glided system position (z units) and turn (system frame; +X nose, +Y top), in the
+ * planet frame now. Given by renderWorld (it knows the drawing tick): renderOrbits_ship.
  */
-export type RenderThingsPlace = (system: THREE.Vector3, nose: THREE.Vector3) => { position: THREE.Vector3; quaternion: THREE.Quaternion };
+export type RenderThingsPlace = (system: THREE.Vector3, turn: THREE.Quaternion) => { position: THREE.Vector3; quaternion: THREE.Quaternion };
 
 /** Seconds a bump takes on a thing without an animated body (astronauts: renderActor) and how far it lunges (world units). */
 const BUMP_SECONDS = 0.3;
@@ -77,8 +77,6 @@ const BUMP_REACH = 0.3;
 const LAYER_HEIGHT_UNITS = 256;
 /** Farther than this (world units) in one change is a teleport (respawn, carried away): jump, don't glide. */
 const TELEPORT = 4;
-const Y_AXIS = new THREE.Vector3(0, 1, 0);
-const X_AXIS = new THREE.Vector3(1, 0, 0);
 
 const entries = new Map<number, RenderThingsEntry>();
 let parent: THREE.Object3D;
@@ -89,7 +87,6 @@ let clock = 0;
 let lastList: readonly RenderThingsThing[] | null = null;
 const scratchPosition = new THREE.Vector3();
 const scratchQuaternion = new THREE.Quaternion();
-const scratchNose = new THREE.Vector3();
 
 export function renderThings_init(scene: THREE.Object3D, terrain: RenderTerrainInput): void {
   parent = scene;
@@ -154,8 +151,7 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
       }
       const moved = renderMotion_step(entry.motion, clock, dt, !flying, scratchPosition, scratchQuaternion);
       if (flying) {
-        scratchNose.copy(X_AXIS).applyQuaternion(scratchQuaternion);
-        const shown = place(scratchPosition, scratchNose);
+        const shown = place(scratchPosition, scratchQuaternion);
         entry.object.position.copy(shown.position);
         entry.object.quaternion.copy(shown.quaternion);
       } else if (moved || entry.dirty) {
@@ -183,7 +179,7 @@ function renderThings_retarget(things: readonly RenderThingsThing[], place: Rend
       entry = undefined;
     }
     const flying = !!thing.spaceSystem && !!place;
-    const key = flying ? `s${thing.spaceSystem},${thing.spaceYaw}` : `${thing.cell},${thing.layer},${thing.z},${thing.facing}`;
+    const key = flying ? `s${thing.spaceSystem},${thing.spaceTurn}` : `${thing.cell},${thing.layer},${thing.z},${thing.facing}`;
     const changed = !entry || entry.flying !== flying || entry.thing.holder !== 0 || key !== entry.key;
     const target = thing.holder !== 0 || !changed ? null : flying ? renderThings_systemTarget(thing) : renderThings_transform(thing);
     if (!entry) {
@@ -234,12 +230,11 @@ function renderThings_retarget(things: readonly RenderThingsThing[], place: Rend
   }
 }
 
-/** The flying ship's target in the system frame: position (z units) and a rotation taking +X to its nose. */
+/** The flying ship's target in the system frame: position (z units) and its turn (+X to its nose, +Y to its top). */
 function renderThings_systemTarget(thing: RenderThingsThing): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
   const [x, y, z] = thing.spaceSystem ?? [0, 0, 0];
-  const yaw = ((thing.spaceYaw ?? 0) / 4096) * Math.PI * 2;
-  // A turn of -yaw about Y takes +X to (cos yaw, 0, sin yaw): the nose's direction in the system's plane.
-  return { position: new THREE.Vector3(x, y, z), quaternion: new THREE.Quaternion().setFromAxisAngle(Y_AXIS, -yaw) };
+  const [w, qx, qy, qz] = thing.spaceTurn ?? [1, 0, 0, 0];
+  return { position: new THREE.Vector3(x, y, z), quaternion: new THREE.Quaternion(qx, qy, qz, w).normalize() };
 }
 
 /**

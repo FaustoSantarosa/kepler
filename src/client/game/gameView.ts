@@ -1,6 +1,6 @@
 // @file What to draw, as plain data for the renderer: the grid once, then every visible thing each frame. No rules here.
 import type { GameState } from './gameState';
-import { gameState_SLOT, gameState_groundAt, gameState_inSlot } from './gameState';
+import { gameState_SLOT, gameState_groundAt, gameState_inSlot, gameState_skyTick } from './gameState';
 import type { HexGrid } from './hexGrid';
 import { hexGrid_SCALE } from './hexGrid';
 import { thingTypes_get, thingTypes_isGenerated } from './thingTypes';
@@ -12,6 +12,10 @@ import { gameMove_FINE } from './gameMove';
 import type { GameGrassField } from './gameGrass';
 import { gameGrass_field } from './gameGrass';
 import { worldSystem_position } from './worldSystem';
+import { gameShip_TUNING, gameShip_find } from './gameShip';
+import type { GameShipDevicesKey, GameShipDevicesState } from './gameShipDevices';
+import { gameShipDevices_KEYS, gameShipDevices_state } from './gameShipDevices';
+import { gameShipFlight_FINE, gameShipFlight_TUNING, gameShipFlight_turn, gameShipFlight_warpCharged, gameShipFlight_warpTarget } from './gameShipFlight';
 import { config_DUCK_TICKS } from '../../shared/config';
 
 /** The planet's fixed geometry (integers; render scales them). */
@@ -48,8 +52,8 @@ export interface GameViewThing {
   team: number;
   /** The flying ship: its position in the solar system (z units, star at the origin); null on the ground. */
   spaceSystem: [number, number, number] | null;
-  /** The flying ship's nose: yaw in the system's horizontal plane (1/4096 turns); 0 on the ground. */
-  spaceYaw: number;
+  /** The flying ship's turn in the system frame: quaternion [w, x, y, z] × 16384 (its +X is the nose, +Y its top); null on the ground. */
+  spaceTurn: [number, number, number, number] | null;
   /** Astronauts: how far down they crouch, 0 standing … 100 ducked (L held: the push-off before a jump, then the duck). */
   crouch: number;
   /** Astronauts: off the ground (jumping, falling, jetting): the camera's jump pose. */
@@ -97,7 +101,7 @@ export function gameView_things(state: GameState): GameViewThing[] {
       health: t.health, maxHealth: type.maxHealth, playerId: playerByThing.get(t.id) ?? '',
       team: type.key === 'astronaut' && !playerByThing.has(t.id) ? t.species : 0,
       spaceSystem: space && type.key === 'ship' ? space : null,
-      spaceYaw: space && type.key === 'ship' ? h.shipYaw : 0,
+      spaceTurn: space && type.key === 'ship' ? gameShipFlight_turn(h) : null,
       crouch: gameView_crouch(state, t.id),
       airborne: type.key === 'astronaut' && t.holder === 0 && t.z > gameState_groundAt(state, t.layer, t.cell, t.id),
       level: type.key === 'tank' ? Math.round((t.value * 100) / gameWorld_FULL.oxygen) : type.key === 'jetpack' ? Math.round((t.value * 100) / gameWorld_FULL.fuel) : 0,
@@ -200,6 +204,18 @@ function gameView_slotKey(state: GameState, holder: number, slot: number): strin
 export interface GameViewFlight {
   flying: boolean;
   fuel: number;
+  fuelMax: number;
+  /** The warp battery (a warp needs half and uses it all). */
+  battery: number;
+  batteryMax: number;
+  /** Flying: the body a warp would go to now ('' = none in line), whether the battery allows it, ticks into a warp (0 = none). */
+  warpBody: string;
+  warpCharged: boolean;
+  warp: number;
+  /** Chassis health and each device: '' works, 'broken', 'chassis' = the chassis is below what it needs. */
+  chassis: number;
+  chassisMax: number;
+  devices: { key: GameShipDevicesKey; state: GameShipDevicesState }[];
   /** Nearest body's name, distance to its surface (world units) and the ship's speed relative to it (world units/s). */
   nearest: string;
   distance: number;
@@ -211,15 +227,26 @@ export function gameView_flight(state: GameState, thingId: number): GameViewFlig
   const astro = state.things.get(thingId);
   if (!astro || astro.slot !== gameState_SLOT.aboard || astro.holder === 0) return null;
   const h = state.header;
-  if (h.shipMode !== 1) return { flying: false, fuel: h.shipFuel, nearest: state.planet.name, distance: 0, speed: 0 };
+  const thing = gameShip_find(state);
+  if (!thing) return null;
+  const ship = {
+    fuel: h.shipFuel, fuelMax: gameShip_TUNING.fuel, battery: h.shipBattery, batteryMax: gameShipFlight_TUNING.battery, warpCharged: gameShipFlight_warpCharged(h), warp: h.shipWarp,
+    chassis: thing.health, chassisMax: thingTypes_get(thing.type).maxHealth,
+    devices: gameShipDevices_KEYS.map((key) => ({ key, state: gameShipDevices_state(thing, key) })),
+  };
+  if (h.shipMode !== 1) return { flying: false, ...ship, warpBody: '', nearest: state.planet.name, distance: 0, speed: 0 };
+  const target = h.shipWarp > 0 ? null : gameShipFlight_warpTarget(state);
+  const warpBody = target ? state.system.bodies[target.body].name : '';
+  const tick = gameState_skyTick(state);
+  const F = gameShipFlight_FINE;
   let best = { name: '', d: Infinity, speed: 0 };
   for (const body of state.system.bodies) {
-    const p = worldSystem_position(state.system, body.index, h.tick);
-    const q = worldSystem_position(state.system, body.index, h.tick + 1);
+    const p = worldSystem_position(state.system, body.index, tick);
+    const q = worldSystem_position(state.system, body.index, tick + 1);
     const d = Math.hypot(h.shipX - p[0], h.shipY - p[1], h.shipZ - p[2]) / 64 - (body.kind === 'star' ? body.size : body.size / 2);
     if (d >= best.d) continue;
-    const speed = (Math.hypot(h.shipVX - (q[0] - p[0]), h.shipVY - (q[1] - p[1]), h.shipVZ - (q[2] - p[2])) / 64) * 20;
+    const speed = (Math.hypot(h.shipVX / F - (q[0] - p[0]), h.shipVY / F - (q[1] - p[1]), h.shipVZ / F - (q[2] - p[2])) / 64) * 20;
     best = { name: body.name, d, speed };
   }
-  return { flying: true, fuel: h.shipFuel, nearest: best.name, distance: Math.max(0, Math.round(best.d)), speed: Math.round(best.speed) };
+  return { flying: true, ...ship, warpBody, nearest: best.name, distance: Math.max(0, Math.round(best.d)), speed: Math.round(best.speed) };
 }
