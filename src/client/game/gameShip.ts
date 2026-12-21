@@ -36,7 +36,7 @@ export const gameShip_TUNING = {
   safeLanding: 96,
   /** Hard landing impact = 1 + (speed − safeLanding) / impactSpeed: hull damage (never the last point) and device breaks. */
   impactSpeed: 48,
-  /** Take-off: height above the surface and speed away from it (z units, z units/tick). */
+  /** Take-off: height above the edge of the body's gravity reach (the ship starts free of its pull) and speed away from it (z units, z units/tick). */
   launchHeight: 192,
   launchSpeed: 40,
   /** Top speed per axis (z units/tick). */
@@ -189,7 +189,7 @@ function gameShip_takeOff(state: GameState, ship: GameStateThing): void {
   const center = worldSystem_position(state.system, body, tick);
   const next = worldSystem_position(state.system, body, tick + 1);
   const up = gameTravel_bodyPoint(state, body, ship.cell, tick); // unit direction × ONE, system frame
-  const radius = gameShip_radius('planet', state.system.bodies[body].size) + gameShip_TUNING.launchHeight;
+  const radius = gameShipFlight_reach(state.system.bodies[body].kind, state.system.bodies[body].size) + gameShip_TUNING.launchHeight;
   h.shipX = center[0] + Math.trunc((up[0] * radius) / gameTrig_ONE);
   h.shipY = center[1] + Math.trunc((up[1] * radius) / gameTrig_ONE);
   h.shipZ = center[2] + Math.trunc((up[2] * radius) / gameTrig_ONE);

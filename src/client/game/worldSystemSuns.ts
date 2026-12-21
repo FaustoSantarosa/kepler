@@ -26,7 +26,7 @@ export function worldSystemSuns_count(rng: WorldSystemRng, config: WorldSystemCo
   return 1;
 }
 
-/** A companion sun: its own kind, color and (smaller) size. Index and name are set by the caller. */
+/** A companion sun: its own kind, color and (smaller) size. The caller sets its index. */
 export function worldSystemSuns_companion(rng: WorldSystemRng, config: WorldSystemConfig, blank: WorldSystemBody): WorldSystemBody {
   const hue = rng.pick(4);
   const [min, max] = config.suns.companionSizePercent;

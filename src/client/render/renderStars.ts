@@ -47,7 +47,11 @@ const FRAGMENT = /* glsl */ `
     float d = length(gl_PointCoord - 0.5) * 2.0;
     float a = vAlpha * smoothstep(1.0, 0.3, d);
     if (a <= 0.003) discard;
+  #ifdef TRAIL
+    gl_FragColor = vec4(vec3(a), 1.0); // drawn with max blending (renderStarTrails): overdraw never brightens
+  #else
     gl_FragColor = vec4(vec3(1.0), a);
+  #endif
   }
 `;
 
@@ -70,6 +74,27 @@ export function renderStars_create(): THREE.Points {
   renderStars_setSeed(points, 12345);
   return points;
 }
+
+/** The same stars for the trail picture (renderStarTrails): same uniforms, brightest wins where they overlap. */
+export function renderStars_trailMaterial(points: THREE.Points): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: VERTEX,
+    fragmentShader: FRAGMENT,
+    uniforms: (points.material as THREE.ShaderMaterial).uniforms,
+    defines: { TRAIL: 1 },
+    ...renderStars_MAX_BLEND,
+  });
+}
+
+/** Max blending, no depth: for pictures stars keep drawing into. */
+export const renderStars_MAX_BLEND = {
+  depthTest: false,
+  depthWrite: false,
+  blending: THREE.CustomBlending,
+  blendEquation: THREE.MaxEquation,
+  blendSrc: THREE.OneFactor,
+  blendDst: THREE.OneFactor,
+} as const;
 
 /** The game's stars (directions in the solar system's frame), made from its seed; nothing is redone for the same seed. */
 export function renderStars_setSeed(points: THREE.Points, seed: number): void {

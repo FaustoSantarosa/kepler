@@ -4,13 +4,15 @@
 // obstacles instead of turning back and forth in front of them.
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_blocked, gameState_event, gameState_groundAt, gameState_moveTo } from './gameState';
-import { worldTide_seaLevel } from './worldTide';
+import { gameCave_ceilingAt, gameCave_opening } from './gameCave';
+import { gameLiquid_at, gameLiquid_lavaAt } from './gameLiquid';
+import { thingTypes_get } from './thingTypes';
 import { gameEvents_KIND } from './gameEvents';
 import { gameMove_tooHigh, gameMove_turnSide } from './gameMove';
 import { gamePush_collide } from './gamePush';
 import { hexGrid_carryFacing, hexGrid_closestSlot, hexGrid_distance2, hexGrid_neighborAngle, hexGrid_wrap } from './hexGrid';
 import type { LifeSpeciesDef } from './lifeSpecies';
-import { lifePlace_FLY_HEIGHT, lifePlace_fits } from './lifePlace';
+import { lifePlace_fits, lifePlace_hoverZ } from './lifePlace';
 
 /** Most hops an individual follows an obstacle before giving up and heading straight for its target again. */
 const FOLLOW_HOPS = 48;
@@ -92,8 +94,12 @@ function lifeWalk_follow(state: GameState, thing: GameStateThing, species: LifeS
 
 /** Can step onto the cell: free, where the species lives, no thing too high in the way for walkers (terrain is always climbable). */
 function lifeWalk_canEnter(state: GameState, thing: GameStateThing, species: LifeSpeciesDef | undefined, next: number): boolean {
-  if (next < 0 || (species && !lifePlace_fits(state, species, next)) || gameState_blocked(state, thing.layer, next, thing.id)) return false;
+  if (next < 0 || (species && !lifePlace_fits(state, species, next, thing.layer)) || gameState_blocked(state, thing.layer, next, thing.id)) return false;
   if (species && species.habitat !== 'land') return true;
+  // Walkers keep out of lava, never step off a cave hole's rim, and do not squeeze under a low roof.
+  if (gameLiquid_lavaAt(state, thing.layer, next)) return false;
+  if (thing.layer === 1 && gameCave_opening(state, next)) return false;
+  if (gameCave_ceilingAt(state, thing.layer, next) - gameState_groundAt(state, thing.layer, next, thing.id) < thingTypes_get(thing.type).height) return false;
   return !gameMove_tooHigh(state, thing, next);
 }
 
@@ -112,8 +118,8 @@ function lifeWalk_bestNeighbor(state: GameState, cell: number, toward: number, s
 function lifeWalk_hop(state: GameState, thing: GameStateThing, species: LifeSpeciesDef | undefined, next: number): void {
   gameState_moveTo(state, thing, next);
   const ground = gameState_groundAt(state, thing.layer, next, thing.id);
-  if (species?.habitat === 'air') thing.z = ground + lifePlace_FLY_HEIGHT;
-  else if (species?.habitat === 'sea') thing.z = Math.max(ground, Math.min(thing.z, worldTide_seaLevel(state, next) - 20));
+  if (species?.habitat === 'air') thing.z = lifePlace_hoverZ(state, thing, ground);
+  else if (species?.habitat === 'sea') thing.z = Math.max(ground, Math.min(thing.z, (gameLiquid_at(state, thing.layer, next)?.level ?? ground) - 20));
   else if (thing.z < ground) thing.z = ground;
 }
 

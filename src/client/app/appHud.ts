@@ -4,6 +4,7 @@ import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { PeerProtocolEvent, PeerProtocolKeyName } from '../../shared/peerProtocol';
 import { gameEvents_KIND } from '../game/gameEvents';
 import type { GameState } from '../game/gameState';
+import { worldSystem_tag } from '../game/worldSystem';
 import type { GameHandsVerb } from '../game/gameHands';
 import { gameHands_ON_TARGET } from '../game/gameHands';
 import type { GameViewFlight, GameViewSuit } from '../game/gameView';
@@ -124,7 +125,7 @@ export function appHud_frame(time: number, context: AppHudContext): void {
   // Outside: one "benign ambient" line on a kind planet, unless an outside instrument is broken (then it cannot tell).
   const outside: HudScreenMeter[] | null = suit.benign && (broken & 9) === 0 ? null : [
     { label: 'air', value: suit.airOutside / 3, text: `${suit.airOutside}/3`, broken: (broken & 8) !== 0, danger: false },
-    { label: 'temperature', value: (suit.temperature + 50) / 150, text: `${suit.temperature}°C`, broken: (broken & 1) !== 0, danger: suit.temperature < -30 || suit.temperature > 50 },
+    { label: 'temperature', value: (suit.temperatureOutside + 50) / 150, text: `${suit.temperatureOutside}°C`, broken: (broken & 1) !== 0, danger: suit.temperatureOutside < -30 || suit.temperatureOutside > 50 },
     { label: 'radiation', value: suit.radiation / 9, text: `${suit.radiation}/9`, broken: false, danger: suit.radiation >= 5 },
   ];
   // The helmet's computer warns about the core and the suit; feeling no air and missing the helmet need no display.
@@ -144,6 +145,7 @@ export function appHud_frame(time: number, context: AppHudContext): void {
     minutes: appHud_minutes(state),
     meters,
     outside,
+    gravity: appHud_gravity(state),
     ship: flight ? [
       { label: 'shipFuel', value: flight.fuel / flight.fuelMax, text: `${Math.round((flight.fuel * 100) / flight.fuelMax)}%`, broken: false, danger: flight.fuel * 10 < flight.fuelMax },
       { label: 'battery', value: flight.battery / flight.batteryMax, text: `${Math.round((flight.battery * 100) / flight.batteryMax)}%`, broken: false, danger: !flight.warpCharged },
@@ -194,6 +196,12 @@ function appHud_crewNames(state: GameState, myId: string): { thingId: number; na
   return list;
 }
 
+/** The body's felt gravity as a meter: g = z units of fall speed gained per tick (bar full at 2 g). */
+function appHud_gravity(state: GameState): HudScreenMeter {
+  const g = state.planet.gravity / Math.max(1, state.planet.gravityEvery);
+  return { label: 'gravity', value: g / 2, text: `${Number(g.toFixed(2))} g`, broken: false, danger: false };
+}
+
 /** Whole minutes survived (paused time excluded). */
 export function appHud_minutes(state: GameState): number {
   return Math.floor(state.header.activeTicks / 20 / 60);
@@ -221,14 +229,20 @@ function appHud_log(state: GameState, event: PeerProtocolEvent): void {
     [K.pause]: `❚❚ ${uiText_t('paused')}`,
     [K.storm]: `⚡ ${uiText_t(event.a ? 'stormStart' : 'stormEnd')}`,
     [K.eruption]: `▲ ${uiText_t('eruption')}`,
-    [K.explosion]: `✸ ${uiText_t('explosion', { body: state.system.bodies[event.a]?.name ?? '?' })}`,
+    [K.explosion]: `✸ ${uiText_t('explosion', { body: appHud_bodyTag(state, event.a) })}`,
     [K.arrival]: `🚀 ${uiText_t(event.b ? 'newCrewCrash' : 'newCrewLanded')}`,
-    [K.radio]: `📻 ${uiText_t(RADIO[event.a] ?? 'radioCrew', { body: state.system.bodies[event.b]?.name ?? '?' })}`,
+    [K.radio]: `📻 ${uiText_t(RADIO[event.a] ?? 'radioCrew', { body: appHud_bodyTag(state, event.b) })}`,
   };
   const line = lines[event.kind];
   if (!line) return;
   log.push(line);
   if (log.length > 20) log.shift();
+}
+
+/** A body as messages show it (bodies have no names): its tag. */
+function appHud_bodyTag(state: GameState, index: number): string {
+  const body = state.system.bodies[index];
+  return body ? worldSystem_tag(body) : '?';
 }
 
 function appHud_nameOf(state: GameState, thingId: number): string {
@@ -256,6 +270,6 @@ function appHud_flightHint(flight: GameViewFlight): string {
   const warp = flight.warp > 0 ? uiText_t('warpOn')
     : flight.devices.some((d) => d.key === 'warp' && d.state !== '') ? uiText_t('warpOffline')
     : !flight.warpCharged ? uiText_t('warpCharging')
-    : flight.warpBody ? uiText_t('warpHint', { body: flight.warpBody }) : uiText_t('warpNoTarget');
+    : flight.warpBody ? uiText_t('warpHint', { body: flight.warpBody, distance: flight.warpDistance }) : uiText_t('warpNoTarget');
   return `${uiText_t('flightHint', { body: flight.nearest, distance: flight.distance, speed: flight.speed })} · ${warp}`;
 }

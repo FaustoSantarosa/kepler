@@ -105,43 +105,10 @@ export function renderGrass_field(world: RenderTerrainInput, field: RenderGrassF
   if (!field || field.kinds.length === 0) return null;
   const group = new THREE.Group();
   const ups = new Float32Array(field.kind.length * 3);
-  const matrix = new THREE.Matrix4();
-  const quaternion = new THREE.Quaternion();
-  const twist = new THREE.Quaternion();
-  const position = new THREE.Vector3();
-  const scale = new THREE.Vector3();
-  const yAxis = new THREE.Vector3(0, 1, 0);
-  const tangent = new THREE.Vector3();
-  const bitangent = new THREE.Vector3();
   field.kinds.forEach((kind, k) => {
-    let total = 0;
-    for (let c = 0; c < field.kind.length; c++) if (field.kind[c] === k + 1) total += field.count[c];
-    if (total === 0) return;
-    const geometry = renderGrassShape_build(kind);
-    const materials = renderGrass_materials(kind);
-    const mesh = new THREE.InstancedMesh(geometry, materials, total);
-    const cells: number[] = [];
-    const starts: number[] = [];
-    let i = 0;
-    for (let c = 0; c < field.kind.length; c++) {
-      if (field.kind[c] !== k + 1) continue;
-      cells.push(c);
-      starts.push(i);
-      const up = renderTerrain_cellDirection(world, c);
-      ups.set([up.x, up.y, up.z], c * 3);
-      tangent.set(Math.abs(up.y) < 0.9 ? 0 : 1, Math.abs(up.y) < 0.9 ? 1 : 0, 0).cross(up).normalize();
-      bitangent.crossVectors(up, tangent);
-      const radius = world.radius + world.ground[c] * world.zUnitSize - 0.04; // roots slightly in the ground (it is not flat)
-      const n = field.count[c];
-      for (let t = 0; t < n; t++) {
-        const at = renderGrass_tuft(c, t, n);
-        position.copy(up).multiplyScalar(radius).addScaledVector(tangent, Math.cos(at.angle) * at.distance).addScaledVector(bitangent, Math.sin(at.angle) * at.distance);
-        quaternion.setFromUnitVectors(yAxis, up).multiply(twist.setFromAxisAngle(yAxis, at.twist));
-        scale.setScalar(at.scale);
-        mesh.setMatrixAt(i++, matrix.compose(position, quaternion, scale));
-      }
-    }
-    starts.push(i);
+    const made = renderGrass_kindMesh(world, field, kind, k, ups);
+    if (!made) return;
+    const { mesh, geometry, materials, cells, starts, total } = made;
     mesh.receiveShadow = true;
     mesh.userData.noShadowCast = true; // the caster below does it, near the viewer only
     mesh.frustumCulled = false; // spread over the whole planet
@@ -160,6 +127,66 @@ export function renderGrass_field(world: RenderTerrainInput, field: RenderGrassF
     built.push({ geometry, materials: [...materials, depth], all: mesh, caster, cells: Int32Array.from(cells), starts: Int32Array.from(starts) });
   });
   planet = { group, ups, radius: world.radius };
+  return group;
+}
+
+/** One kind's tufts over a planet as an instanced mesh (null when the field has none of it); fills each grassy cell's up. */
+function renderGrass_kindMesh(world: RenderTerrainInput, field: RenderGrassField, kind: RenderGrassKind, k: number, ups: Float32Array) {
+  let total = 0;
+  for (let c = 0; c < field.kind.length; c++) if (field.kind[c] === k + 1) total += field.count[c];
+  if (total === 0) return null;
+  const matrix = new THREE.Matrix4();
+  const quaternion = new THREE.Quaternion();
+  const twist = new THREE.Quaternion();
+  const position = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  const yAxis = new THREE.Vector3(0, 1, 0);
+  const tangent = new THREE.Vector3();
+  const bitangent = new THREE.Vector3();
+  const geometry = renderGrassShape_build(kind);
+  const materials = renderGrass_materials(kind);
+  const mesh = new THREE.InstancedMesh(geometry, materials, total);
+  const cells: number[] = [];
+  const starts: number[] = [];
+  let i = 0;
+  for (let c = 0; c < field.kind.length; c++) {
+    if (field.kind[c] !== k + 1) continue;
+    cells.push(c);
+    starts.push(i);
+    const up = renderTerrain_cellDirection(world, c);
+    ups.set([up.x, up.y, up.z], c * 3);
+    tangent.set(Math.abs(up.y) < 0.9 ? 0 : 1, Math.abs(up.y) < 0.9 ? 1 : 0, 0).cross(up).normalize();
+    bitangent.crossVectors(up, tangent);
+    const radius = world.radius + world.ground[c] * world.zUnitSize - 0.04; // roots slightly in the ground (it is not flat)
+    const n = field.count[c];
+    for (let t = 0; t < n; t++) {
+      const at = renderGrass_tuft(c, t, n);
+      position.copy(up).multiplyScalar(radius).addScaledVector(tangent, Math.cos(at.angle) * at.distance).addScaledVector(bitangent, Math.sin(at.angle) * at.distance);
+      quaternion.setFromUnitVectors(yAxis, up).multiply(twist.setFromAxisAngle(yAxis, at.twist));
+      scale.setScalar(at.scale);
+      mesh.setMatrixAt(i++, matrix.compose(position, quaternion, scale));
+    }
+  }
+  starts.push(i);
+  return { mesh, geometry, materials, cells, starts, total };
+}
+
+/**
+ * Another body's grass seen from space while its gravity holds the ship (renderBodies): the same tufts, no shadows,
+ * kept apart from the entered planet's field. Free it by disposing its meshes' geometries and materials.
+ */
+export function renderGrass_still(world: RenderTerrainInput, field: RenderGrassField | undefined): THREE.Group | null {
+  if (!field || field.kinds.length === 0) return null;
+  const group = new THREE.Group();
+  const ups = new Float32Array(field.kind.length * 3);
+  field.kinds.forEach((kind, k) => {
+    const made = renderGrass_kindMesh(world, field, kind, k, ups);
+    if (!made) return;
+    made.mesh.receiveShadow = true;
+    made.mesh.frustumCulled = false;
+    made.mesh.raycast = () => {};
+    group.add(made.mesh);
+  });
   return group;
 }
 

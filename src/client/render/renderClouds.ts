@@ -1,6 +1,6 @@
-// @file Clouds: clusters of flattened spheres floating over the planet, drifting and casting shadows.
+// @file The cloud look: a cloud is a row of flattened spheres (puffs), lit by its own shader; shared by the weather's
+// clouds (renderWeather), the jetpack gas (renderGas) and the parametric lab's single cloud.
 //
-// Drawing only (they do not touch the rules): placed from a seed so every crew member sees the same sky.
 // Each cloud is a row of flattened spheres (puffs; ranges in renderClouds.config.json). Normals are projected from a sphere around each cloud's
 // center (not each puff's surface), so a cloud shades as one soft, flat mass. Its own small shader tints it by the light where the cloud is: sunlight (warm near sunset), and sky
 // light from the same sky function as the dome (renderSkyDome_SKY_GLSL) in the direction each side faces, from the cloud's own spot. All clouds are one mesh (one draw call).
@@ -9,12 +9,10 @@ import { renderSkyDome_SKY_GLSL } from './renderSkyDome';
 import config from './renderClouds.config.json';
 
 export interface RenderCloudsLook {
-  /** How many clouds (0 = clear sky). */
-  count: number;
-  /** Any integer: the same seed gives the same clouds. */
-  seed: number;
-  /** Height above the planet's radius (world units). */
+  /** Height of the cloud shell above the planet's radius (world units). */
   altitude: number;
+  /** Clouds rise up to this much over `altitude` (world units); default the config's altitudeSpread. */
+  spread?: number;
   color: number;
 }
 
@@ -36,19 +34,15 @@ export interface RenderCloudsConfig {
 }
 
 /** One cloud as built: its puffs (around its own middle), where its center sits and how it is turned. */
-interface RenderCloudsCloud {
+export interface RenderCloudsCloud {
   puffs: { r: number; at: THREE.Vector3 }[];
   center: THREE.Vector3;
   turn: THREE.Quaternion;
 }
 
-/** Degrees per second the cloud shell turns. */
-const DRIFT = 0.6;
 /** Sphere detail of each puff (2 = 320 triangles). */
 const DETAIL = 2;
 
-let group: THREE.Group | null = null;
-let axis = new THREE.Vector3(0, 1, 0);
 
 const uniforms = {
   uColor: { value: new THREE.Color(0xffffff) },
@@ -114,35 +108,6 @@ void main() {
 }
 `;
 
-/** Builds the clouds for a planet (replacing the previous ones). */
-export function renderClouds_build(parent: THREE.Object3D, radius: number, look: RenderCloudsLook | null): void {
-  if (group) {
-    parent.remove(group);
-    group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
-  }
-  group = null;
-  if (!look || look.count <= 0) return;
-  let seed = (Math.abs(look.seed) % 2147483646) + 1;
-  const renderClouds_rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  uniforms.uColor.value.set(look.color);
-
-  const c = renderClouds_CONFIG;
-  // Each cloud: a row of flattened spheres (puffs).
-  const clouds = Array.from({ length: look.count }, (): RenderCloudsCloud => {
-    const size = c.size[0] + renderClouds_rand() * (c.size[1] - c.size[0]);
-    const puffs = renderClouds_puffs(size, c.puffs[0] + Math.floor(renderClouds_rand() * (c.puffs[1] - c.puffs[0] + 1)), renderClouds_rand, c);
-    const up = new THREE.Vector3(renderClouds_rand() * 2 - 1, renderClouds_rand() * 2 - 1, renderClouds_rand() * 2 - 1).normalize();
-    const center = up.clone().multiplyScalar(radius + look.altitude + renderClouds_rand() * c.altitudeSpread);
-    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up)
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), renderClouds_rand() * Math.PI * 2));
-    return { puffs, center, turn };
-  });
-  group = new THREE.Group();
-  group.add(renderClouds_mesh(clouds, c));
-  axis = new THREE.Vector3(renderClouds_rand() - 0.5, 1, renderClouds_rand() - 0.5).normalize();
-  parent.add(group);
-}
-
 /**
  * One cloud standing alone (parametric lab): `size` world units, `puffs` puffs, the rest drawn from the seed.
  * Its origin is its bottom middle; lit by renderClouds_setLight as if the sky were straight above.
@@ -161,8 +126,8 @@ export function renderClouds_one(seed: number, size: number, puffs: number, c: R
   return holder;
 }
 
-/** A cloud's puffs in a row, each a random size, height and offset. */
-function renderClouds_puffs(size: number, count: number, rand: () => number, c: RenderCloudsConfig): RenderCloudsCloud['puffs'] {
+/** A cloud's puffs in a row, each a random size, height and offset (x along the row, y up, z across). */
+export function renderClouds_puffs(size: number, count: number, rand: () => number, c: RenderCloudsConfig): RenderCloudsCloud['puffs'] {
   return Array.from({ length: count }, (_, k) => {
     const r = size * (c.puffRadius[0] + rand() * (c.puffRadius[1] - c.puffRadius[0]));
     const at = new THREE.Vector3((k - count / 2) * size * c.spacing, rand() * size * c.rise, (rand() - 0.5) * size * c.depth);
@@ -240,10 +205,13 @@ export function renderClouds_gasMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({ uniforms, vertexShader: gasVertexShader, fragmentShader: gasFragmentShader, transparent: true, depthWrite: false });
 }
 
-/** Each frame: the clouds drift around the planet. */
-export function renderClouds_update(dt: number): void {
-  if (group) group.rotateOnAxis(axis, THREE.MathUtils.degToRad(DRIFT) * dt);
+/** The same per-instance look, solid: the weather's cloud puffs (`tint` rgb = the cloud's color, darkened by density). */
+export function renderClouds_puffMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({ uniforms, vertexShader: gasVertexShader, fragmentShader: gasFragmentShader });
 }
+
+/** The cloud shell's height and base color (renderWeather reads them). */
+export const renderClouds_DEFAULT_LOOK: RenderCloudsLook = { altitude: 4.5, color: 0xffffff };
 
 /** Each frame: the light the clouds take their tint from (world sun direction, sky colors; space = no air light). */
 export function renderClouds_setLight(sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color, nightColor: THREE.Color, space: boolean, haze = 1, middleColor = skyColor): void {

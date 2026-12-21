@@ -21,12 +21,27 @@ export function renderGrassWind_vector(target: THREE.Vector3): THREE.Vector3 {
   return target.copy(uniforms.uWind.value).setLength(uniforms.uWind.value.length() < 0.001 ? 0 : uniforms.uWind.value.length());
 }
 
-/** Each frame: advance the wind (direction turns slowly so gusts come from changing sides). */
+/** The weather's wind where the viewer stands (world space, length = strength, 1 = 100 %); null = no weather. */
+let target: THREE.Vector3 | null = null;
+
+/** Sets (or clears) the weather's wind; the grass follows it with small gusts. */
+export function renderGrassWind_setTarget(wind: THREE.Vector3 | null): void {
+  if (!wind) target = null;
+  else (target ??= new THREE.Vector3()).copy(wind).clampLength(0, 1.6);
+}
+
+/** Each frame: advance the wind (the weather's, with gusts; without weather it turns slowly round). */
 export function renderGrassWind_tick(dt: number): void {
   uniforms.uTime.value += dt;
-  const t = uniforms.uTime.value * 0.05;
+  const t = uniforms.uTime.value;
+  if (target) {
+    const gust = 1 + 0.25 * Math.sin(t * 1.3) * Math.sin(t * 0.37);
+    uniforms.uWind.value.copy(target).multiplyScalar(gust);
+    if (uniforms.uWind.value.lengthSq() < 1e-8) uniforms.uWind.value.set(0.0001, 0, 0);
+    return;
+  }
   const strength = uniforms.uWind.value.length();
-  uniforms.uWind.value.set(Math.cos(t), Math.sin(t * 0.7) * 0.4, Math.sin(t)).setLength(strength);
+  uniforms.uWind.value.set(Math.cos(t * 0.05), Math.sin(t * 0.035) * 0.4, Math.sin(t * 0.05)).setLength(strength);
 }
 
 /** What a kind's tufts write into shadow maps: their depth, bent by the same wind as their blades. */

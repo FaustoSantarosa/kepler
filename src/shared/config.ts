@@ -27,10 +27,14 @@ export const config_TICK_RATE_HZ = 20;
 /**
  * Jetpack. A full jetpack fires for `flightSeconds` (one fuel per tick). Worn by an astronaut standing on the
  * ground it refills from the planet's air: `refillSeconds` from empty to full per atmosphere; 0 = never refills.
+ * Caves: last stood on a cave layer, a full jetpack fires `caveFlightPercent` % as long (200 = twice); standing on
+ * a cave layer it refills `caveRefillPercent` % as fast (150 = 1.5×).
  */
 export const config_JETPACK = {
   flightSeconds: 6,
-  refillSeconds: { oxygen: 60, co2: 30, methane: 20, nitrogen: 8, none: 0 } as Record<string, number>,
+  caveFlightPercent: 200,
+  caveRefillPercent: 150,
+  refillSeconds: { oxygen: 60, co2: 30, methane: 20, nitrogen: 8, helium: 12, none: 0 } as Record<string, number>,
 };
 
 export const config_PLANET_RADIUS = 10;
@@ -72,7 +76,8 @@ export const config_FOLLOW = {
 };
 /**
  * Walking camera (src/client/render/renderCamera.ts): where it sits behind the astronaut standing, ducked (L held)
- * and in the air (jumping, falling, jetpack). World units (an astronaut is about 1.5 tall), degrees.
+ * and in the air (jumping, falling, jetpack; in a cave the air uses the duck pose); caveGround stands in for stand
+ * while on a cave's ground (closer, wider; duck and jump unchanged). World units (an astronaut is about 1.5 tall), degrees.
  * - height: camera above the feet. back: camera behind the astronaut.
  * - lookUp / lookAhead: the point it looks at, above the feet and ahead of the astronaut (higher lookUp = looks up).
  * - fov: vertical field of view (wider = more around, things smaller).
@@ -94,6 +99,7 @@ export const config_CAMERA = {
   stand: { height: 2.6, back: 4.4, lookUp: 0.8, lookAhead: 3, fov: 60 },
   duck: { height: 0.4, back: 1.7, lookUp: 3.9, lookAhead: 4, fov: 88 },
   jump: { height: 9.0, back: 1.5, lookUp: 0.2, lookAhead: 2, fov: 47 },
+  caveGround: { height: 1.8, back: 2.8, lookUp: 0.8, lookAhead: 3, fov: 75 },
   poseRate: 3,
   followRate: 10,
   offsetRate: 5,

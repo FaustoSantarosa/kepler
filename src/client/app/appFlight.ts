@@ -10,7 +10,7 @@ import type { PeerProtocolEvent } from '../../shared/peerProtocol';
 import { peerProtocol_KEY, peerProtocol_decode, peerProtocol_encode } from '../../shared/peerProtocol';
 import { gameRandom_newSeed } from '../game/gameRandom';
 import type { GameSetupPlayer } from '../game/gameSetup';
-import { gameSetup_aboard, gameSetup_new } from '../game/gameSetup';
+import { gameSetup_aboard, gameSetup_atCave, gameSetup_new } from '../game/gameSetup';
 import type { GameState } from '../game/gameState';
 import { gameState_SLOT } from '../game/gameState';
 import { gamePause_pause } from '../game/gamePause';
@@ -30,8 +30,14 @@ export interface AppFlightOptions {
   seed?: number | null;
   /** Test flag ?inmortal: crew astronauts cannot die. */
   immortal?: boolean;
+  /** Test flag ?infinite: crew meters and the crew ship stay full. */
+  infinite?: boolean;
   /** Test flag &aboard: the crew starts in the ship. */
   aboard?: boolean;
+  /** Test flag &cave: the crew starts on the rim of a cave's hole. */
+  cave?: boolean;
+  /** Test flag &body: the planet or moon (system index) a new flight starts on; null = the landing planet. */
+  body?: number | null;
   /** A loaded game (time machine) instead of a new world. */
   loaded?: GameState;
 }
@@ -74,8 +80,10 @@ export function appFlight_blockKeys(blocked: boolean): void {
 export function appFlight_startAsHost(me: string, players: AppFlightPlayer[], options: AppFlightOptions): void {
   appFlight_stop();
   myId = me;
-  state = options.loaded ?? gameSetup_new(options.seed ?? gameRandom_newSeed(), options.difficulty, players, options.crewName);
+  state = options.loaded ?? gameSetup_new(options.seed ?? gameRandom_newSeed(), options.difficulty, players, options.crewName, options.body ?? -1);
   if (options.immortal) state.header.immortal = 1;
+  if (options.infinite) state.header.infinite = 1;
+  if (options.cave && !options.loaded) gameSetup_atCave(state);
   if (options.aboard && !options.loaded) gameSetup_aboard(state);
   gamePlanets_focus(state, me);
   appFlight_setRole('host', me);

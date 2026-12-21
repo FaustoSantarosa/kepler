@@ -7,9 +7,16 @@
 //   &seed=<n>    the world seed of a new flight (solo or as host), to revisit a planet: ?solo&seed=3
 //   &seat=<token> with ?room: take that named seat of a saved game (the time machine's seat links)
 //   &inmortal    crew astronauts cannot die (also &immortal); the host's flag counts for the whole crew
+//   &infinite    every half second, everything that can be full refills: crew health, suit (repaired), food, battery,
+//                oxygen tank, jetpack, and the crew ship's hull, devices, fuel and warp battery; the host's flag counts for the crew
 //   &nobounce    no ground bounce light from chest lamps (renderActorBounce): to compare looks and cost
 //   &fps         show frames per second, the slowest frame and the render scale under the score and version
+//   &info        show the current planet or moon's facts under them: caves, tide lock, habitable (and why)
 //   &aboard      a new flight starts with the crew already in the ship (to try flying: tap L to take off)
+//   &cave        a new flight starts with the crew on the rim of a hole of the planet's first cave system (walk in
+//                to fall into the cave); with &body to pick a planet with caves (&info tells): ?solo&seed=18&body=1&cave
+//   &body=<n>    a new flight starts on that planet or moon (solar system index, as the labs number them) instead
+//                of the landing planet: ?solo&seed=12&body=3 (a sun is ignored)
 //   &bench       adds window.kepler_bench(): draws frames back to back and returns their cost (dev/docs/PERFORMANCE.md)
 //
 // To add a flag: add a field to UrlFlags, read it in urlFlags_read, list it here and in
@@ -26,21 +33,29 @@ export interface UrlFlags {
   seed: number | null;
   /** Crew astronauts cannot die (new flights started here as host). */
   immortal: boolean;
+  /** Crew meters and the crew ship stay full (new flights started here as host). */
+  infinite: boolean;
   /** Show the frame-rate meter. */
   fps: boolean;
+  /** Show the current body's info (caves, locked, habitable). */
+  info: boolean;
   /** Turn off the chest lamps' ground bounce light. */
   noBounce: boolean;
   /** Expose window.kepler_bench() to measure the frame cost. */
   bench: boolean;
   /** New flights start with the crew aboard the ship. */
   aboard: boolean;
+  /** New flights start with the crew on the rim of a cave's hole. */
+  cave: boolean;
+  /** The planet or moon (system index) new flights start on, or null for the landing planet. */
+  body: number | null;
 }
 
 export function urlFlags_read(): UrlFlags {
   const params = new URLSearchParams(location.search);
   const room = params.get('room');
   const solo = params.has('solo') || room === 'solo';
-  return { roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), seed: params.has('seed') ? Number(params.get('seed')) >>> 0 : null, immortal: params.has('inmortal') || params.has('immortal'), fps: params.has('fps'), noBounce: params.has('nobounce'), bench: params.has('bench'), aboard: params.has('aboard') };
+  return { roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), seed: params.has('seed') ? Number(params.get('seed')) >>> 0 : null, immortal: params.has('inmortal') || params.has('immortal'), infinite: params.has('infinite'), fps: params.has('fps'), info: params.has('info'), noBounce: params.has('nobounce'), bench: params.has('bench'), aboard: params.has('aboard'), cave: params.has('cave'), body: params.has('body') ? Math.max(0, Math.trunc(Number(params.get('body')) || 0)) : null };
 }
 
 /** The link a crew member shares so friends land directly in the crew. */

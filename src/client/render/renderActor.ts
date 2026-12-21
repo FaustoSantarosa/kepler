@@ -3,7 +3,8 @@
 // Sizes: a caricature. The helmet's top stays at HELMET_TOP (the astronaut's height); the helmet and head are big and
 // everything below them (torso, arms, gloves, legs, boots) is the first version shrunk by BODY_SCALE. Gloves are as
 // thick as the arms. L held crouches (renderActor_update's crouch): the push-off before a jump, or the duck.
-// Crew astronauts carry a chest lamp (renderActorLamp, a spot light casting shadows): the main light at night (renderActor_setNight),
+// Crew astronauts carry a chest lamp (renderActorLamp, a spot light casting shadows): the main light at night (renderActor_setNight)
+// and always on, day or night, for an astronaut that last stood on a cave's ground (userData.caveLamp),
 // and its ground bounce (renderActorBounce, fainter, from in front: the astronaut's shadow falls behind it; can be off).
 import * as THREE from 'three';
 import { renderActorBounce_build, renderActorBounce_update } from './renderActorBounce';
@@ -232,8 +233,9 @@ export function renderActor_update(object: THREE.Object3D, dt: number, crouch = 
 
 
 function renderActor_pose(rig: RenderActorPoseRig, object: THREE.Object3D, dt: number, crouch: number): void {
-  renderActorLamp_update(rig.medallion, night);
-  renderActorBounce_update(rig.bounce, object, rig.medallion, night);
+  const dark = object.userData.caveLamp ? 1 : night; // in a cave the lamp is on, day or night
+  renderActorLamp_update(rig.medallion, dark);
+  renderActorBounce_update(rig.bounce, object, rig.medallion, dark);
   const motion = renderActorPose_motion();
   const moved = rig.last ? rig.last.distanceTo(object.position) : 0;
   rig.last = (rig.last ?? new THREE.Vector3()).copy(object.position);

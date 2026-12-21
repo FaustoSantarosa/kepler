@@ -8,7 +8,9 @@ import { gameRandom_PURPOSE, gameRandom_range } from './gameRandom';
 import type { ThingTypesDef } from './thingTypes';
 import { thingTypes_WEIGHT_FIXED, thingTypes_defaults, thingTypes_setGenerated } from './thingTypes';
 import lookConfig from './lifeSpecies.config.json';
-import type { WorldSystem, WorldSystemBody } from './worldSystem';
+import type { WorldBodyGame } from './worldBodyGame';
+import { worldBodyGame_of } from './worldBodyGame';
+import type { WorldSystem } from './worldSystem';
 
 export type LifeSpeciesHabitat = 'land' | 'sea' | 'air';
 /** sun = a plant (lives on light); plants = eats plants; meat = eats animals; all = both. */
@@ -79,8 +81,11 @@ export function lifeSpecies_generate(seed: number, system: WorldSystem): LifeSpe
   const used = new Set<string>();
 
   for (const body of system.bodies) {
-    if (body.kind === 'star') continue;
-    const count = Math.min(lifeSpecies_TUNING.maxSpeciesPerPlanet, lifeSpecies_richness(body, lifeSpecies_roll(0, 4)));
+    const world = worldBodyGame_of(system, body.index);
+    if (!world) continue;
+    /** Sea life lives in water, methane or ammonia, not in lava. */
+    const sea = world.liquid === 'lava' ? 0 : world.seaPercent;
+    const count = Math.min(lifeSpecies_TUNING.maxSpeciesPerPlanet, lifeSpecies_richness(world, sea, lifeSpecies_roll(0, 4)));
     for (let i = 0; i < count; i++) {
       let name = '';
       do {
@@ -92,12 +97,12 @@ export function lifeSpecies_generate(seed: number, system: WorldSystem): LifeSpe
 
       const isPlant = i < Math.ceil(count / 2);
       let intelligence = isPlant ? 1 : 2;
-      if (!isPlant && highLeft > 0 && body.breathable && lifeSpecies_roll(0, 99) < 12) {
+      if (!isPlant && highLeft > 0 && world.breathable && lifeSpecies_roll(0, 99) < 12) {
         intelligence = 3;
         highLeft--;
       }
       const habitat: LifeSpeciesHabitat =
-        body.seaPercent > 0 && lifeSpecies_roll(0, 99) < body.seaPercent ? 'sea' : !isPlant && lifeSpecies_roll(0, 99) < 20 ? 'air' : 'land';
+        sea > 0 && lifeSpecies_roll(0, 99) < sea ? 'sea' : !isPlant && lifeSpecies_roll(0, 99) < 20 ? 'air' : 'land';
       const diet: LifeSpeciesDiet = isPlant ? 'sun' : (['plants', 'plants', 'meat', 'all'] as const)[lifeSpecies_roll(0, 3)];
       const anger = lifeSpecies_roll(0, 7);
       const empathy = lifeSpecies_roll(0, 7);
@@ -170,12 +175,12 @@ export function lifeSpecies_type(species: LifeSpeciesDef): ThingTypesDef {
 }
 
 /** How many species a body holds: none without air or with a harsh climate; more with oxygen, sea and mild weather. */
-function lifeSpecies_richness(body: WorldSystemBody, roll: number): number {
+function lifeSpecies_richness(body: WorldBodyGame, sea: number, roll: number): number {
   if (body.air === 'none') return 0;
   if (body.temperature < -40 || body.temperature > 70) return 0;
   let count = 3 + roll;
   if (body.breathable) count += 6;
-  if (body.seaPercent > 0) count += 3;
+  if (sea > 0) count += 3;
   if (body.temperature > 0 && body.temperature < 35) count += 4;
   return count;
 }

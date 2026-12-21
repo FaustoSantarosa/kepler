@@ -43,10 +43,11 @@ export type PeerProtocolThing = Record<(typeof peerProtocol_THING_FIELDS)[number
 export const peerProtocol_SUIT_FIELDS = [
   'thingId', 'oxygen', 'feeding', 'battery', 'fuel', 'temperature', 'radiation', 'suitBroken', 'helmetOn', 'instruments',
   'immobile', 'jetting', 'leftHold', 'rightHold', 'bothHold', 'ducking', 'airTicks',
-  'walkKeys', 'walkOffset', 'driftX', 'driftY', 'view', 'hops',
+  'walkKeys', 'walkOffset', 'driftX', 'driftY', 'view', 'hops', 'caveGround',
 ] as const;
 /**
- * The suit and body meters of an astronaut (player or NPC).
+ * The suit and body meters of an astronaut (player or NPC). caveGround = 1 when it last stood on a cave layer (the
+ * jetpack lasts longer there, config_JETPACK).
  * Heading follow (gameMove; angles in 1/64 of a 15° step, + = left, from the facing): walkKeys = W/A/S/D bits held,
  * walkOffset = the walk latched when they changed, view = the camera's heading (the body faces it), driftX/driftY =
  * recent walk directions averaged (x forward, y left, 16384 = 1), hops = hops walked (picks the next hop's ticks).
@@ -58,6 +59,7 @@ export const peerProtocol_HEADER_FIELDS = [
   'planetBody', 'visited', 'shipMode', 'shipX', 'shipY', 'shipZ', 'shipVX', 'shipVY', 'shipVZ', 'shipYaw', 'shipFuel',
   'storm', 'destroyed', 'newCrew', 'doomBody', 'doomTick', 'immortal',
   'shipQW', 'shipQX', 'shipQY', 'shipQZ', 'shipFX', 'shipFY', 'shipFZ', 'shipBattery', 'shipWarp', 'shipWarpX', 'shipWarpY', 'shipWarpZ', 'skyFrozen',
+  'infinite',
 ] as const;
 /**
  * Flight-wide numbers. activeTicks = ticks not paused (the score).
@@ -69,6 +71,7 @@ export const peerProtocol_HEADER_FIELDS = [
  * skyFrozen = ticks the sky clock stood still (warps): orbits and spins run on tick − skyFrozen (gameShip_skyTick).
  * storm = ticks of interference storm left; destroyed = bit per body index that exploded.
  * immortal = 1: crew astronauts cannot die (test flag ?inmortal); they stay at 1 health instead.
+ * infinite = 1: every half second the crew's meters and the crew ship refill (test flag ?infinite, gameInfinite).
  * newCrew = minute a new human crew landed (0 = not yet); doomBody = index + 1 of the body whose core explodes at activeTicks doomTick (0 = none).
  * Every thing has body = index + 1 of the body it is on (old saves: 0 = the ship's planet). A planet is simulated
  * only while a crew member is on it (the crew may be split); elsewhere its things wait unchanged.

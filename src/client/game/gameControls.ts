@@ -17,6 +17,7 @@ import { gameHands_drop, gameHands_held, gameHands_slot, gameHands_tap, gameHand
 import { gameMove_grounded, gameMove_jump } from './gameMove';
 import { gameSuit_toggleHelmet, gameSuit_unpack } from './gameSuit';
 import { gameState_SLOT, gameState_inSlot } from './gameState';
+import { gameLiquid_zone } from './gameLiquid';
 
 /** Upward speed the jetpack keeps while firing (z units per tick), and fuel used per tick. */
 const JET_SPEED = 4;
@@ -95,6 +96,7 @@ function gameControls_jump(state: GameState, astro: GameStateThing, suit: GameSt
     if (down && suit.airTicks === -1) gameControls_jet(state, astro, suit);
     return;
   }
+  suit.caveGround = astro.layer === 0 ? 1 : 0; // layer 0 = a cave
   gameControls_refill(state, astro);
   if (suit.ducking === 2) {
     // Pushing off: crouch a little longer whatever L does, then jump.
@@ -124,10 +126,14 @@ function gameControls_jump(state: GameState, astro: GameStateThing, suit: GameSt
 function gameControls_jet(state: GameState, astro: GameStateThing, suit: GameStateSuit): void {
   const jetpack = gameState_inSlot(state, astro.id, gameState_SLOT.jetpack);
   if (!jetpack || jetpack.value <= 0 || jetpack.health <= 0) return;
-  jetpack.value--;
+  // Last stood in a cave: one fuel only on the ticks where tick × 100 / caveFlightPercent steps (200 = every other tick).
+  const p = suit.caveGround ? Math.max(100, config_JETPACK.caveFlightPercent) : 100;
+  const t = state.header.tick;
+  const burn = Math.floor(((t + 1) * 100) / p) > Math.floor((t * 100) / p);
+  if (burn) jetpack.value--;
   astro.vz = Math.max(astro.vz, JET_SPEED);
   suit.jetting = 1;
-  if (jetpack.value % 20 === 0) gameState_event(state, gameEvents_KIND.jetpack, astro.id);
+  if (burn && jetpack.value % 20 === 0) gameState_event(state, gameEvents_KIND.jetpack, astro.id);
 }
 
 /**
@@ -138,7 +144,9 @@ function gameControls_refill(state: GameState, astro: GameStateThing): void {
   const jetpack = gameState_inSlot(state, astro.id, gameState_SLOT.jetpack);
   const full = gameWorld_FULL.fuel;
   if (!jetpack || jetpack.health <= 0 || jetpack.value >= full) return;
-  const ticks = (config_JETPACK.refillSeconds[state.planet.air] ?? 0) * config_TICK_RATE_HZ;
+  const base = (config_JETPACK.refillSeconds[gameLiquid_zone(state, astro).air] ?? 0) * config_TICK_RATE_HZ;
+  // On a cave layer it fills caveRefillPercent % as fast.
+  const ticks = astro.layer === 0 ? Math.floor((base * 100) / Math.max(1, config_JETPACK.caveRefillPercent)) : base;
   if (ticks <= 0) return;
   const n = state.header.tick % ticks;
   const add = Math.floor((full * (n + 1)) / ticks) - Math.floor((full * n) / ticks);

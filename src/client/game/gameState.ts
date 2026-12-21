@@ -9,6 +9,9 @@ import { config_GRAVITY, config_GRID_SUBDIVISION, config_Z_UNITS_PER_LAYER } fro
 import type { PeerProtocolEvent, PeerProtocolHeader, PeerProtocolPlayer, PeerProtocolSuit, PeerProtocolThing } from '../../shared/peerProtocol';
 import { peerProtocol_HEADER_FIELDS, peerProtocol_SUIT_FIELDS, peerProtocol_THING_FIELDS, peerProtocol_blank } from '../../shared/peerProtocol';
 import type { HexGrid } from './hexGrid';
+import type { WorldCave } from './worldCave';
+import type { WorldBodyGameZone } from './worldBodyGame';
+import { gameCave_carrierLayer, gameCave_rock, gameCave_terrainAt } from './gameCave';
 import type { WorldSystem } from './worldSystem';
 import type { LifeSpeciesDef } from './lifeSpecies';
 import { hexGrid_get, hexGrid_ring } from './hexGrid';
@@ -27,21 +30,26 @@ export interface GameStatePlanet {
   breathable: boolean;
   /** Oxygen in the environment (0 none … 3 rich): a tank can be recharged from it. */
   oxygen: number;
-  /** Degrees C at the surface (day average). */
+  /** Degrees C at the surface: the mean over the cells (worldBodyGame), and each cell's (the HUD's outside). */
   temperature: number;
-  /** 0 none … 9 deadly. */
-  radiation: number;
-  /** Water surface in z units (only when hasSea). */
+  temperatures: Int16Array;
+  radiation: number; // 0 none … 9 deadly
+  /** The liquid's surface in z units (only when hasSea). */
   seaLevel: number;
   hasSea: boolean;
+  /** The sea's liquid for tides ('water', 'methane', 'ammonia', 'lava'; '' none) and its drawn preset. */
+  liquid: string;
+  liquidPreset: string;
   /** Ticks per full day. */
   dayTicks: number;
   /** Voice interference from the core / storms, 0..3. */
   interference: number;
-  layers: number;
+  caves: boolean; // caves reach toward the core, or a lava world: eruptions can happen
+  caveZones: WorldBodyGameZone[]; // each cave system's own air and temperature (read through gameCave_zone)
+  /** A tall atmosphere: the cloud floor's shell is drawn. */
+  cloudShell: boolean;
   hue: number;
   air: string;
-  name: string;
   /** Index in the system's bodies. */
   bodyIndex: number;
 }
@@ -52,6 +60,7 @@ export interface GameStateWorld {
   body: number;
   grid: HexGrid;
   ground: Int16Array;
+  cave: WorldCave | null; // the caves under the surface (worldCave), null when none
   material: Uint8Array;
   planet: GameStatePlanet;
   byCell: Map<number, number[]>;
@@ -71,8 +80,9 @@ export interface GameState {
   suits: Map<number, GameStateSuit>;
   /** Derived: ids of things lying in the world (holder 0) per cell, in id order. Key = layer * 65536 + cell. */
   byCell: Map<number, number[]>;
-  /** Derived from the seed: ground height of each cell (z units) on the surface layer. */
+  /** Derived from the seed: ground height of each cell (z units) on the surface layer (a hole: its cave floor), and the caves (layer 0), null when none. */
   ground: Int16Array;
+  cave: WorldCave | null;
   planet: GameStatePlanet;
   /** Derived: the solar system (bodies on rails). */
   system: WorldSystem;
@@ -95,8 +105,8 @@ export function gameState_create(seed: number, difficulty: number, subdivision =
   const world = gameState_newWorld(0, hexGrid_get(subdivision));
   const state: GameState = {
     header, worlds: new Map([[0, world]]), here: 0, crewName: '', grid: world.grid, players: new Map(), things: new Map(), suits: new Map(),
-    byCell: world.byCell, ground: world.ground, events: [], planet: world.planet,
-    system: { bodies: [], landing: 1 },
+    byCell: world.byCell, ground: world.ground, cave: world.cave, events: [], planet: world.planet,
+    system: { seed: 0, bodies: [], landing: 1 },
     species: [],
     material: world.material,
   };
@@ -106,10 +116,10 @@ export function gameState_create(seed: number, difficulty: number, subdivision =
 /** An empty world for a body (filled by worldPlanet_build once entered). */
 export function gameState_newWorld(body: number, grid: HexGrid): GameStateWorld {
   return {
-    body, grid, byCell: new Map(), ground: new Int16Array(grid.cellCount), material: new Uint8Array(grid.cellCount),
+    body, grid, byCell: new Map(), ground: new Int16Array(grid.cellCount), cave: null, material: new Uint8Array(grid.cellCount),
     planet: {
-      gravity: config_GRAVITY, gravityEvery: 1, breathable: false, oxygen: 1, temperature: 15, radiation: 0, seaLevel: 0, hasSea: false,
-      dayTicks: 20 * 60 * 4, interference: 0, layers: 1, hue: 120, air: 'none', name: '', bodyIndex: Math.max(0, body - 1),
+      gravity: config_GRAVITY, gravityEvery: 1, breathable: false, oxygen: 1, temperature: 15, temperatures: new Int16Array(grid.cellCount), radiation: 0, seaLevel: 0, hasSea: false,
+      liquid: '', liquidPreset: 'water', dayTicks: 20 * 60 * 4, interference: 0, caves: false, caveZones: [], cloudShell: false, hue: 120, air: 'none', bodyIndex: Math.max(0, body - 1),
     },
   };
 }
@@ -120,11 +130,13 @@ export function gameState_use(state: GameState, world: GameStateWorld): void {
   if (old) {
     old.planet = state.planet;
     old.ground = state.ground;
+    old.cave = state.cave;
     old.material = state.material;
   }
   state.here = world.body;
   state.grid = world.grid;
   state.ground = world.ground;
+  state.cave = world.cave;
   state.material = world.material;
   state.planet = world.planet;
   state.byCell = world.byCell;
@@ -163,16 +175,18 @@ export function gameState_remove(state: GameState, id: number): void {
   state.suits.delete(id);
 }
 
-/** Moves a lying thing to another cell (keeps the index right). */
-export function gameState_moveTo(state: GameState, thing: GameStateThing, cell: number): void {
+/** Moves a lying thing to another cell, or layer (0 a cave, 1 the surface; keeps the index right). */
+export function gameState_moveTo(state: GameState, thing: GameStateThing, cell: number, layer = thing.layer): void {
   if (thing.holder === 0) gameState_unindex(state, thing);
   thing.cell = cell;
+  thing.layer = layer;
   if (thing.holder === 0) gameState_index(state, thing);
 }
 
 /** Puts a thing in someone's hand/slot (holder != 0) or back in the world (holder 0, at cell). */
 export function gameState_setHolder(state: GameState, thing: GameStateThing, holder: number, slot: number, cell: number): void {
   if (thing.holder === 0) gameState_unindex(state, thing);
+  else if (holder === 0) thing.layer = gameCave_carrierLayer(state, thing); // down where its carrier lies
   thing.holder = holder;
   thing.slot = slot;
   thing.cell = cell;
@@ -210,7 +224,7 @@ export function gameState_skyTick(state: GameState): number {
  * `belowZ` limits it to things lying lower than that (what is under a thing, not what was put on top of it).
  */
 export function gameState_groundAt(state: GameState, layer: number, cell: number, exceptId: number, belowZ = Infinity): number {
-  let top = layer === 1 ? state.ground[cell] : 0;
+  let top = gameCave_terrainAt(state, layer, cell);
   for (const id of gameState_at(state, layer, cell)) {
     if (id === exceptId) continue;
     const other = state.things.get(id);
@@ -221,8 +235,9 @@ export function gameState_groundAt(state: GameState, layer: number, cell: number
   return Math.min(top, config_Z_UNITS_PER_LAYER - 1);
 }
 
-/** True when something on the cell blocks entry (a tree, a menhir, another astronaut, a big thing's footprint). */
+/** True when something on the cell blocks entry (a tree, a menhir, another astronaut, a big thing's footprint, cave rock). */
 export function gameState_blocked(state: GameState, layer: number, cell: number, exceptId: number): boolean {
+  if (gameCave_rock(state, layer, cell)) return true;
   for (const id of gameState_at(state, layer, cell)) {
     if (id === exceptId) continue;
     const other = state.things.get(id);

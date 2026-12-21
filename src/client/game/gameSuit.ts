@@ -8,6 +8,7 @@ import { gameShipDevices_isShip, gameShipDevices_works } from './gameShipDevices
 import { gameWorld_FULL } from './gameWorld';
 import { hexGrid_closestSlot, hexGrid_ring } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
+import { gameLiquid_zone } from './gameLiquid';
 
 /** Feeding gained per point of a food's `feeding`. */
 const FEEDING_PER_POINT = 500;
@@ -119,7 +120,8 @@ export function gameSuit_oxygenNear(state: GameState, astro: GameStateThing, tan
     if (add) break;
   }
   if (!add && gameSuit_nearBreathableShip(state, astro)) add = 300;
-  if (!add && state.planet.oxygen > 0) add = 50 * state.planet.oxygen;
+  const zone = gameLiquid_zone(state, astro);
+  if (!add && zone.oxygen > 0) add = 50 * zone.oxygen;
   if (!add) return false;
   tank.value = Math.min(gameWorld_FULL.oxygen, tank.value + add);
   return true;

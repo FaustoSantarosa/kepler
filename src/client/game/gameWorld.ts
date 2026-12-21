@@ -8,6 +8,9 @@ import { worldTide_highest, worldTide_lowest } from './worldTide';
 import { gameState_SLOT, gameState_blocked, gameState_newSuit, gameState_remove, gameState_spawn } from './gameState';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { hexGrid_distance2, hexGrid_neighborAngle, hexGrid_ring } from './hexGrid';
+import { gameCave_LAYER, gameCave_drySurface, gameCave_opening } from './gameCave';
+import { gameLiquid_at } from './gameLiquid';
+import { worldCave_KIND } from './worldCave';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
 /**
@@ -24,17 +27,20 @@ const SCATTER: [string, number][] = [
   ['healRoot', 8], ['copper', 15], ['oxygenBubble', 0], ['battery', 6], ['wood', 10], ['beam', 3],
 ];
 
+/** Loose things in caves, per 100 open dry cells (before scarcity): bare rock, and more copper than outside. */
+const CAVE_SCATTER: [string, number][] = [['rock', 4], ['boulder', 2], ['dust', 5], ['copper', 3], ['healRoot', 1]];
+
 /** Things that only grow where there is air and a mild climate. */
 const LIVING = new Set(['tree', 'fruit', 'redBerry', 'healRoot', 'wood']);
 
 /** Under the sea at least at high tide (worldTide): nothing is built or scattered there. */
 export function gameWorld_underSea(state: GameState, cell: number): boolean {
-  return state.planet.hasSea && state.ground[cell] < worldTide_highest(state);
+  return state.planet.hasSea && !gameCave_drySurface(state, cell) && state.ground[cell] < worldTide_highest(state);
 }
 
 /** Under the sea even at low tide: where sea life lives. */
 export function gameWorld_alwaysUnderSea(state: GameState, cell: number): boolean {
-  return state.planet.hasSea && state.ground[cell] < worldTide_lowest(state);
+  return state.planet.hasSea && !gameCave_drySurface(state, cell) && state.ground[cell] < worldTide_lowest(state);
 }
 
 /** A dry, fairly flat cell for the ship (tries cells in seed order). */
@@ -43,11 +49,11 @@ function gameWorld_landingCell(state: GameState): number {
   let fallback = 0;
   for (let attempt = 0; attempt < 400; attempt++) {
     const cell = gameRandom_below(grid.cellCount, state.header.seed, 0, attempt, gameRandom_PURPOSE.worldPlace);
-    if (gameWorld_underSea(state, cell)) continue;
+    if (gameWorld_underSea(state, cell) || gameCave_opening(state, cell)) continue;
     fallback = cell;
     const ring = hexGrid_ring(grid, cell, 3);
     const heights = ring.map((c) => state.ground[c]);
-    if (Math.max(...heights) - Math.min(...heights) < 30 && !ring.some((c) => gameWorld_underSea(state, c))) return cell;
+    if (Math.max(...heights) - Math.min(...heights) < 30 && !ring.some((c) => gameWorld_underSea(state, c) || gameCave_opening(state, c))) return cell;
   }
   return fallback;
 }
@@ -61,6 +67,7 @@ export function gameWorld_populate(state: GameState, scarcityPercent = 100, with
   const grid = state.grid;
   if (!withShip) {
     gameWorld_scatter(state, scarcityPercent, new Set());
+    gameWorld_scatterCaves(state, scarcityPercent);
     return -1;
   }
   const shipCell = gameWorld_landingCell(state);
@@ -77,6 +84,7 @@ export function gameWorld_populate(state: GameState, scarcityPercent = 100, with
   });
 
   gameWorld_scatter(state, scarcityPercent, keepClear);
+  gameWorld_scatterCaves(state, scarcityPercent);
   return ship.cell;
 }
 
@@ -94,7 +102,7 @@ function gameWorld_scatter(state: GameState, scarcityPercent: number, keepClear:
       serial++;
       const cell = gameRandom_below(grid.cellCount, seed, 0, serial, gameRandom_PURPOSE.worldPlace);
       if (keepClear.has(cell) && !thingTypes_get(type).standable) continue;
-      if (gameWorld_underSea(state, cell)) continue; // sea life is placed by the life generator
+      if (gameWorld_underSea(state, cell) || gameCave_opening(state, cell)) continue; // sea life is placed by the life generator
       if (barren && LIVING.has(key)) continue;
       if (gameState_blocked(state, 1, cell, 0)) continue;
       const facing = gameRandom_below(12, seed, 0, serial, gameRandom_PURPOSE.worldKind) * 2;
@@ -104,12 +112,38 @@ function gameWorld_scatter(state: GameState, scarcityPercent: number, keepClear:
   }
 }
 
+/** Loose things on the dry floor of every cave system (layer 0); living ones only where its own air can be breathed. */
+function gameWorld_scatterCaves(state: GameState, scarcityPercent: number): void {
+  const cave = state.cave;
+  if (!cave) return;
+  const seed = state.header.seed;
+  let serial = 60000 + state.planet.bodyIndex * 100000;
+  state.planet.caveZones.forEach((zone, id) => {
+    const cells: number[] = [];
+    for (let c = 0; c < state.grid.cellCount; c++) {
+      if (cave.system[c] === id && cave.kind[c] === worldCave_KIND.open && !gameLiquid_at(state, gameCave_LAYER, c)) cells.push(c);
+    }
+    for (const [key, per100] of CAVE_SCATTER) {
+      if (LIVING.has(key) && !zone.breathable) continue;
+      const type = thingTypes_id(key);
+      const count = Math.floor((cells.length * per100 * (key === 'boulder' ? 100 : scarcityPercent)) / 10000);
+      for (let i = 0; i < count; i++) {
+        serial++;
+        const cell = cells[gameRandom_below(cells.length, seed, 0, serial, gameRandom_PURPOSE.worldPlace)];
+        if (gameState_blocked(state, gameCave_LAYER, cell, 0)) continue;
+        if (cave.ceiling[cell] - cave.floor[cell] < thingTypes_get(type).height * 2) continue;
+        gameState_spawn(state, type, cell, { layer: gameCave_LAYER, facing: gameRandom_below(12, seed, 0, serial, gameRandom_PURPOSE.worldKind) * 2 });
+      }
+    }
+  });
+}
+
 /** Adds an astronaut for a player next to the ship (first free cell), with a full suit and starting items. */
 export function gameWorld_addAstronaut(state: GameState, playerId: string, name: string): GameStateThing {
   const ship = [...state.things.values()].find((t) => t.type === thingTypes_id('ship'));
   const center = ship?.cell ?? 0;
   const ring = hexGrid_ring(state.grid, center, 7).slice(61); // ring 5+: clear of the ship (2 rings) so the camera behind sees past it
-  const cell = ring.find((c) => !gameState_blocked(state, 1, c, 0)) ?? center;
+  const cell = ring.find((c) => !gameState_blocked(state, 1, c, 0) && !gameCave_opening(state, c)) ?? center;
   const astronaut = gameState_spawn(state, thingTypes_id('astronaut'), cell, { facing: gameWorld_facingAway(state, cell, center) });
   state.players.set(playerId, { id: playerId, name, thingId: astronaut.id, keys: 0, prevKeys: 0, ready: 0 });
   gameWorld_equip(state, astronaut);

@@ -11,7 +11,8 @@
 // Only the host runs this: the network carries nothing new (the pushed thing's cell goes out with the usual motion).
 import { config_BUMP_TICKS, config_STEP_UP } from '../../shared/config';
 import type { GameState, GameStateThing } from './gameState';
-import { gameState_SLOT, gameState_at, gameState_event, gameState_groundAt, gameState_inSlot, gameState_moveTo } from './gameState';
+import { gameState_SLOT, gameState_at, gameState_blocked, gameState_event, gameState_groundAt, gameState_inSlot, gameState_moveTo } from './gameState';
+import { gameCave_terrainAt } from './gameCave';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRules_kill } from './gameRules';
 import { hexGrid_carryFacing, hexGrid_closestSlot, hexGrid_wrap } from './hexGrid';
@@ -49,7 +50,7 @@ export function gamePush_collide(state: GameState, mover: GameStateThing, slot: 
  * too high to step onto (the lowest such: the one it walks into; what lies on top of it stays and falls).
  */
 function gamePush_obstacle(state: GameState, mover: GameStateThing, next: number): GameStateThing | undefined {
-  const base = Math.max(mover.z, mover.layer === 1 ? state.ground[next] : 0) + config_STEP_UP;
+  const base = Math.max(mover.z, gameCave_terrainAt(state, mover.layer, next)) + config_STEP_UP;
   let high: GameStateThing | undefined;
   for (const id of gameState_at(state, mover.layer, next)) {
     if (id === mover.id) continue;
@@ -84,7 +85,8 @@ function gamePush_move(state: GameState, thing: GameStateThing, dir: number): vo
     gamePush_collide(state, thing, slot, dir);
     return;
   }
-  const terrain = thing.layer === 1 ? state.ground[next] : 0;
+  if (gameState_blocked(state, thing.layer, next, thing.id)) return; // cave rock
+  const terrain = gameCave_terrainAt(state, thing.layer, next);
   if (terrain - thing.z > config_STEP_UP) return; // a cliff up: pushing never lifts
   thing.facing = hexGrid_carryFacing(grid, thing.cell, slot, thing.facing);
   if (thingTypes_get(thing.type).turnSteps !== 24) thing.facing &= ~1;

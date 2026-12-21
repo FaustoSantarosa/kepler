@@ -17,6 +17,7 @@ import { hexGrid_ring } from './hexGrid';
 import { lifeBrain_hops, lifeBrain_nearestCrew } from './lifeBrain';
 import { lifeWalk_faceToward, lifeWalk_step } from './lifeWalk';
 import { thingTypes_get } from './thingTypes';
+import { gameLiquid_zone } from './gameLiquid';
 
 export const lifeHumans_ACTION = { idle: 0, wander: 1, home: 6, follow: 5, attack: 4, help: 7, take: 8, approach: 9 } as const;
 
@@ -57,7 +58,7 @@ export function lifeHumans_tick(state: GameState): void {
 function lifeHumans_breathe(state: GameState, npc: GameStateThing): boolean {
   const T = lifeHumans_TUNING;
   const tank = gameState_inSlot(state, npc.id, gameState_SLOT.tank);
-  const air = state.planet.breathable || gameSuit_nearBreathableShip(state, npc);
+  const air = gameLiquid_zone(state, npc).breathable || gameSuit_nearBreathableShip(state, npc);
   if (tank) tank.value = air ? Math.min(gameWorld_FULL.oxygen, tank.value + T.refillPerAct) : Math.max(0, tank.value - T.actEvery / 3);
   if (air || (tank && tank.value > 0)) return true;
   if (Math.floor(state.header.tick / T.actEvery) % T.suffocateActs === 0) gameRules_damage(state, npc, 1, 0);
@@ -84,7 +85,7 @@ function lifeHumans_act(state: GameState, npc: GameStateThing): void {
     [A.idle, 8],
   ];
   if (home && homeDist > T.homeRings) options.push([A.home, 30]);
-  if (home && homeAir && mine < T.lowOxygen && !state.planet.breathable) options.push([A.home, 50]);
+  if (home && homeAir && mine < T.lowOxygen && !gameLiquid_zone(state, npc).breathable) options.push([A.home, 50]);
   if (crew) {
     if (crewDist > 1 && rel >= T.followAbove) options.push([A.follow, rel * 3]);
     const canHelp = rel >= T.helpAbove && theirs < T.lowOxygen && mine > theirs + 300 && (mine + theirs) / 2 >= T.lowOxygen; // keeps a reserve

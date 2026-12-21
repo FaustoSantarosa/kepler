@@ -26,7 +26,7 @@ export interface RenderOrbitsBody {
   size: number;
   color: number;
   isStar: boolean;
-  name: string;
+  label: string;
   gone: boolean;
 }
 
@@ -120,9 +120,15 @@ export function renderOrbits_sky(input: RenderOrbitsInput, t: number, frameTick:
     if (body.index === input.here || body.gone) continue;
     const p = renderOrbits_position(input, body.index, t);
     const local = renderOrbits_unspin(p[0] - origin[0], p[1] - origin[1], p[2] - origin[2], spin, tilt);
-    sky.bodies.push({ position: local, size: body.size, color: body.color, isStar: body.isStar, name: body.name });
+    sky.bodies.push({ position: local, size: body.size, color: body.color, isStar: body.isStar, label: body.label, index: body.index });
   }
   return frameTick === null ? renderSky_surface(sky) : renderSky_trueScale(sky);
+}
+
+/** Space view: the system's center (where daylight comes from) in the drawn frame at tick t, world units. */
+export function renderOrbits_center(input: RenderOrbitsInput, t: number, frameTick: number): THREE.Vector3 {
+  const origin = renderOrbits_position(input, input.here, t);
+  return new THREE.Vector3(...renderOrbits_unspin(-origin[0], -origin[1], -origin[2], renderOrbits_spin(input, frameTick), renderOrbits_axisTilt(input, input.here)));
 }
 
 /**
@@ -137,6 +143,17 @@ export function renderOrbits_skyTurn(input: RenderOrbitsInput, t: number, frameT
   return out.setFromAxisAngle(AXIS_Y, spin).multiply(SCRATCH.setFromAxisAngle(AXIS_X, -tilt));
 }
 
+/**
+ * Space view: how another body is turned in the drawn frame at tick t (its own frame, tilt and spin, into the planet
+ * left behind's frame at frameTick), so its surface stands where it really is when the ship lands on it.
+ */
+export function renderOrbits_bodyTurn(input: RenderOrbitsInput, index: number, t: number, frameTick: number, out: THREE.Quaternion): THREE.Quaternion {
+  renderOrbits_skyTurn(input, t, frameTick, out);
+  const own = SCRATCH_BODY.setFromAxisAngle(AXIS_Y, renderOrbits_spinOf(input, index, t)).multiply(SCRATCH.setFromAxisAngle(AXIS_X, -renderOrbits_axisTilt(input, index)));
+  return out.multiply(own.invert());
+}
+
+const SCRATCH_BODY = new THREE.Quaternion();
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const SCRATCH = new THREE.Quaternion();

@@ -18,6 +18,8 @@ export const gameRandom_PURPOSE = {
   story: 12,
   grass: 13,
   colony: 14,
+  body: 15,
+  weather: 16,
 } as const;
 
 /** A 32-bit unsigned integer. */

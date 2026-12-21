@@ -3,6 +3,7 @@
 // Shared by the game (renderWorld) and the labs, so a model lit in a lab looks as it will in the game.
 import * as THREE from 'three';
 import { renderActor_setNight } from './renderActor';
+import { renderCaveLight_fill } from './renderCaveLight';
 
 export interface RenderLightRig {
   sun: THREE.DirectionalLight;
@@ -58,10 +59,13 @@ export function renderLight_daylight(up: THREE.Vector3, sunDir: THREE.Vector3): 
   return THREE.MathUtils.clamp(up.dot(sunDir) * 3 + 0.3, 0, 1);
 }
 
-/** Inside the air: sky color, sun and fill by daylight; at night the chest lamps take over (renderActorLamp). */
-export function renderLight_surface(rig: RenderLightRig, daylight: number, background: THREE.Color, skyColor: THREE.Color, nightColor: THREE.Color): void {
+/**
+ * Inside the air: sky color, sun and fill by daylight; at night the chest lamps take over (renderActorLamp). `open`: the
+ * daylight reaching the viewer (0 deep in a cave … 1 outside, renderCaveLight): less fill there, and the lamps on.
+ */
+export function renderLight_surface(rig: RenderLightRig, daylight: number, background: THREE.Color, skyColor: THREE.Color, nightColor: THREE.Color, open = 1): void {
   background.copy(nightColor).lerp(skyColor, daylight);
   rig.sun.intensity = 0.05 + 2.3 * daylight;
-  rig.ambient.intensity = 0.3 + 0.65 * daylight;
-  renderActor_setNight(1 - daylight);
+  rig.ambient.intensity = (0.3 + 0.65 * daylight) * renderCaveLight_fill(open);
+  renderActor_setNight(1 - daylight * open);
 }

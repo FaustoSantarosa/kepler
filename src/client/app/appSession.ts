@@ -11,8 +11,8 @@ import { inputKeys_start } from '../input/inputKeys';
 import { lobbySocket_connect, lobbySocket_send, lobbySocket_subscribe } from '../net/lobbySocket';
 import { peerLink_closeAll, peerLink_handleSignal, peerLink_setEvents } from '../net/peerLink';
 import { renderActorBounce_setOn } from '../render/renderActorBounce';
-import { renderWorld_create, renderWorld_scale } from '../render/renderWorld';
-import { fpsMeter_frame } from '../ui/fpsMeter';
+import { renderWorld_create } from '../render/renderWorld';
+import { appInfo_frame } from './appInfo';
 import type { MenuScreenCrewView } from '../ui/menuScreen';
 import { menuScreen_mount, menuScreen_showCrew, menuScreen_showFlight, menuScreen_showMessage, menuScreen_showStart } from '../ui/menuScreen';
 import {
@@ -52,7 +52,6 @@ let mode: 'start' | 'solo' | 'crew' = 'start';
 let myId = '';
 let room: ProtocolRoomState | null = null;
 let lastFrameTime = 0;
-const showFps = urlFlags_read().fps;
 
 export function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLElement): void {
   renderWorld_create(worldContainer);
@@ -140,7 +139,7 @@ function appSession_flySolo(name: string): void {
   mode = 'solo';
   myId = SOLO_PLAYER_ID;
   urlFlags_setPlace('solo');
-  appFlight_startAsHost(myId, [{ id: myId, name: name || config_DEFAULT_NICKNAME }], { difficulty: 1, crewName: '', seed: urlFlags_read().seed, immortal: urlFlags_read().immortal, aboard: urlFlags_read().aboard });
+  appFlight_startAsHost(myId, [{ id: myId, name: name || config_DEFAULT_NICKNAME }], { difficulty: 1, crewName: '', seed: urlFlags_read().seed, immortal: urlFlags_read().immortal, infinite: urlFlags_read().infinite, aboard: urlFlags_read().aboard, cave: urlFlags_read().cave, body: urlFlags_read().body });
   menuScreen_showFlight({ canAbort: true, canLeave: false });
 }
 
@@ -218,7 +217,7 @@ function appSession_hostTakeOff(crew: ProtocolRoomState, players: { id: string; 
     gameSave_assignSeats(loaded.state, crew.members.map((m) => (m.online ? m.id : null)));
     appFlight_startAsHost(myId, players, { difficulty: crew.difficulty, crewName: crew.crewName, loaded: loaded.state });
   } else {
-    appFlight_startAsHost(myId, players, { difficulty: crew.difficulty, crewName: crew.crewName, seed: urlFlags_read().seed, immortal: urlFlags_read().immortal, aboard: urlFlags_read().aboard });
+    appFlight_startAsHost(myId, players, { difficulty: crew.difficulty, crewName: crew.crewName, seed: urlFlags_read().seed, immortal: urlFlags_read().immortal, infinite: urlFlags_read().infinite, aboard: urlFlags_read().aboard, cave: urlFlags_read().cave, body: urlFlags_read().body });
   }
 }
 
@@ -294,6 +293,6 @@ function appSession_frame(time: number): void {
   lastFrameTime = time;
   appView_frame(dt);
   appHud_frame(time, { canAbort: mode === 'solo' || room?.hostId === myId, canLeave: mode === 'crew' });
-  if (showFps) fpsMeter_frame(time, dt, renderWorld_scale());
+  appInfo_frame(time, dt); // ?fps, ?info
   requestAnimationFrame(appSession_frame);
 }

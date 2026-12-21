@@ -15,7 +15,9 @@ import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { GameState, GameStateSuit, GameStateThing } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameState_blocked, gameState_event, gameState_groundAt, gameState_moveTo } from './gameState';
-import { worldTide_seaLevel } from './worldTide';
+import { gameCave_LAYER, gameCave_ceilingAt, gameCave_terrainAt } from './gameCave';
+import { worldCave_KIND } from './worldCave';
+import { gameLiquid_at } from './gameLiquid';
 import { gamePush_collide } from './gamePush';
 import { hexGrid_carryFacing, hexGrid_closestSlot, hexGrid_wrap } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
@@ -39,11 +41,15 @@ const TURN = 24 * gameMove_FINE;
 
 const MOVE_KEYS = peerProtocol_KEY.forward | peerProtocol_KEY.back | peerProtocol_KEY.left | peerProtocol_KEY.right;
 
-/** One tick of walking/turning from held keys. `canWalk` false = immobilized (no oxygen…). With a suit: heading follow. */
-export function gameMove_walk(state: GameState, thing: GameStateThing, keys: number, canWalk: boolean, suit?: GameStateSuit): void {
+/**
+ * One tick of walking/turning from held keys. `canWalk` false = immobilized (no oxygen…). `turnOnly` = ducked: Q/E
+ * still turn, the walk keys do nothing. With a suit: heading follow.
+ */
+export function gameMove_walk(state: GameState, thing: GameStateThing, heldKeys: number, canWalk: boolean, suit?: GameStateSuit, turnOnly = false): void {
   if (thing.turnCooldown > 0) thing.turnCooldown--;
   if (thing.cooldown > 0) thing.cooldown--;
   if (!canWalk) return;
+  const keys = turnOnly ? heldKeys & ~MOVE_KEYS : heldKeys;
   const turnSteps = thingTypes_get(thing.type).turnSteps === 24 ? 1 : 2;
 
   const turn = (keys & peerProtocol_KEY.turnLeft ? 1 : 0) - (keys & peerProtocol_KEY.turnRight ? 1 : 0);
@@ -187,6 +193,8 @@ export function gameMove_hop(state: GameState, thing: GameStateThing, dir: numbe
   if (next < 0 || gameState_blocked(state, thing.layer, next, thing.id)) return false;
   if (gameMove_tooHigh(state, thing, next)) return false;
   const nextGround = gameState_groundAt(state, thing.layer, next, thing.id);
+  // In a cave: no squeezing under a ceiling lower than the thing, nor hopping into one higher up than it reaches.
+  if (gameCave_ceilingAt(state, thing.layer, next) - Math.max(thing.z, nextGround) < thingTypes_get(thing.type).height) return false;
   const facing = hexGrid_carryFacing(grid, thing.cell, slot, thing.facing);
   gameState_moveTo(state, thing, next);
   thing.facing = thingTypes_get(thing.type).turnSteps === 24 ? facing : facing & ~1;
@@ -200,7 +208,7 @@ export function gameMove_hop(state: GameState, thing: GameStateThing, dir: numbe
  * config_STEP_UP above both the walker and the terrain. Terrain alone never blocks: any slope or cliff is climbable.
  */
 export function gameMove_tooHigh(state: GameState, thing: GameStateThing, next: number): boolean {
-  const terrain = thing.layer === 1 ? state.ground[next] : 0;
+  const terrain = gameCave_terrainAt(state, thing.layer, next);
   return gameState_groundAt(state, thing.layer, next, thing.id) - Math.max(thing.z, terrain) > config_STEP_UP;
 }
 
@@ -221,9 +229,13 @@ export function gameMove_grounded(state: GameState, thing: GameStateThing): bool
  * Returns the landing speed (z units per tick, positive) when it lands this tick, else 0.
  */
 export function gameMove_fall(state: GameState, thing: GameStateThing, gravity: number): number {
+  gameMove_layer(state, thing);
   let below = gameState_groundAt(state, thing.layer, thing.cell, thing.id, thing.z + 1);
-  // Light things float on the sea, rising and falling with the tide; heavy ones (astronauts) walk on the bottom.
-  if (state.planet.hasSea && thingTypes_get(thing.type).floats) below = Math.max(below, worldTide_seaLevel(state, thing.cell));
+  // Light things float on the sea or a cave's liquid (up to its roof), with the tide; heavy ones walk on the bottom.
+  if (thingTypes_get(thing.type).floats) {
+    const roof = gameCave_ceilingAt(state, thing.layer, thing.cell) - thingTypes_get(thing.type).height;
+    below = Math.max(below, Math.min(gameLiquid_at(state, thing.layer, thing.cell)?.level ?? below, roof));
+  }
   if (thing.vz === 0 && thing.z <= below) {
     thing.z = below;
     return 0;
@@ -237,6 +249,12 @@ export function gameMove_fall(state: GameState, thing: GameStateThing, gravity: 
   }
   thing.vz -= gravity;
   thing.z = Math.min(thing.z + thing.vz, config_Z_UNITS_PER_LAYER - 1);
+  // A cave's ceiling stops what rises (a jump, the jetpack).
+  const ceiling = gameCave_ceilingAt(state, thing.layer, thing.cell) - thingTypes_get(thing.type).height;
+  if (thing.z > ceiling) {
+    thing.z = Math.max(below, ceiling);
+    if (thing.vz > 0) thing.vz = 0;
+  }
   if (thing.z <= below) {
     const impact = -thing.vz;
     thing.z = below;
@@ -244,4 +262,19 @@ export function gameMove_fall(state: GameState, thing: GameStateThing, gravity: 
     return impact;
   }
   return 0;
+}
+
+/** Above a hole's cave floor, how far over the roof's bottom a thing must rise to be out on the surface again. */
+const CLIMB_OUT = 16;
+
+/**
+ * Over a hole a thing changes layer by its height: below the roof's bottom there it is in the cave (layer 0), above
+ * it (plus CLIMB_OUT, so it never flickers) back on the surface (layer 1).
+ */
+export function gameMove_layer(state: GameState, thing: GameStateThing): void {
+  const cave = state.cave;
+  if (!cave || cave.kind[thing.cell] !== worldCave_KIND.hole) return;
+  const roof = cave.ceiling[thing.cell];
+  if (thing.layer === 1 && thing.z < roof) gameState_moveTo(state, thing, thing.cell, gameCave_LAYER);
+  else if (thing.layer === gameCave_LAYER && thing.z > roof + CLIMB_OUT) gameState_moveTo(state, thing, thing.cell, 1);
 }

@@ -41,6 +41,8 @@ export interface HudScreenView {
   meters: HudScreenMeter[];
   /** Outside measurements (air, temperature, radiation); null = a kind place, one "benign ambient" line instead. */
   outside: HudScreenMeter[] | null;
+  /** The body's gravity (felt pull, 1 g = one z unit per tick per tick): always in the outside box. */
+  gravity: HudScreenMeter;
   /** Aboard the ship: its stats (fuel, battery); null = not aboard. */
   ship: HudScreenMeter[] | null;
   alerts: HudScreenAlert[];
@@ -70,7 +72,7 @@ export function hudScreen_show(view: HudScreenView): void {
   root.hidden = false;
   const hudScreen_on = (layer: HudScreenLayer): boolean => layer === 'always' || view.helmetOn;
   const meters = view.meters.map(hudScreen_meter).join('');
-  const outside = view.outside ? view.outside.map(hudScreen_meter).join('') : `<div class="benign">${uiText_t('benignAmbient')}</div>`;
+  const outside = (view.outside ? view.outside.map(hudScreen_meter).join('') : `<div class="benign">${uiText_t('benignAmbient')}</div>`) + hudScreen_meter(view.gravity);
   const suitBox = hudScreen_on(hudScreen_LAYER.suit) ? `<div class="hud-meters"><div class="box-title">${uiText_t('suitBox')}</div>${meters}</div>` : '';
   const outsideBox = hudScreen_on(hudScreen_LAYER.outside) ? `<div class="hud-meters outside"><div class="box-title">${uiText_t('outsideBox')}</div>${outside}</div>` : '';
   const shipBox = view.ship && hudScreen_on(hudScreen_LAYER.ship) ? `<div class="hud-meters"><div class="box-title">${uiText_t('shipBox')}</div>${view.ship.map(hudScreen_meter).join('')}</div>` : '';

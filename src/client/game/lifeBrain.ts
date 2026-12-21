@@ -182,8 +182,8 @@ function lifeBrain_spread(state: GameState, plant: GameStateThing, species: Life
 
 function lifeBrain_birth(state: GameState, parent: GameStateThing, species: LifeSpeciesDef, cells: number[], counts: Map<number, number>): void {
   const cell = cells[gameRandom_below(cells.length, state.header.seed, state.header.tick, parent.id + 3, gameRandom_PURPOSE.spawn)];
-  if (!lifePlace_fits(state, species, cell) || gameState_blocked(state, parent.layer, cell, 0)) return;
-  const child = lifePlace_spawn(state, species, cell, parent.id);
+  if (!lifePlace_fits(state, species, cell, parent.layer) || gameState_blocked(state, parent.layer, cell, 0)) return;
+  const child = lifePlace_spawn(state, species, cell, parent.id, parent.layer);
   if (!child) return;
   child.species = parent.species;
   if (species.intelligence >= 2) {

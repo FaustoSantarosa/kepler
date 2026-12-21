@@ -11,6 +11,8 @@ import { gameRules_damage } from './gameRules';
 import { gameShipDevices_works } from './gameShipDevices';
 import { gameSuit_nearBreathableShip } from './gameSuit';
 import { thingTypes_get } from './thingTypes';
+import { gameCave_radiation } from './gameCave';
+import { gameLiquid_zone } from './gameLiquid';
 
 /** Tunables (ticks are 1/20 s). */
 const SURVIVAL = {
@@ -32,10 +34,10 @@ const SURVIVAL = {
 };
 
 /** A kind place: breathable air, a temperature that never hurts, radiation well under harmful (assumption #68). */
-export function gameSurvival_benign(state: GameState): boolean {
-  const p = state.planet;
+export function gameSurvival_benign(state: GameState, astro: GameStateThing): boolean {
+  const p = gameLiquid_zone(state, astro);
   const [low, high] = SURVIVAL.safeTemperature;
-  return p.breathable && p.temperature > low + 15 && p.temperature < high - 10 && p.radiation < SURVIVAL.radiationHurts - 1;
+  return p.breathable && p.temperature > low + 15 && p.temperature < high - 10 && gameCave_radiation(state, astro) < SURVIVAL.radiationHurts - 1;
 }
 
 export function gameSurvival_tick(state: GameState): void {
@@ -51,11 +53,11 @@ export function gameSurvival_tick(state: GameState): void {
 
     if (tick % SURVIVAL.batteryEvery === 0) suit.battery = Math.max(0, suit.battery - 1);
     const sheltered = gameSurvival_sheltered(state, astro);
-    const outside = sheltered ? 20 : state.planet.temperature;
+    const outside = sheltered ? 20 : gameLiquid_zone(state, astro).temperature; // a cave's own, else the cell's
     suit.temperature = suit.battery > 0 ? 20 : outside;
     const [low, high] = SURVIVAL.safeTemperature;
     if ((suit.temperature < low || suit.temperature > high) && tick % SURVIVAL.exposureEvery === 0) gameRules_damage(state, astro, 1, 0);
-    suit.radiation = sheltered ? 0 : state.planet.radiation;
+    suit.radiation = sheltered ? 0 : gameCave_radiation(state, astro);
     if (suit.radiation >= SURVIVAL.radiationHurts && tick % Math.max(20, 200 - suit.radiation * 20) === 0) gameRules_damage(state, astro, 1, 0);
   }
 }
@@ -78,7 +80,7 @@ function gameSurvival_breathe(state: GameState, astro: GameStateThing, suit: Gam
     breathing = !!tank && tank.value > 0 && tank.health > 0;
     if (tank) tank.value = Math.max(0, tank.value - use);
   } else {
-    breathing = state.planet.breathable || gameSuit_nearBreathableShip(state, astro);
+    breathing = gameLiquid_zone(state, astro).breathable || gameSuit_nearBreathableShip(state, astro);
   }
   suit.oxygen = tank ? tank.value : 0;
 

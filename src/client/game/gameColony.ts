@@ -16,6 +16,7 @@ import { gameShipDevices_start } from './gameShipDevices';
 import { gameWorld_FULL, gameWorld_underSea } from './gameWorld';
 import { hexGrid_ring } from './hexGrid';
 import { lifeRelations_isCrew } from './lifeRelations';
+import { gameCave_opening } from './gameCave';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
 /** When the crew arrived, relative to the colony. */
@@ -223,7 +224,7 @@ function gameColony_people(state: GameState, home: GameStateThing, group: number
   const people: GameStateThing[] = [];
   for (let i = 0; i < around.length && people.length < count; i++) {
     const cell = around[(i * 7 + group) % around.length];
-    if (gameState_blocked(state, 1, cell, 0)) continue;
+    if (gameState_blocked(state, 1, cell, 0) || gameCave_opening(state, cell)) continue;
     const npc = gameState_spawn(state, thingTypes_id('astronaut'), cell, { species: group, facing: (i * 4) % 24 });
     const spread = gameRandom_range(-1, 1, seed, 0, npc.id, gameRandom_PURPOSE.colony);
     npc.relation = Math.max(0, Math.min(14, T.humanRelation - Math.floor((state.header.difficulty - 1) / 2) + relationBonus + spread));
@@ -248,7 +249,7 @@ function gameColony_site(state: GameState, salt: number): number {
 
 function gameColony_clear(state: GameState, cell: number): boolean {
   const area = hexGrid_ring(state.grid, cell, 2); // the footprint of a base or ship
-  if (area.some((c) => gameWorld_underSea(state, c))) return false;
+  if (area.some((c) => gameWorld_underSea(state, c) || gameCave_opening(state, c))) return false;
   const heights = area.map((c) => state.ground[c]);
   if (Math.max(...heights) - Math.min(...heights) >= 50) return false;
   for (const c of area) for (const id of gameState_at(state, 1, c)) {
@@ -272,7 +273,7 @@ function gameColony_scatter(state: GameState, home: GameStateThing, keys: string
   const around = hexGrid_ring(state.grid, home.cell, 4).slice(19);
   keys.forEach((key, i) => {
     const cell = around[gameRandom_below(around.length, state.header.seed, 0, salt * 64 + i, gameRandom_PURPOSE.colony)];
-    if (gameState_blocked(state, 1, cell, 0)) return;
+    if (gameState_blocked(state, 1, cell, 0) || gameCave_opening(state, cell)) return;
     const thing = gameState_spawn(state, thingTypes_id(key), cell);
     if (key === 'tank') thing.value = tankValue;
   });

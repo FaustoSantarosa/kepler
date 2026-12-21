@@ -1,5 +1,5 @@
-// @file The liquid vertex shader's main for a whole planet's sea (renderLiquidShader with SPHERE): tide, waves over
-// the sphere, the planet-frame varyings the fragment's chart blend needs. Spliced into renderLiquidShader_VERTEX.
+// @file The liquid shader's parts for a whole planet's sea (renderLiquidShader with SPHERE): the vertex main (tide, waves
+// over the sphere, planet-frame varyings) and the fragment's chart blend. Spliced into renderLiquidShader.
 
 /** GLSL: the SPHERE vertex main (uses the vertex shader's uniforms, `aDepth` and varyings). */
 export const renderLiquidSphere_VERTEX_MAIN = /* glsl */ `
@@ -15,10 +15,17 @@ void liquid_sphereWave(vec3 dir, float len, float amp, vec3 p, inout float heigh
 }
 
 void main() {
+#ifdef CAVE
+  vOpen = aOpen;
+#endif
   vec3 up = normalize(position);
-  // Tide as worldTide_offset: height × (3cos²θ − 1) / 2, θ from the tide-locked moon.
-  float tc = dot(up, normalize(uTideDir));
-  float tide = uTideHeight * (1.5 * tc * tc - 0.5);
+  // Tide as worldTide_offset: each puller adds height × (3cos²θ − 1) / 2 (θ from it), × this liquid's response.
+  float tide = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float tc = dot(up, uTideDirs[i]);
+    tide += uTideHeights[i] * (1.5 * tc * tc - 0.5);
+  }
+  tide *= uTideResponse;
   float depth = (aDepth + tide) * uDepthScale;
   float h = uWaveHeight * (uShoreCalm > 0.0 ? smoothstep(0.0, uShoreCalm, depth) : 1.0);
   float a = uWaveDirection;
@@ -44,3 +51,21 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * world;
 }
 `;
+
+/** GLSL: the SPHERE part of the fragment main: `shade`, the color from two planet-frame charts (no seam). */
+export const renderLiquidSphere_FRAGMENT_SHADE = /* glsl */ `
+  // The two planet-frame charts the normal leans on most, blended (the third's share is negligible but at 8 corners).
+  vec3 w = pow(abs(normalize(vPlanet)), vec3(8.0));
+  bool xMost = w.x >= w.y && w.x >= w.z;
+  bool yMost = !xMost && w.y >= w.z;
+  bool xNext = !xMost && (yMost ? w.x >= w.z : w.x >= w.y);
+  bool yNext = !yMost && !xNext && (xMost ? w.y >= w.z : true);
+  float w1 = xMost ? w.x : yMost ? w.y : w.z;
+  float w2 = xNext ? w.x : yNext ? w.y : w.z;
+  vec2 c1 = xMost ? vPlanet.yz : yMost ? vPlanet.zx : vPlanet.xy;
+  vec2 c2 = xNext ? vPlanet.yz : yNext ? vPlanet.zx : vPlanet.xy;
+  vec3 u1 = xMost ? vAxisY : yMost ? vAxisZ : vAxisX;
+  vec3 v1 = xMost ? vAxisZ : yMost ? vAxisX : vAxisY;
+  vec3 u2 = xNext ? vAxisY : yNext ? vAxisZ : vAxisX;
+  vec3 v2 = xNext ? vAxisZ : yNext ? vAxisX : vAxisY;
+  vec4 shade = (liquid_shade(c1, u1, v1) * w1 + liquid_shade(c2, u2, v2) * w2) / max(w1 + w2, 1e-6);`;

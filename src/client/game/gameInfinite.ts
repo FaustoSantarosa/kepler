@@ -1,0 +1,45 @@
+// @file Test flag ?infinite (header.infinite): every half second, everything of the crew that can be full is filled.
+//
+// Crew astronauts: health, food, suit battery, a broken suit repaired; every thing they hold or wear back to full health,
+// oxygen tanks and jetpacks full. The crew ship: chassis health, every device repaired, fuel and warp battery. Runs on the host like every rule; the host's flag counts for the whole crew.
+import type { GameState } from './gameState';
+import { gameShip_TUNING, gameShip_find } from './gameShip';
+import { gameShipDevices_KEYS, gameShipDevices_repair } from './gameShipDevices';
+import { gameShipFlight_TUNING } from './gameShipFlight';
+import { gameWorld_FULL } from './gameWorld';
+import { thingTypes_get } from './thingTypes';
+
+/** Refill every this many ticks (10 = half a second). */
+const EVERY = 10;
+
+export function gameInfinite_tick(state: GameState): void {
+  const h = state.header;
+  if (!h.infinite || h.tick % EVERY !== 0) return;
+  const crew = new Set<number>();
+  for (const player of state.players.values()) {
+    const astro = state.things.get(player.thingId);
+    if (!astro || astro.health <= 0) continue; // the dead stay dead
+    crew.add(astro.id);
+    astro.health = thingTypes_get(astro.type).maxHealth;
+    const suit = state.suits.get(astro.id);
+    if (!suit) continue;
+    suit.feeding = gameWorld_FULL.feeding;
+    suit.battery = gameWorld_FULL.battery;
+    suit.suitBroken = 0;
+    suit.immobile = 0;
+  }
+  for (const thing of state.things.values()) {
+    if (!crew.has(thing.holder)) continue;
+    const key = thingTypes_get(thing.type).key;
+    thing.health = thingTypes_get(thing.type).maxHealth;
+    if (key === 'tank') thing.value = gameWorld_FULL.oxygen;
+    if (key === 'jetpack') thing.value = gameWorld_FULL.fuel;
+  }
+  const ship = gameShip_find(state);
+  if (ship) {
+    ship.health = thingTypes_get(ship.type).maxHealth;
+    for (const key of gameShipDevices_KEYS) gameShipDevices_repair(ship, key);
+  }
+  h.shipFuel = gameShip_TUNING.fuel;
+  if (h.shipWarp === 0) h.shipBattery = gameShipFlight_TUNING.battery;
+}

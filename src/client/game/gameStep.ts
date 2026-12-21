@@ -18,6 +18,8 @@ import { lifeBrain_hovers, lifeBrain_tick } from './lifeBrain';
 import { lifeHumans_tick } from './lifeHumans';
 import { gameStory_tick } from './gameStory';
 import { gameSurvival_tick } from './gameSurvival';
+import { gameLiquid_burn } from './gameLiquid';
+import { gameInfinite_tick } from './gameInfinite';
 import { gamePause_tick } from './gamePause';
 import { gamePlanets_enter, gamePlanets_simulated } from './gamePlanets';
 
@@ -43,6 +45,7 @@ export function gameStep_tick(state: GameState): void {
     gameStep_planet(state);
   }
   gameStory_tick(state);
+  gameInfinite_tick(state); // test flag ?infinite
 }
 
 /** Keys of the players on the entered planet. */
@@ -57,7 +60,7 @@ function gameStep_players(state: GameState): void {
       const suit = state.suits.get(thing.id);
       const canAct = !suit || suit.immobile === 0;
       gameControls_apply(state, player, thing, canAct);
-      gameMove_walk(state, thing, player.keys, canAct && (!suit || suit.ducking === 0), suit);
+      gameMove_walk(state, thing, player.keys, canAct, suit, !!suit && suit.ducking !== 0); // ducked: turn only (Q/E)
     }
   }
 }
@@ -82,6 +85,7 @@ function gameStep_planet(state: GameState): void {
     }
   }
 
+  gameLiquid_burn(state);
   gameSurvival_tick(state);
 }
 

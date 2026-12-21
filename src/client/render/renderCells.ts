@@ -3,8 +3,9 @@
 // A cell's top is its ground, or the top of the tallest thing lying in it or reaching over it (a wide thing such as
 // the ship or a tree counts in every cell its footprint covers). Astronauts do not count: they move about. The camera
 // (renderCamera) stands on top of the cell it is in, so it never goes into the ground or a thing.
+// In a cave (renderCells_setLayer(0)) a cell's top is the cave floor, its ceiling the cave's, and rock blocks the view.
 import * as THREE from 'three';
-import { config_Z_UNITS_PER_LAYER } from '../../shared/config';
+import { renderCave_KIND } from './renderCave';
 import type { RenderShapesLook } from './renderShapes';
 import { renderShapes_build } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
@@ -34,6 +35,12 @@ let ground = new Float32Array(0);
 /** Top of each cell (ground, or the tallest thing over it). */
 let tops = new Float32Array(0);
 const buckets = new Map<string, number[]>();
+/** The caves: what lies under each cell (renderCave_KIND), floor and ceiling radii; empty when none. */
+let caveKind: Uint8Array = new Uint8Array(0);
+let caveFloor = new Float32Array(0);
+let caveCeiling = new Float32Array(0);
+/** The layer the camera's astronaut is on: 1 the surface, 0 a cave. */
+let layer = 1;
 /** Height and footprint (farthest reach sideways) of each type's shape, measured once per set of looks. */
 const typeSizes = new Map<string, { height: number; footprint: number }>();
 let looks = new Map<string, RenderShapesLook>();
@@ -61,22 +68,52 @@ export function renderCells_setWorld(input: RenderTerrainInput, shapeLooks: Map<
     if (!list) buckets.set(key, (list = []));
     list.push(c);
   }
+  const cave = input.cave;
+  caveKind = cave ? cave.kind : new Uint8Array(0);
+  caveFloor = new Float32Array(cave ? count : 0);
+  caveCeiling = new Float32Array(cave ? count : 0);
+  if (cave) {
+    for (let c = 0; c < count; c++) {
+      caveFloor[c] = input.radius + cave.floor[c] * input.zUnitSize;
+      caveCeiling[c] = input.radius + cave.ceiling[c] * input.zUnitSize;
+    }
+  }
+  layer = 1;
   tops = ground.slice();
+}
+
+/** Which layer the camera follows on (0 = in a cave): cell tops, ceilings and blocking change with it. */
+export function renderCells_setLayer(next: number): void {
+  const cave = next === 0 && caveKind.length > 0 ? 0 : 1;
+  if (cave === layer) return;
+  layer = cave;
+  lastKey = '';
+  lastList = null;
+}
+
+/** True when a point (planet frame) lies over or in a cave. */
+export function renderCells_caveUnder(point: THREE.Vector3): boolean {
+  return caveKind.length > 0 && (caveKind[renderCells_at(point)] ?? renderCave_KIND.rock) !== renderCave_KIND.rock;
+}
+
+/** True while the camera follows in a cave (renderCells_setLayer with 0). */
+export function renderCells_inCaveLayer(): boolean {
+  return layer === 0;
 }
 
 /** Each frame: the drawn things. When the things lying in the world changed, works out every cell's top again. */
 export function renderCells_setThings(things: readonly RenderCellsThing[]): void {
   if (!world || things === lastList) return;
   lastList = things;
-  const lying = things.filter((t) => t.holder === 0 && !t.spaceSystem && t.typeKey !== 'astronaut' && !(t.maxHealth > 0 && t.health === 0));
-  const key = lying.map((t) => `${t.typeKey}@${t.cell},${t.layer},${t.z}`).join(';');
+  const lying = things.filter((t) => t.holder === 0 && !t.spaceSystem && t.typeKey !== 'astronaut' && !(t.maxHealth > 0 && t.health === 0) && (t.layer === 0) === (layer === 0));
+  const key = `${layer}:` + lying.map((t) => `${t.typeKey}@${t.cell},${t.z}`).join(';');
   if (key === lastKey) return;
   lastKey = key;
-  tops.set(ground);
+  tops.set(layer === 0 ? caveFloor : ground);
   const center = new THREE.Vector3();
   for (const thing of lying) {
     const size = renderCells_typeSize(thing.typeKey);
-    const top = world.radius + ((thing.layer - 1) * config_Z_UNITS_PER_LAYER + thing.z) * world.zUnitSize + size.height;
+    const top = world.radius + thing.z * world.zUnitSize + size.height;
     if (size.footprint <= BUCKET * 0.25) {
       if (top > tops[thing.cell]) tops[thing.cell] = top;
       continue;
@@ -116,9 +153,29 @@ export function renderCells_at(point: THREE.Vector3): number {
   return best;
 }
 
-/** Top of cell `cell`: distance from the planet's center (0 for no cell). */
+/** Top of cell `cell`: distance from the planet's center (0 for no cell; in a cave, -Infinity for rock). */
 export function renderCells_top(cell: number): number {
-  return cell >= 0 && cell < tops.length ? tops[cell] : 0;
+  if (cell < 0 || cell >= tops.length) return 0;
+  if (layer === 0 && !renderCells_inCave(cell)) return -Infinity;
+  return tops[cell];
+}
+
+/** The ceiling over cell `cell` (distance from the center): a cave's when the camera is in one, else Infinity. */
+export function renderCells_ceiling(cell: number): number {
+  if (layer !== 0 || cell < 0 || cell >= caveKind.length || caveKind[cell] !== renderCave_KIND.open) return Infinity;
+  return caveCeiling[cell];
+}
+
+/** True when cell `cell` hides a line of sight passing over it at `height` (± slack): above its top, under its ceiling, not in rock. */
+export function renderCells_blocks(cell: number, height: number, slack: number): boolean {
+  if (layer === 0 && cell >= 0 && !renderCells_inCave(cell)) return true;
+  return renderCells_top(cell) > height + slack || renderCells_ceiling(cell) < height - slack;
+}
+
+/** Open cave or a hole (the camera may be there when in a cave). */
+function renderCells_inCave(cell: number): boolean {
+  const kind = caveKind[cell];
+  return kind === renderCave_KIND.open || kind === renderCave_KIND.hole;
 }
 
 /** Calls `visit` for each cell within `reach` (world units, along the surface roughly) of `center`. */

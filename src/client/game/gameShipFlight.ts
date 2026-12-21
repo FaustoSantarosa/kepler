@@ -4,9 +4,12 @@
 // Devices (gameShipDevices, checked by gameShip): turning needs maneuvering and burns fuel, thrust needs propulsion,
 // J needs the warp drive.
 // Turning never changes the motion: speed changes only by thrust and gravity. Inside a body's reach gravity pulls the
-// ship and turns its nose away from the body's center. Warp: the nose's line meets a body's bounding sphere and the
-// battery is at least half full → 3 s loading (the ship brakes to a stop), 3 s jump (ease-out cubic) to the point a
-// gap short of that sphere, fixed when J was pressed; the whole battery is used. The sky clock stands still from
+// ship and turns its nose away from the body's center. Warp: the nose points within a fixed small angle of a body's
+// center (its aim disc: the same size on screen for every body, near or far; drawn as a hexagon contour) or its line
+// meets the body's bounding sphere, and the battery is at least half
+// full → 3 s loading (the ship brakes to a stop and turns its nose to the target), 3 s jump (ease-out cubic) to the
+// point a gap short of the bounding sphere (along the nose if its line meets the sphere, else toward the body's center),
+// fixed when J was pressed; the whole battery is used. The sky clock stands still from
 // second 2 to 4. Integers only (gameQuat); speeds in 1/64 z unit per tick (FINE) so weak far gravity still counts.
 import type { PeerProtocolHeader } from '../../shared/peerProtocol';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
@@ -33,6 +36,9 @@ export const gameShipFlight_TUNING = {
   /** Gravity's reach beyond the bounding sphere, and the warp's stop short of it (world units; gap < reach). */
   reachGap: 60,
   warpGap: 30,
+  /** The warp's aim disc: the nose within aimNum / aimDen (the tangent, 7/100 ≈ 4°) of a body's center. */
+  aimNum: 7,
+  aimDen: 100,
   /** Shortest warp worth doing (world units). */
   warpMin: 10,
   /** Ticks of loading, then of jumping (20 ticks = 1 s), and the sky's still ticks (from, to) counted from the press. */
@@ -40,6 +46,8 @@ export const gameShipFlight_TUNING = {
   warpJump: 60,
   freezeFrom: 40,
   freezeTo: 80,
+  /** Star trails (drawing only) end this many ticks before the jump does. */
+  trailsEndEarly: 20,
   /** Turning burns 1 fuel every this many ticks while a turn key is held (thrust burns 1 every tick). */
   turnFuelEvery: 4,
   /** Battery: full charge (ticks to refill from empty, +1 per tick while the reactor works). */
@@ -178,18 +186,75 @@ export function gameShipFlight_warpTarget(state: GameState): { body: number; poi
     const along = Math.trunc((lx * nose[0] + ly * nose[1] + lz * nose[2]) / ONE);
     if (along <= 0) continue;
     const miss2 = l2 - along * along;
-    if (miss2 > r * r) continue;
-    const hit = along - Math.floor(Math.sqrt(r * r - miss2));
-    const length = hit - T.warpGap * Z;
+    const l = Math.floor(Math.sqrt(l2));
+    const toCenter = miss2 > r * r; // the disc, not the sphere: go toward the body's center
+    if (toCenter && Math.floor(Math.sqrt(miss2)) * T.aimDen > along * T.aimNum) continue;
+    const length = (toCenter ? l - r : along - Math.floor(Math.sqrt(r * r - miss2))) - T.warpGap * Z;
     if (length < T.warpMin * Z || (best && length >= best.length)) continue;
+    const dir: GameQuatVec = toCenter ? [Math.trunc((lx * ONE) / l), Math.trunc((ly * ONE) / l), Math.trunc((lz * ONE) / l)] : nose;
     const point: GameQuatVec = [
-      h.shipX + Math.trunc((nose[0] * length) / ONE),
-      h.shipY + Math.trunc((nose[1] * length) / ONE),
-      h.shipZ + Math.trunc((nose[2] * length) / ONE),
+      h.shipX + Math.trunc((dir[0] * length) / ONE),
+      h.shipY + Math.trunc((dir[1] * length) / ONE),
+      h.shipZ + Math.trunc((dir[2] * length) / ONE),
     ];
     best = { body: body.index, point, length };
   }
   return best;
+}
+
+/** In a warp: the body it goes to (the one whose bounding sphere lies nearest its target point); -1 when not warping. */
+export function gameShipFlight_warpBody(state: GameState): number {
+  const h = state.header;
+  if (h.shipWarp <= 0) return -1;
+  const tick = gameState_skyTick(state);
+  let best = -1;
+  let bestGap = Infinity;
+  for (const body of state.system.bodies) {
+    if (h.destroyed & (1 << body.index)) continue;
+    const c = worldSystem_position(state.system, body.index, tick);
+    const gap = Math.floor(Math.sqrt((c[0] - h.shipWarpX) ** 2 + (c[1] - h.shipWarpY) ** 2 + (c[2] - h.shipWarpZ) ** 2)) - gameShipFlight_bound(body.kind, body.size);
+    if (gap < bestGap) {
+      bestGap = gap;
+      best = body.index;
+    }
+  }
+  return best;
+}
+
+/** In a warp, still loading (the ship brakes and turns; the jump and its star trails have not started). */
+export function gameShipFlight_warpLoading(h: PeerProtocolHeader): boolean {
+  return h.shipWarp > 0 && h.shipWarp - 1 < T.warpLoad;
+}
+
+/** Inside some body's gravity reach now (its pull turns the nose away from it), not warping. */
+export function gameShipFlight_pulled(state: GameState): boolean {
+  return gameShipFlight_puller(state) >= 0;
+}
+
+/** The body whose gravity holds the ship now (the nearest center when reaches overlap), -1 when none or warping. */
+export function gameShipFlight_puller(state: GameState): number {
+  const h = state.header;
+  if (h.shipMode !== 1 || h.shipWarp > 0) return -1;
+  const tick = gameState_skyTick(state);
+  let best = -1;
+  let bestD2 = Infinity;
+  for (const body of state.system.bodies) {
+    if (h.destroyed & (1 << body.index)) continue;
+    const p = worldSystem_position(state.system, body.index, tick);
+    const reach = gameShipFlight_reach(body.kind, body.size);
+    const d2 = (p[0] - h.shipX) ** 2 + (p[1] - h.shipY) ** 2 + (p[2] - h.shipZ) ** 2;
+    if (d2 <= reach * reach && d2 < bestD2) {
+      best = body.index;
+      bestD2 = d2;
+    }
+  }
+  return best;
+}
+
+/** In a warp, from the start of the jump (the view starts widening) to trailsEndEarly ticks before its end: star trails. */
+export function gameShipFlight_trails(h: PeerProtocolHeader): boolean {
+  const k = h.shipWarp - 1;
+  return h.shipWarp > 0 && k >= T.warpLoad && k < T.warpLoad + T.warpJump - T.trailsEndEarly;
 }
 
 /** The battery is charged enough for a warp. */
@@ -212,6 +277,7 @@ export function gameShipFlight_warpTick(h: PeerProtocolHeader): void {
   const k = h.shipWarp++; // ticks since the press, before this one
   if (k >= T.freezeFrom && k < T.freezeTo) h.skyFrozen++;
   if (k < T.warpLoad) {
+    gameShipFlight_orient(h, [h.shipWarpX - h.shipX, h.shipWarpY - h.shipY, h.shipWarpZ - h.shipZ]); // nose to the target
     const left = T.warpLoad - k; // the speed reaches 0 on the last loading tick
     h.shipVX -= Math.trunc(h.shipVX / left);
     h.shipVY -= Math.trunc(h.shipVY / left);

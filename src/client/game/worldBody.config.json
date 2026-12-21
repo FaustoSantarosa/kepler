@@ -1,0 +1,95 @@
+{
+  "planets": {
+    "coreRadius": [15, 90],
+    "groundRange": 40
+  },
+  "moons": {
+    "coreRadius": [10, 65],
+    "groundRange": 30
+  },
+  "core": {
+    "hydrogen": 100,
+    "nickel": 28,
+    "silicate": 14,
+    "divisor": 10,
+    "surfaceMaterials": 4,
+    "lavaIslandPercent": [5, 40]
+  },
+  "gravity": {
+    "steps": [130, 180, 260, 400]
+  },
+  "atmosphere": {
+    "minGravity": 150,
+    "fullGravity": 500,
+    "chanceAtMin": 20,
+    "height": [5, 40],
+    "heightScale": 3,
+    "heightLift": 40,
+    "densityDivisor": 3,
+    "nitrogen": 25,
+    "methane": 15,
+    "helium": 5,
+    "oxygen": 30,
+    "carbon": 45
+  },
+  "clouds": {
+    "altitude": 45,
+    "spread": 15,
+    "room": 12,
+    "lowest": 30
+  },
+  "habitable": {
+    "gravity": [180, 400],
+    "temperature": [0, 35]
+  },
+  "ocean": {
+    "minPressure": 300,
+    "fullPressure": 1200,
+    "chanceAtMin": 20,
+    "levelPercent": [5, 115],
+    "coreGap": 10,
+    "airGap": 5,
+    "depressions": [2, 7]
+  },
+  "caves": {
+    "margin": 40,
+    "holesRadius": 30,
+    "holeCells": [3, 10],
+    "pocketCells": [8, 60],
+    "joinRings": [1, 2],
+    "roundness": 6,
+    "roof": 40,
+    "stalactiteDepth": 48,
+    "floorNoise": 40,
+    "minClear": 170,
+    "floorBelowCore": 15,
+    "roofGap": 15,
+    "seaPercent": 50
+  },
+  "temperature": {
+    "starHeat": [-10, 15, 40, 65],
+    "coolPer100": 10,
+    "jitter": [-10, 10],
+    "pole": 60,
+    "lockHot": 80,
+    "lockCold": 90,
+    "dampPressure": 600,
+    "denseMean": 15,
+    "habitable": 18,
+    "hotCave": 120,
+    "caveInsulation": 70,
+    "shadowRing": 120
+  },
+  "freezing": {
+    "water": 0,
+    "ammonia": -8,
+    "methane": -16
+  },
+  "tides": {
+    "referenceGravity": 200,
+    "water": 100,
+    "ammonia": 90,
+    "methane": 95,
+    "lava": 30
+  }
+}

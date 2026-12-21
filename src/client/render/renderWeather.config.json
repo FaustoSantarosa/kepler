@@ -1,0 +1,14 @@
+{
+  "spread": 1.6,
+  "rainGrow": 1.35,
+  "densityDark": 0.35,
+  "rainDark": 0.6,
+  "darkCap": 0.82,
+  "ease": 1.5,
+  "dropsPerSize": 70,
+  "dropLength": 0.55,
+  "dropWidth": 0.025,
+  "dropSpeed": 9,
+  "rainColor": 10469580,
+  "rainOpacity": 0.45
+}

@@ -116,7 +116,7 @@ function gameStory_storm(state: GameState, minute: number): void {
 function gameStory_eruption(state: GameState, minute: number): void {
   const salt = state.here * 64; // each simulated planet rolls its own
   const doomed = state.header.doomBody === state.here;
-  if (state.planet.layers < 2 && !doomed) return;
+  if (!state.planet.caves && !doomed) return;
   const chance = gameStory_TUNING.eruptionChance * (doomed ? gameStory_TUNING.doomEruptions : 1);
   if (gameStory_roll(state, minute, 2 + salt) >= chance) return;
   const grid = state.grid;

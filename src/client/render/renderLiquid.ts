@@ -20,9 +20,19 @@ export interface RenderLiquidLook {
   /** Opacity at the shore and in the deep (0 clear … 1 solid). */
   opacityShallow: number;
   opacityDeep: number;
+  /** Cartoon depth: color and opacity in this many flat bands from shallow to deep (0 or 1 = smooth gradient). */
+  depthSteps: number;
+  /** 1 = the bands follow the depth only; 0 = also the look's slant (deeper-looking at grazing angles). */
+  depthFlat: number;
   /** Waves: height of the biggest, its length, speed (1 = as on Earth for that length), sharpness 0…1, heading. */
   waveHeight: number;
   waveLength: number;
+  /** Size of the whole wave field: multiplies height and length together (1 = as set). */
+  waveScale: number;
+  /** Cartoon wave caps: the top share of each crest (0 = none … 1 = whole wave) drawn flat and lighter, and how
+   * much lighter (0 = shallow color … 1 = white). */
+  waveCaps: number;
+  waveCapLight: number;
   waveSpeed: number;
   waveSteepness: number;
   waveDirection: number;
@@ -32,12 +42,18 @@ export interface RenderLiquidLook {
   rippleScale: number;
   rippleStrength: number;
   rippleSpeed: number;
+  /** Cartoon ripples: the sun's light on them in this many flat bands (0 or 1 = smooth). */
+  rippleSteps: number;
+  /** Ripples' fine detail: 0 = one smooth octave (round, defined shapes) … 1 = full noise (fine, ragged). */
+  rippleDetail: number;
   /** The whole surface flows (ripples, foam, crust ride it): units per second, heading. */
   flowSpeed: number;
   flowDirection: number;
   /** Sky reflection 0…1, how fast it grows at grazing angles (Fresnel power), sun glint strength and tightness. */
   reflection: number;
   fresnelPower: number;
+  /** Cartoon reflection: its amount and the sky's heights in it in this many flat bands, crisp glint (0 or 1 = smooth). */
+  reflectionSteps: number;
   specular: number;
   shininess: number;
   /** Foam, cartoon style (flat colors, crisp edges, drawn over everything). Primary foam: the solid band along the
@@ -45,12 +61,11 @@ export interface RenderLiquidLook {
   primaryFoamColor: string;
   primaryFoamWidth: number;
   primaryFoamGlow: number;
-  /** Secondary foam: the thin line washing in: color, line width, how much farther out it starts (travel), how far
-   * from the primary band it stops (0 = touching it), glow. Glowing foam has a halo, as lights do: its size and look are renderHalo's (renderHalo.config.json). */
+  /** Secondary foam: the thin line washing in: color, line width, how much farther out it starts (travel; it always
+   * lands stitched to the primary band's edge), glow. Glowing foam has a halo, as lights do: its size and look are renderHalo's (renderHalo.config.json). */
   secondaryFoamColor: string;
   secondaryFoamWidth: number;
   secondaryFoamGap: number;
-  secondaryFoamSeparation: number;
   secondaryFoamGlow: number;
   /** Size of the foam edges' wobble (bigger = finer); primary-foam blobs on wave crests. */
   foamScale: number;
@@ -70,8 +85,8 @@ export const renderLiquid_PRESETS = config as Record<string, RenderLiquidLook>;
 
 /** Seconds since start, shared by every liquid (advanced by renderLiquid_tick). */
 const time = { value: 0 };
-/** The tide, shared by every liquid: direction to the tide-locked moon (planet frame), bulge height (world units). */
-const tide = { uTideDir: { value: new THREE.Vector3(0, 1, 0) }, uTideHeight: { value: 0 } };
+/** The tide, shared by every liquid: up to 4 pullers (direction in the planet frame, bulge height in world units). */
+const tide = { uTideDirs: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 1, 0)) }, uTideHeights: { value: [0, 0, 0, 0] } };
 
 /** A material for a liquid (transparent; meshes need `aDepth`, see renderLiquid_geometry). */
 export function renderLiquid_material(look: RenderLiquidLook): THREE.ShaderMaterial {
@@ -79,7 +94,8 @@ export function renderLiquid_material(look: RenderLiquidLook): THREE.ShaderMater
     vertexShader: renderLiquidShader_VERTEX,
     fragmentShader: renderLiquidShader_FRAGMENT,
     // The sky's and halo's uniforms are shared objects: one renderSkyDome_update or renderHalo_setLook reaches every liquid.
-    uniforms: { ...renderSkyDome_uniforms, ...renderHalo_uniforms, ...tide, uTime: time },
+    // uTideResponse is each liquid's own: how strongly it answers the shared tide (1 = fully; lava little).
+    uniforms: { ...renderSkyDome_uniforms, ...renderHalo_uniforms, ...tide, uTideResponse: { value: 1 }, uTime: time },
     transparent: true,
   });
   renderLiquid_setLook(material, look);
@@ -107,8 +123,12 @@ export function renderLiquid_setLook(material: THREE.ShaderMaterial, look: Rende
   renderLiquid_num('uAbsorption', look.absorption);
   renderLiquid_num('uOpacityShallow', look.opacityShallow);
   renderLiquid_num('uOpacityDeep', look.opacityDeep);
-  renderLiquid_num('uWaveHeight', look.waveHeight);
-  renderLiquid_num('uWaveLength', look.waveLength);
+  renderLiquid_num('uDepthSteps', look.depthSteps ?? 0);
+  renderLiquid_num('uDepthFlat', look.depthFlat ?? 0);
+  // waveScale sizes the whole wave field: height and length together, same shape.
+  const waveScale = look.waveScale ?? 1;
+  renderLiquid_num('uWaveHeight', look.waveHeight * waveScale);
+  renderLiquid_num('uWaveLength', look.waveLength * waveScale);
   renderLiquid_num('uWaveSpeed', look.waveSpeed);
   renderLiquid_num('uWaveSteepness', look.waveSteepness);
   renderLiquid_num('uWaveDirection', rad(look.waveDirection));
@@ -118,13 +138,17 @@ export function renderLiquid_setLook(material: THREE.ShaderMaterial, look: Rende
   renderLiquid_num('uRippleSpeed', look.rippleSpeed);
   renderLiquid_num('uReflection', look.reflection);
   renderLiquid_num('uFresnelPower', look.fresnelPower);
+  renderLiquid_num('uReflectionSteps', look.reflectionSteps ?? 0);
+  renderLiquid_num('uRippleSteps', look.rippleSteps ?? 0);
+  renderLiquid_num('uRippleDetail', look.rippleDetail ?? 1);
+  renderLiquid_num('uWaveCaps', look.waveCaps ?? 0);
+  renderLiquid_num('uWaveCapLight', look.waveCapLight ?? 0.4);
   renderLiquid_num('uSpecular', look.specular);
   renderLiquid_num('uShininess', look.shininess);
   renderLiquid_num('uPrimaryFoamWidth', look.primaryFoamWidth);
   renderLiquid_num('uPrimaryFoamGlow', look.primaryFoamGlow);
   renderLiquid_num('uSecondaryFoamWidth', look.secondaryFoamWidth);
   renderLiquid_num('uSecondaryFoamGap', look.secondaryFoamGap);
-  renderLiquid_num('uSecondaryFoamSeparation', look.secondaryFoamSeparation ?? 0);
   renderLiquid_num('uSecondaryFoamGlow', look.secondaryFoamGlow);
   renderLiquid_num('uFoamScale', look.foamScale);
   renderLiquid_num('uFoamCrest', look.foamCrest);
@@ -199,12 +223,15 @@ export function renderLiquid_seaGeometry(directions: Float32Array, triangles: Ui
 }
 
 /**
- * Each frame: the tide (worldTide) every liquid follows. `dir`: unit direction from the planet's center to its
- * tide-locked moon, in the planet's frame; `height`: bulge height (world units); null = still.
+ * Each frame: the tide (worldTide) every liquid follows: each puller's unit direction from the planet's center, in
+ * the planet's frame, and its bulge height (world units, for a liquid answering fully). Empty = still.
  */
-export function renderLiquid_setTide(dir: [number, number, number] | null, height: number): void {
-  if (dir) tide.uTideDir.value.set(dir[0], dir[1], dir[2]).normalize();
-  tide.uTideHeight.value = dir ? height : 0;
+export function renderLiquid_setTide(pulls: readonly { dir: [number, number, number]; height: number }[]): void {
+  for (let i = 0; i < 4; i++) {
+    const pull = pulls[i];
+    if (pull) tide.uTideDirs.value[i].set(pull.dir[0], pull.dir[1], pull.dir[2]).normalize();
+    tide.uTideHeights.value[i] = pull ? pull.height : 0;
+  }
 }
 
 /** Each frame: moves every liquid's waves, ripples and flow. */

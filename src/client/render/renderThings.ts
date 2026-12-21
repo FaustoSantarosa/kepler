@@ -15,6 +15,7 @@ import type { RenderShapesLook } from './renderShapes';
 import { renderShapes_build } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_cellDirection } from './renderTerrain';
+import { type RenderThingsLift, renderThingsLift_flying, renderThingsLift_landing, renderThingsLift_start, renderThingsLift_step } from './renderThingsLift';
 
 export interface RenderThingsThing {
   id: number;
@@ -38,6 +39,7 @@ export interface RenderThingsThing {
   crouch?: number;
   /** Astronauts: off the ground (the camera's jump pose). */
   airborne?: boolean;
+  caveLamp?: boolean; // astronauts: last stood on a cave's ground: chest lamp on, day or night (renderActor)
   /** Disc lights: tank level 0..100, helmet comms damaged, jetpack firing (renderLights). */
   level?: number;
   broken?: boolean;
@@ -62,6 +64,8 @@ interface RenderThingsEntry {
   dirty: boolean;
   /** Still gliding or settling (things at rest are skipped). */
   active: boolean;
+  /** Take-off or landing: gliding between the ground and its flying pose (renderThingsLift); null when not. */
+  lift: RenderThingsLift | null;
 }
 
 /**
@@ -74,7 +78,6 @@ export type RenderThingsPlace = (system: THREE.Vector3, turn: THREE.Quaternion) 
 const BUMP_SECONDS = 0.3;
 const BUMP_REACH = 0.3;
 
-const LAYER_HEIGHT_UNITS = 256;
 /** Farther than this (world units) in one change is a teleport (respawn, carried away): jump, don't glide. */
 const TELEPORT = 4;
 
@@ -152,14 +155,17 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
       const moved = renderMotion_step(entry.motion, clock, dt, !flying, scratchPosition, scratchQuaternion);
       if (flying) {
         const shown = place(scratchPosition, scratchQuaternion);
+        renderThingsLift_flying(entry.thing.id, scratchPosition, scratchQuaternion, shown.position, dt);
         entry.object.position.copy(shown.position);
         entry.object.quaternion.copy(shown.quaternion);
-      } else if (moved || entry.dirty) {
+      } else if (moved || entry.dirty || entry.lift) {
         entry.object.position.copy(scratchPosition);
         entry.object.quaternion.copy(scratchQuaternion);
       }
-      entry.dirty ||= moved || flying;
-      entry.active = moved;
+      const lifting = !!entry.lift && !renderThingsLift_step(entry.lift, entry.object, dt); // the last step still moved it: dirty below
+      entry.dirty ||= moved || flying || !!entry.lift;
+      entry.active = moved || lifting;
+      if (!lifting) entry.lift = null;
       renderActor_update(entry.object, dt, (entry.thing.crouch ?? 0) / 100);
     }
   }
@@ -191,11 +197,14 @@ function renderThings_retarget(things: readonly RenderThingsThing[], place: Rend
         parent.add(object);
       }
       const start = target ?? { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
-      entry = { object, typeKey: thing.typeKey, seen: true, instanced, bump: null, thing, key, motion: renderMotion_create(start.position, start.quaternion, clock), flying, dirty: true, active: true };
+      const lift = !flying && thing.holder === 0 && place ? renderThingsLift_landing(thing.id, place) : null; // landed on another body
+      entry = { object, typeKey: thing.typeKey, seen: true, instanced, bump: null, thing, key, motion: renderMotion_create(start.position, start.quaternion, clock), flying, dirty: true, active: true, lift };
       object.position.copy(start.position);
       object.quaternion.copy(start.quaternion);
       entries.set(thing.id, entry);
     } else if (target && (entry.flying !== flying || entry.thing.holder !== 0)) {
+      const glide = entry.thing.holder === 0 && thing.holder === 0 && flying !== entry.flying;
+      entry.lift = glide ? renderThingsLift_start(entry.object, !flying, thing.id) : null; // took off: rise; landed: settle
       renderMotion_snap(entry.motion, target.position, target.quaternion, clock); // took off, landed, or was put down
       entry.dirty = entry.active = true;
     } else if (target) {
@@ -212,9 +221,8 @@ function renderThings_retarget(things: readonly RenderThingsThing[], place: Rend
     entry.thing = thing;
     entry.key = key;
     entry.flying = flying;
-    entry.object.userData.flying = flying;
-    entry.object.userData.crouch = (thing.crouch ?? 0) / 100; // read by renderCamera (duck pose)
-    entry.object.userData.airborne = !!thing.airborne; // read by renderCamera (jump pose)
+    // Read by renderCamera (duck / jump poses) and renderActor (chest lamp in caves).
+    Object.assign(entry.object.userData, { flying, crouch: (thing.crouch ?? 0) / 100, airborne: !!thing.airborne, caveLamp: !!thing.caveLamp });
     const dying = thing.maxHealth > 0 && thing.health === 0;
     const scale = dying && thing.typeKey === 'astronaut' ? 0.3 : dying ? 0.6 : 1;
     if (entry.object.scale.y !== scale && thing.holder === 0) {
@@ -274,7 +282,7 @@ export function renderThings_transform(thing: Pick<RenderThingsThing, 'cell' | '
   const left = new THREE.Vector3().crossVectors(up, t0);
   const forward = t0.multiplyScalar(Math.cos(angle)).addScaledVector(left, Math.sin(angle)).normalize();
   const xAxis = new THREE.Vector3().crossVectors(up, forward);
-  const radius = world.radius + ((thing.layer - 1) * LAYER_HEIGHT_UNITS + thing.z) * world.zUnitSize;
+  const radius = world.radius + thing.z * world.zUnitSize; // every layer's z is in the surface's frame (caves: below 0)
   return {
     position: up.clone().multiplyScalar(radius),
     quaternion: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, up, forward)),

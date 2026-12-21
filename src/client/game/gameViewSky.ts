@@ -4,6 +4,7 @@
 // worldSystem_position). Plain data, no rules.
 import type { GameState } from './gameState';
 import type { WorldSystem } from './worldSystem';
+import { worldSystem_tag } from './worldSystem';
 
 export interface GameViewSkyBody {
   index: number;
@@ -26,7 +27,8 @@ export interface GameViewSkyBody {
   size: number;
   color: number;
   isStar: boolean;
-  name: string;
+  /** worldSystem_tag: the body's kind sign and index (bodies have no names). */
+  label: string;
   /** Destroyed (exploded): not drawn. */
   gone: boolean;
 }
@@ -61,7 +63,7 @@ export function gameViewSky_fromSystem(system: WorldSystem, here: number, destro
       size: b.size,
       color: b.color,
       isStar: b.kind === 'star',
-      name: b.name,
+      label: worldSystem_tag(b),
       gone: !!(destroyed & (1 << b.index)),
     })),
   };

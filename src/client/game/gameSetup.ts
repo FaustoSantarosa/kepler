@@ -1,7 +1,9 @@
 // @file Starts a flight's state: the world base from the seed (ground, generated types) and, for a new flight, its things and crew.
 import type { PeerProtocolHeader } from '../../shared/peerProtocol';
 import type { GameState } from './gameState';
-import { gameState_create } from './gameState';
+import { gameState_create, gameState_groundAt, gameState_moveTo } from './gameState';
+import { hexGrid_ring } from './hexGrid';
+import { worldBodyGame_of } from './worldBodyGame';
 import { gameCrash_arrive, gameCrash_scarcity } from './gameCrash';
 import { gameWorld_addAstronaut, gameWorld_populate } from './gameWorld';
 import { gameShip_TUNING, gameShip_board, gameShip_find } from './gameShip';
@@ -21,7 +23,9 @@ export interface GameSetupPlayer {
 /** Everything that follows from the seed alone (never sent): the solar system, species (types), the landing planet's grid and ground. No things. */
 export function gameSetup_base(header: Pick<PeerProtocolHeader, 'seed' | 'difficulty'> & Partial<Pick<PeerProtocolHeader, 'planetBody'>>): GameState {
   const system = worldSystem_generate(header.seed);
-  const body = system.bodies[header.planetBody ? header.planetBody - 1 : system.landing] ?? system.bodies[system.landing];
+  const asked = header.planetBody ? system.bodies[header.planetBody - 1] : undefined;
+  // A sun is no place to stand: the landing planet instead.
+  const body = asked && asked.kind !== 'star' ? asked : system.bodies[system.landing];
   const state = gameState_create(header.seed, header.difficulty, body.size);
   state.header.planetBody = body.index + 1;
   state.system = system;
@@ -31,11 +35,14 @@ export function gameSetup_base(header: Pick<PeerProtocolHeader, 'seed' | 'diffic
   return state;
 }
 
-/** A brand-new flight: base + things + one astronaut per player (in seat order). */
-export function gameSetup_new(seed: number, difficulty: number, players: GameSetupPlayer[], crewName: string): GameState {
-  const state = gameSetup_base({ seed, difficulty });
+/**
+ * A brand-new flight: base + things + one astronaut per player (in seat order). `body` (test flag &body): start on that
+ * planet or moon (system index) instead of the landing planet; -1 = the landing planet.
+ */
+export function gameSetup_new(seed: number, difficulty: number, players: GameSetupPlayer[], crewName: string, body = -1): GameState {
+  const state = gameSetup_base({ seed, difficulty, planetBody: body >= 0 ? body + 1 : 0 });
   state.crewName = crewName;
-  state.header.visited = 1 << state.system.landing;
+  state.header.visited = 1 << (state.header.planetBody - 1);
   state.header.shipFuel = gameShip_TUNING.fuel;
   state.header.shipBattery = gameShipFlight_TUNING.battery;
   gameWorld_populate(state, gameCrash_scarcity(difficulty));
@@ -45,6 +52,27 @@ export function gameSetup_new(seed: number, difficulty: number, players: GameSet
   for (const player of players) gameWorld_addAstronaut(state, player.id, player.name);
   gameCrash_arrive(state);
   return state;
+}
+
+/**
+ * Test flag &cave: every crew astronaut starts on the rim of a hole of the planet's first cave system (walk in to
+ * fall into the cave). Nothing happens on a planet without caves.
+ */
+export function gameSetup_atCave(state: GameState): void {
+  const cave = state.cave;
+  const system = worldBodyGame_of(state.system, state.planet.bodyIndex)?.map.caves[0];
+  if (!cave || !system) return;
+  const hole = system.holes[0];
+  const rims = hexGrid_ring(state.grid, hole, 4).filter((c) => cave.rim[c]);
+  let i = 0;
+  for (const player of state.players.values()) {
+    const astro = state.things.get(player.thingId);
+    if (!astro || astro.holder !== 0 || rims.length === 0) continue;
+    const cell = rims[i++ % rims.length];
+    gameState_moveTo(state, astro, cell, 1);
+    astro.z = gameState_groundAt(state, 1, cell, astro.id);
+    astro.vz = 0;
+  }
 }
 
 /** Test flag &aboard: every crew astronaut starts in the ship (L takes off). */

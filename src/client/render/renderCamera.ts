@@ -1,7 +1,9 @@
-// @file Where the camera goes: behind the followed thing on a planet, behind the ship's nose in space, or an overview.
+// @file Where the camera goes: behind the followed thing on a planet, in space (renderCameraSpace), or an overview.
 //
 // On a planet the camera has a pose that eases between standing, ducked (lower, wider, looking up at the sky) and
-// in the air (higher, narrower, looking down at the ground). Every change is smoothed: the camera never jumps.
+// in the air (higher, narrower, looking down at the ground; in a cave the air takes the ducked pose instead, low and
+// looking up the shaft; standing on a cave's ground it is closer and wider than on the surface). Every change is
+// smoothed: the camera never jumps.
 // It is placed from the followed thing's drawn position (already smooth, renderMotion) and a heading that follows the
 // thing's facing through a critically damped spring, so turns swing around the astronaut at an even pace instead of
 // cutting across; only switching what it follows (landing, take-off, overview) eases the whole camera over.
@@ -11,7 +13,11 @@
 // just before that cell. That one rule keeps it out of the ground, rocks, trees and the ship, with a clear view.
 import * as THREE from 'three';
 import { config_CAMERA } from '../../shared/config';
-import { renderCells_at, renderCells_top } from './renderCells';
+import type { RenderCameraSpaceBody } from './renderCameraSpace';
+import { renderCameraSpace_leave, renderCameraSpace_place, renderCameraSpace_takeOff } from './renderCameraSpace';
+import { renderCameraLand_apply, renderCameraLand_begin, renderCameraLand_keep, renderCameraLand_share } from './renderCameraLand';
+import { renderCaveRoom_keep, renderCaveRoom_leave } from './renderCaveRoom';
+import { renderCells_at, renderCells_blocks, renderCells_ceiling, renderCells_inCaveLayer, renderCells_top } from './renderCells';
 
 /** A position and rotation in the scene (world space). */
 export interface RenderCameraPose {
@@ -19,12 +25,9 @@ export interface RenderCameraPose {
   quaternion: THREE.Quaternion;
 }
 
-/** Space view: where the camera sits relative to the ship (world units). */
-const spaceOffset = new THREE.Vector3(0, 4.5, -12);
-
 // Poses (standing, ducked, in the air) and how fast they ease: config_CAMERA.
-/** Duck and jump amounts now (0..1), smoothed. */
-const stance = { duck: 0, jump: 0 };
+/** Duck, jump and cave-ground amounts now (0..1), smoothed. */
+const stance = { duck: 0, jump: 0, cave: 0 };
 /** One cell, about (world units): the step when walking out from the astronaut to the camera. */
 const CELL_STEP = 0.5;
 /** The astronaut's head above its feet (world units): where the line of sight starts. */
@@ -68,56 +71,63 @@ export function renderCamera_setSpace(camera: THREE.PerspectiveCamera, space: bo
   camera.updateProjectionMatrix();
 }
 
-/** Warp: ticks of loading (the view narrows to WARP_NARROW of itself, linearly), then of the jump (eases back, ease-out cubic). */
-const WARP_LOAD = 60;
-const WARP_JUMP = 60;
-const WARP_NARROW = 0.25;
-/** The warp tick drawn now (runs on between game ticks, 20 a second; 0 = none). */
-let warpShown = 0;
+/** In space the view is this many times as wide as on the ground (the width seen at a distance, not the angle). */
+const SPACE_WIDE = 2;
+/** How fast the view widens or narrows when going to or from space (per s). */
+const WIDE_RATE = 2;
+/** 0 on the ground … 1 in space (widens the view). */
+let wide = 0;
 
 /**
- * Space view: behind the ship's tail and a little above, looking past its nose; "up" is the ship's back. The ship stays
- * put on screen; turns swing the camera softly round behind it (the ship shows turned for a moment). `warp` = ticks
- * into a warp from the game (0 = none): the field of view narrows while it loads and eases back during the jump.
+ * Space view (renderCameraSpace): behind the ship, the view twice as wide as on the ground; a warp narrows it to a
+ * quarter of the ground view's angle and eases it back; held by gravity with the nose away from the body, the camera
+ * swings round to face that body. `warp` = ticks into a warp (0 = none); `pulling` = the bodies when gravity holds the ship.
  */
-export function renderCamera_space(camera: THREE.PerspectiveCamera, ship: RenderCameraPose, blend: number, dt: number, warp: number): void {
-  renderCamera_ease(camera, 0, 0, dt);
-  warpShown = warp <= 0 ? 0 : Math.min(warp + 1, Math.max(warp, warpShown + dt * 20));
-  const k = Math.max(0, warpShown - 1);
-  const narrow = warpShown <= 0 ? 1
-    : k < WARP_LOAD ? 1 - (1 - WARP_NARROW) * (k / WARP_LOAD)
-    : WARP_NARROW + (1 - WARP_NARROW) * (1 - Math.pow(1 - Math.min(1, (k - WARP_LOAD) / WARP_JUMP), 3));
-  if (narrow < 1) {
-    camera.fov *= narrow;
-    camera.updateProjectionMatrix();
-  }
+export function renderCamera_space(
+  camera: THREE.PerspectiveCamera, ship: RenderCameraPose, blend: number, dt: number, warp: number, pulling: readonly RenderCameraSpaceBody[] | null,
+): void {
+  renderCamera_ease(camera, 0, 0, 0, dt, true);
   follow.target = null; // back on the ground the follow camera eases in from here
-  const nose = new THREE.Vector3(0, 1, 0).applyQuaternion(ship.quaternion);
-  const up = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion);
-  // Smooth only the offset from the ship: a fast ship never leaves the camera behind, turns still swing softly.
-  const desired = new THREE.Vector3().addScaledVector(nose, -12).addScaledVector(up, 4.5);
-  spaceOffset.lerp(desired, blend);
-  camera.position.copy(ship.position).add(spaceOffset);
-  camera.up.lerp(up, blend).normalize();
-  camera.lookAt(ship.position.clone().addScaledVector(nose, 30).addScaledVector(up, 3)); // ship in the lower half, the way ahead clear
+  renderCameraSpace_place(camera, ship, blend, dt, warp, pulling, renderCamera_mix('fov'));
+  renderCameraLand_keep(camera, ship); // for a landing next frame
 }
 
-/** Eases the duck/jump amounts toward their targets and sets the field of view from them. */
-function renderCamera_ease(camera: THREE.PerspectiveCamera, duck: number, jump: number, dt: number): void {
+/**
+ * 0 on the ground … 1 in space, eased along the take-off and landing moves (the same curve as the camera): drives
+ * fades between the two views (atmospheres, biota).
+ */
+export function renderCamera_spaceShare(space: boolean): number {
+  return space ? renderCameraSpace_takeOff() : 1 - renderCameraLand_share();
+}
+
+/** The space view's field of view (degrees) when not warping: the ground's standing view, SPACE_WIDE times as wide. */
+export const renderCamera_SPACE_FOV = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(config_CAMERA.stand.fov / 2)) * SPACE_WIDE));
+
+/** Eases the duck/jump/cave amounts (and the space view's width) toward their targets and sets the field of view from them. */
+function renderCamera_ease(camera: THREE.PerspectiveCamera, duck: number, jump: number, cave: number, dt: number, inSpace = false): void {
   const k = 1 - Math.exp(-config_CAMERA.poseRate * dt);
   stance.duck += (duck - stance.duck) * k;
   stance.jump += (jump - stance.jump) * k;
-  const fov = renderCamera_mix('fov');
+  stance.cave += (cave - stance.cave) * k;
+  wide += ((inSpace ? 1 : 0) - wide) * (1 - Math.exp(-WIDE_RATE * dt));
+  if (!inSpace) {
+    renderCameraSpace_leave();
+    wide = Math.max(wide, 1 - renderCameraLand_share()); // a landing narrows the view on the camera's own curve
+  } else wide = Math.min(wide, renderCameraSpace_takeOff()); // a take-off widens the view on the camera's own curve
+  const half = THREE.MathUtils.degToRad(renderCamera_mix('fov') / 2);
+  const fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(half) * (1 + (SPACE_WIDE - 1) * wide)));
   if (Math.abs(camera.fov - fov) > 0.01) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
   }
 }
 
-/** One pose value for the current duck/jump amounts. */
+/** One pose value for the current duck/jump/cave amounts: the cave-ground pose stands in for the standing one, duck
+ * and jump stay the same everywhere. */
 function renderCamera_mix(key: keyof typeof config_CAMERA.stand): number {
   const p = config_CAMERA;
-  return p.stand[key] + (p.duck[key] - p.stand[key]) * stance.duck + (p.jump[key] - p.stand[key]) * stance.jump;
+  const stand = p.stand[key] + (p.caveGround[key] - p.stand[key]) * stance.cave;
+  return stand + (p.duck[key] - stand) * stance.duck + (p.jump[key] - stand) * stance.jump;
 }
 
 /** Third-person camera behind and above the followed thing, "up" away from the planet; ducking and jumping change the pose. */
@@ -131,9 +141,15 @@ export function renderCamera_follow(
   radius: number,
   frame: THREE.Object3D,
 ): void {
-  const duck = target ? Math.min(1, Math.max(0, Number(target.userData.crouch) || 0)) : 0;
-  const jump = target?.userData.airborne ? 1 : 0;
-  renderCamera_ease(camera, duck, duck > 0 ? 0 : jump, dt);
+  const crouch = target ? Math.min(1, Math.max(0, Number(target.userData.crouch) || 0)) : 0;
+  const airborne = target?.userData.airborne ? 1 : 0;
+  // In a cave there is no sky to look down from: off the ground (jump, jetpack, fall) the camera takes the duck pose,
+  // low near the floor and looking up along the shaft. On the surface the air pose stays as it is.
+  const inCave = target ? renderCells_inCaveLayer() : false;
+  const caveAir = airborne && inCave;
+  const duck = caveAir ? Math.max(crouch, airborne) : crouch;
+  // Standing or walking on a cave's ground: closer and wider (config_CAMERA.caveGround).
+  renderCamera_ease(camera, duck, duck > 0 ? 0 : airborne, inCave && !airborne ? 1 : 0, dt);
   if (!target) {
     follow.target = null;
     const view = overview ?? { yaw: 0, pitch: 0, distance: radius * 4 };
@@ -160,6 +176,7 @@ export function renderCamera_follow(
     follow.settle = 1;
     follow.pull = 1;
     follow.ground = position.length();
+    renderCameraLand_begin(target, pose ?? target); // just landed: blend in from the space view
   } else {
     renderCamera_spring(follow.heading, follow.velocity, facing, c.headingRate, dt);
     follow.ground += (position.length() - follow.ground) * (1 - Math.exp(-c.heightRate * dt));
@@ -172,7 +189,9 @@ export function renderCamera_follow(
   const anchor = base.value.clone();
   up.copy(anchor).normalize();
   const forward = follow.heading.addScaledVector(up, -follow.heading.dot(up)).normalize();
-  const height = renderCamera_mix('height');
+  // In a cave the camera keeps under the ceiling over the astronaut, so its line of sight runs along the cave.
+  const caveRoof = renderCells_ceiling(renderCells_at(frame.worldToLocal(cellPoint.copy(anchor)))) - c.clearance;
+  const height = Math.max(0.3, Math.min(renderCamera_mix('height'), caveRoof - anchor.length()));
   const back = renderCamera_mix('back');
   // Walk out from the astronaut, cell by cell: the camera stops before the first cell that pokes above the line of sight.
   const headHeight = anchor.length() + HEAD;
@@ -182,17 +201,21 @@ export function renderCamera_follow(
     const at = Math.min(d, reach);
     const probe = anchor.clone().addScaledVector(forward, -at);
     const line = headHeight + (probe.length() + height - headHeight) * (at / reach);
-    if (renderCells_top(renderCells_at(frame.worldToLocal(cellPoint.copy(probe)))) > line + c.slack) break;
+    if (renderCells_blocks(renderCells_at(frame.worldToLocal(cellPoint.copy(probe))), line, c.slack)) break;
     distance = at;
   }
   const pull = distance / reach;
   follow.pull += (pull - follow.pull) * (1 - Math.exp(-(pull < follow.pull ? c.pullInRate : c.pullOutRate) * dt));
   const spot = anchor.clone().addScaledVector(forward, -back * follow.pull);
-  const top = renderCells_top(renderCells_at(frame.worldToLocal(cellPoint.copy(spot)))) + c.clearance;
+  const spotCell = renderCells_at(frame.worldToLocal(cellPoint.copy(spot)));
+  const top = renderCells_top(spotCell) + c.clearance;
+  // In a cave: never above the ceiling over the camera or over the astronaut.
+  const roof = Math.min(renderCells_ceiling(spotCell), renderCells_ceiling(renderCells_at(frame.worldToLocal(cellPoint.copy(anchor))))) - c.clearance;
   // Height: the pose's height over the smoothed ground, never below the top of the cell it stands in; rises fast, sinks slowly.
   const wantedHeight = Math.max(spot.length() + height, top);
   if (fresh) follow.height = wantedHeight;
   else follow.height += (wantedHeight - follow.height) * (1 - Math.exp(-(wantedHeight > follow.height ? c.liftRate : c.dropRate) * dt));
+  if (follow.height > roof) follow.height = Math.max(top, roof);
   if (follow.height < top) follow.height = top; // never inside the ground
   // The camera's place and its look point, as offsets from the anchor, each through its own spring: every change of
   // pose, turn or pull glides in.
@@ -206,7 +229,15 @@ export function renderCamera_follow(
     renderCamera_spring(look.value, look.velocity, wantedLook, c.lookRate, dt);
   }
   const desired = renderCamera_clear(anchor, up, offset.value, headHeight, fresh, dt, frame);
+  if (desired.length() > roof) desired.setLength(Math.max(top, roof));
   if (desired.length() < top) desired.setLength(top); // never inside the ground
+  // In a cave: clear of the drawn rock too, which stands out between the cells' centers.
+  if (renderCells_inCaveLayer()) renderCaveRoom_keep(position.clone().addScaledVector(up, HEAD), desired, frame, c.pullOutRate, dt);
+  else renderCaveRoom_leave();
+  if (renderCameraLand_apply(camera, position, desired, anchor.clone().add(look.value), up, dt)) {
+    follow.settle = 0;
+    return;
+  }
   const ease = follow.settle > 0 ? blend : 1;
   follow.settle = Math.max(0, follow.settle - dt * 1.5);
   camera.position.lerp(desired, ease);
@@ -233,7 +264,7 @@ function renderCamera_clear(anchor: THREE.Vector3, up: THREE.Vector3, offsetNow:
       const at = Math.min(d, reach);
       const probe = anchor.clone().addScaledVector(out, at);
       const line = headHeight + (cameraHeight - headHeight) * (at / reach);
-      if (renderCells_top(renderCells_at(frame.worldToLocal(cellPoint.copy(probe)))) > line + c.slack) break;
+      if (renderCells_blocks(renderCells_at(frame.worldToLocal(cellPoint.copy(probe))), line, c.slack)) break;
       distance = at;
     }
     free = distance / reach;

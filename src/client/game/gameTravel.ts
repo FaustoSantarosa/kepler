@@ -7,6 +7,7 @@ import { gameState_groundAt, gameState_moveTo, gameState_reindex, gameState_skyT
 import { gamePlanets_enter } from './gamePlanets';
 import { gameCrash_scarcity } from './gameCrash';
 import { gameWorld_populate, gameWorld_underSea } from './gameWorld';
+import { gameCave_opening } from './gameCave';
 import { hexGrid_nearestCell, hexGrid_ring } from './hexGrid';
 import { lifePlace_populate } from './lifePlace';
 import { gameColony_populate } from './gameColony';
@@ -28,7 +29,8 @@ export function gameTravel_land(state: GameState, ship: GameStateThing, body: nu
   else gamePlanets_enter(state, body + 1);
   const [lx, ly, lz] = worldSystemFrame_toBody(state.system.bodies[body], worldSystem_spin(state.system, body, gameState_skyTick(state)), rel);
   let cell = hexGrid_nearestCell(state.grid, lx, ly, lz);
-  const dry = hexGrid_ring(state.grid, cell, 4).find((c) => !gameWorld_underSea(state, c));
+  const near = hexGrid_ring(state.grid, cell, 4).filter((c) => !gameWorld_underSea(state, c) && !gameCave_opening(state, c));
+  const dry = near.find((c) => !hexGrid_ring(state.grid, c, 2).some((r) => gameCave_opening(state, r))) ?? near[0]; // clear of cave holes when it can
   if (dry !== undefined) cell = dry; // ships float badly: prefer the nearest dry cell
   gameState_moveTo(state, ship, cell);
   ship.z = gameState_groundAt(state, 1, cell, ship.id);

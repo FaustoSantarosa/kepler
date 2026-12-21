@@ -4,11 +4,11 @@
 // Needs per vertex `aDepth`, the liquid's depth over the ground there (renderLiquid_geometry); below 0 the surface is cut
 // away, so the shore follows the ground exactly. Reflections use the dome's sky (renderSkyDome_GLSL, shared uniforms).
 // With SPHERE defined it covers a whole planet (renderLiquid_seaGeometry): up is away from the planet's center, the
-// tide (uTideDir, uTideHeight) lifts and lowers it, waves run over the sphere, and ripples, foam and crust are drawn in
+// tide (uTideDirs, uTideHeights, uTideResponse) lifts and lowers it, waves run over the sphere, and ripples, foam and crust are drawn in
 // two of three planet-frame charts blended by the normal, so their patterns wrap round with no seam.
 import { renderHalo_GLSL } from './renderHalo';
 import { renderLiquidFoam_GLSL } from './renderLiquidFoam';
-import { renderLiquidSphere_VERTEX_MAIN } from './renderLiquidSphere';
+import { renderLiquidSphere_FRAGMENT_SHADE, renderLiquidSphere_VERTEX_MAIN } from './renderLiquidSphere';
 import { renderSkyDome_GLSL } from './renderSkyDome';
 
 const NOISE = /* glsl */ `
@@ -58,8 +58,9 @@ uniform float uWaveSpeed;
 uniform float uWaveSteepness;
 uniform float uWaveDirection;
 uniform float uShoreCalm;
-uniform vec3 uTideDir;
-uniform float uTideHeight;
+uniform vec3 uTideDirs[4];
+uniform float uTideHeights[4];
+uniform float uTideResponse;
 attribute float aDepth;
 varying vec3 vWorld;
 varying vec3 vNormal;
@@ -71,6 +72,10 @@ varying vec3 vUp;
 varying vec3 vAxisX;
 varying vec3 vAxisY;
 varying vec3 vAxisZ;
+#ifdef CAVE
+attribute float aOpen;
+varying float vOpen;
+#endif
 
 // One Gerstner wave (GPU Gems 1, ch. 1): adds its offset and its share of the normal.
 void liquid_wave(float angle, float len, float amp, vec2 p, inout vec3 offset, inout vec3 normal) {
@@ -136,6 +141,11 @@ uniform float uTime;
 uniform vec3 uShallowColor;
 uniform vec3 uDeepColor;
 uniform float uAbsorption;
+uniform float uDepthSteps;
+uniform float uDepthFlat;
+uniform float uReflectionSteps;
+uniform float uRippleSteps;
+uniform float uRippleDetail;
 uniform float uOpacityShallow;
 uniform float uOpacityDeep;
 uniform float uRippleScale;
@@ -162,19 +172,18 @@ varying vec3 vUp;
 varying vec3 vAxisX;
 varying vec3 vAxisY;
 varying vec3 vAxisZ;
-
-// A step with an edge one pixel soft: crisp at any distance, no jagged stairs.
-float liquid_step(float edge, float x) {
-  float w = fwidth(x) * 0.75;
-  return smoothstep(edge - w, edge + w, x);
-}
+#ifdef CAVE
+varying float vOpen;
+#endif
 
 ${renderLiquidFoam_GLSL}
 
-// Two layers of noise sliding different ways: small ripples on top of the waves.
+// Small ripples on the waves: two noise layers sliding apart, uRippleDetail 0 = smooth round shapes … 1 = fine fbm.
 float liquid_ripples(vec2 p) {
   float t = uTime * uRippleSpeed;
-  return liquid_fbm(p * uRippleScale + vec2(t, t * 0.4)) * 0.6 + liquid_fbm(p * uRippleScale * 1.9 - vec2(t * 0.3, t * 0.9)) * 0.4;
+  vec2 a = p * uRippleScale + vec2(t, t * 0.4), b = p * uRippleScale * 1.9 - vec2(t * 0.3, t * 0.9);
+  float soft = uRippleDetail < 1.0 ? liquid_noise(a) * 0.6 + liquid_noise(b) * 0.4 : 0.0;
+  return uRippleDetail > 0.0 ? mix(soft, liquid_fbm(a) * 0.6 + liquid_fbm(b) * 0.4, uRippleDetail) : soft;
 }
 
 // The surface's color at a point of a flat chart: local its coordinates, axisU / axisV the world directions the
@@ -189,6 +198,11 @@ vec4 liquid_shade(vec2 local, vec3 axisU, vec3 axisV) {
   vec3 sun = normalize(uSkySun);
   vec3 v = normalize(cameraPosition - vWorld);
   float d = uSkyDaylight;
+#ifdef CAVE
+  float open = vOpen; // daylight reaching this spot of the cave (renderCaveLight)
+#else
+  float open = 1.0;
+#endif
 
   // Ripple normal from the noise's slope.
   float e = 0.06 / max(uRippleScale, 0.05);
@@ -198,12 +212,14 @@ vec4 liquid_shade(vec2 local, vec3 axisU, vec3 axisV) {
   vec3 n = normalize(vNormal - (axisU * rx + axisV * rz) / e * uRippleStrength * 0.1);
   // Light as renderLight: sun dimmed by its height, sky fill from overhead.
   vec3 sky = renderSkyDome_color(up);
-  vec3 ambient = (0.3 + 0.65 * d) * mix(vec3(0.55), sky, 0.5);
-  vec3 sunLight = uSkyGlow * (0.05 + 2.3 * d) * max(dot(n, sun), 0.0) / 3.1416;
+  vec3 ambient = (0.3 + 0.65 * d) * mix(vec3(0.55), sky, 0.5) * mix(0.12, 1.0, open);
+  // Cartoon (uRippleSteps ≥ 2): the sun's light on the rippled surface in flat bands, so ripples read as flat patches.
+  vec3 sunLight = open * uSkyGlow * (0.05 + 2.3 * d) * liquid_bands(max(dot(n, sun), 0.0), uRippleSteps) / 3.1416;
 
-  // Depth: the deeper (and the more slanted the look through it), the darker and less see-through.
-  float path = vDepth / max(dot(v, up), 0.2);
-  float k = 1.0 - exp(-path / max(uAbsorption, 0.01));
+  // Depth: the deeper (and, unless uDepthFlat, the more slanted the look through it), the darker and less see-through.
+  // Cartoon: in uDepthSteps flat bands.
+  float path = uDepthFlat > 0.5 ? vDepth : vDepth / max(dot(v, up), 0.2);
+  float k = liquid_bands(1.0 - exp(-path / max(uAbsorption, 0.01)), uDepthSteps);
   vec3 color = mix(uShallowColor, uDeepColor, k) * (ambient + sunLight);
   float alpha = mix(uOpacityShallow, uOpacityDeep, k);
 
@@ -223,13 +239,24 @@ vec4 liquid_shade(vec2 local, vec3 axisU, vec3 axisV) {
   vec3 r = reflect(-v, n);
   if (dot(r, up) < 0.0) r -= 2.0 * dot(r, up) * up;
   float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), uFresnelPower);
-  float reflected = clamp(fresnel * uReflection, 0.0, 1.0) * shine;
-  color = mix(color, renderSkyDome_color(r), reflected);
+  // Cartoon (uReflectionSteps ≥ 2): the amount in flat bands, the sky seen at stepped heights, a crisp glint.
+  float reflected = liquid_bands(clamp(fresnel * uReflection, 0.0, 1.0), uReflectionSteps) * shine;
+  if (uReflectionSteps >= 2.0) {
+    float h = dot(r, up);
+    vec3 side = r - up * h;
+    float hs = liquid_bands(h, uReflectionSteps);
+    r = normalize(normalize(side + up * 0.0001) * sqrt(max(1.0 - hs * hs, 0.0)) + up * hs);
+  }
+  color = mix(color, renderSkyDome_color(r) * open, reflected);
   alpha = mix(alpha, 1.0, reflected);
-  float glint = pow(max(dot(n, normalize(sun + v)), 0.0), uShininess) * uSpecular * smoothstep(-0.05, 0.1, dot(sun, up)) * shine;
+  float glint = pow(max(dot(n, normalize(sun + v)), 0.0), uShininess) * uSpecular * smoothstep(-0.05, 0.1, dot(sun, up)) * shine * open;
+  if (uReflectionSteps >= 2.0) glint = liquid_step(0.5, glint) * min(uSpecular, 1.0) * open;
   color += uSkyGlow * glint;
   alpha = min(1.0, alpha + glint);
 
+  float cap = liquid_cap(vCrest) * shine; // wave caps (cartoon): flat, lighter, crisp-edged crests
+  color = mix(color, mix(uShallowColor, vec3(1.0), uWaveCapLight) * (ambient + sunLight), cap);
+  alpha = mix(alpha, max(alpha, uOpacityDeep), cap);
   color = mix(color, uCrustColor * (ambient + sunLight), crust);
   alpha = mix(alpha, 1.0, crust);
 
@@ -260,21 +287,7 @@ void main() {
 #endif
   if (vDepth < 0.0) discard;
 #ifdef SPHERE
-  // The two planet-frame charts the normal leans on most, blended (the third's share is negligible but at 8 corners).
-  vec3 w = pow(abs(normalize(vPlanet)), vec3(8.0));
-  bool xMost = w.x >= w.y && w.x >= w.z;
-  bool yMost = !xMost && w.y >= w.z;
-  bool xNext = !xMost && (yMost ? w.x >= w.z : w.x >= w.y);
-  bool yNext = !yMost && !xNext && (xMost ? w.y >= w.z : true);
-  float w1 = xMost ? w.x : yMost ? w.y : w.z;
-  float w2 = xNext ? w.x : yNext ? w.y : w.z;
-  vec2 c1 = xMost ? vPlanet.yz : yMost ? vPlanet.zx : vPlanet.xy;
-  vec2 c2 = xNext ? vPlanet.yz : yNext ? vPlanet.zx : vPlanet.xy;
-  vec3 u1 = xMost ? vAxisY : yMost ? vAxisZ : vAxisX;
-  vec3 v1 = xMost ? vAxisZ : yMost ? vAxisX : vAxisY;
-  vec3 u2 = xNext ? vAxisY : yNext ? vAxisZ : vAxisX;
-  vec3 v2 = xNext ? vAxisZ : yNext ? vAxisX : vAxisY;
-  vec4 shade = (liquid_shade(c1, u1, v1) * w1 + liquid_shade(c2, u2, v2) * w2) / max(w1 + w2, 1e-6);
+${renderLiquidSphere_FRAGMENT_SHADE}
 #else
   vec4 shade = liquid_shade(vLocal, vAxisX, vAxisZ);
 #endif

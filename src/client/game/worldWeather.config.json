@@ -1,0 +1,21 @@
+{
+  "stepTicks": 10,
+  "warmSteps": 600,
+  "strengthPerDegree": 40,
+  "lockedStrength": 100,
+  "wobble": [0, 60],
+  "wobbleDegrees": 40,
+  "periodSteps": [30, 240],
+  "evaporation": [4, 24],
+  "dryPercent": 25,
+  "maxClouds": 64,
+  "size": [70, 260],
+  "formSteps": 30,
+  "fadeSteps": 30,
+  "lifeSteps": [150, 450],
+  "rainSteps": [80, 240],
+  "speed": 60,
+  "rainSpeed": 35,
+  "densityReach": 600,
+  "rainDensity": 420
+}

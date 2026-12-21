@@ -10,14 +10,22 @@ import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRa
 import type { LifeSpeciesDef } from './lifeSpecies';
 import { lifeSpecies_TUNING } from './lifeSpecies';
 import { gameWorld_alwaysUnderSea } from './gameWorld';
-import { worldTide_seaLevel } from './worldTide';
+import { gameCave_LAYER, gameCave_ceilingAt, gameCave_opening, gameCave_rock, gameCave_terrainAt } from './gameCave';
+import { gameLiquid_at } from './gameLiquid';
+import { worldCave_KIND } from './worldCave';
 import { hexGrid_ring } from './hexGrid';
+import { worldBodyGame_of } from './worldBodyGame';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
 /** Normal planet size the populations are given for (subdivision 20 = 4002 cells). */
 const NORMAL_CELLS = 4002;
 /** Height above the ground flyers keep (z units). */
-export const lifePlace_FLY_HEIGHT = 120;
+const FLY_HEIGHT = 120;
+/** Cave life: this many times the surface's density (caves are small), where the air and the climate suit. */
+const CAVE_DENSITY = 3;
+const CAVE_TEMPERATURE = [-20, 45];
+/** Least liquid over a cave's floor for sea life (z units). */
+const CAVE_SEA_DEPTH = 30;
 
 export function lifePlace_populate(state: GameState): void {
   const landing = state.planet.bodyIndex;
@@ -29,7 +37,7 @@ export function lifePlace_populate(state: GameState): void {
     const visiting = !home && species.visits.includes(landing);
     if (!home && !visiting) continue;
     const count = home ? Math.max(1, Math.floor((species.population * state.grid.cellCount) / NORMAL_CELLS)) : lifeSpecies_TUNING.visitorsPerPlanet;
-    const homeAir = state.system.bodies[species.home]?.air;
+    const homeAir = worldBodyGame_of(state.system, species.home)?.air;
     const suited = visiting && homeAir !== state.planet.air ? 1 : 0;
     let placed = 0;
     for (let attempt = 0; attempt < count * 6 && placed < count; attempt++) {
@@ -44,22 +52,59 @@ export function lifePlace_populate(state: GameState): void {
       placed++;
     }
   }
+  lifePlace_caves(state, landing);
 }
 
-/** Whether the species can live in that cell (sea life under water even at low tide, land life elsewhere). */
-export function lifePlace_fits(state: GameState, species: LifeSpeciesDef, cell: number): boolean {
+/** Home species in the cave systems that hold the planet's own air (what they breathe outside) at a mild temperature. */
+function lifePlace_caves(state: GameState, landing: number): void {
+  const cave = state.cave;
+  if (!cave || state.planet.air === 'none') return;
+  let serial = 90000;
+  state.planet.caveZones.forEach((zone, id) => {
+    if (zone.air !== state.planet.air || zone.temperature < CAVE_TEMPERATURE[0] || zone.temperature > CAVE_TEMPERATURE[1]) return;
+    const cells: number[] = [];
+    for (let c = 0; c < state.grid.cellCount; c++) if (cave.system[c] === id && cave.kind[c] === worldCave_KIND.open) cells.push(c);
+    for (const species of state.species) {
+      if (species.home !== landing) continue;
+      const fits = cells.filter((c) => lifePlace_fits(state, species, c, gameCave_LAYER));
+      const count = Math.floor((species.population * CAVE_DENSITY * fits.length) / NORMAL_CELLS);
+      for (let i = 0; i < count; i++) {
+        serial++;
+        const cell = fits[gameRandom_below(fits.length, state.header.seed, 0, serial, gameRandom_PURPOSE.spawn)];
+        if (!gameState_blocked(state, gameCave_LAYER, cell, 0)) lifePlace_spawn(state, species, cell, serial, gameCave_LAYER);
+      }
+    }
+  });
+}
+
+/** Whether the species can live in that cell (sea life under water even at low tide, land life elsewhere; never over a cave's hole;
+ * in a cave by its own liquid, under a high enough roof). */
+export function lifePlace_fits(state: GameState, species: LifeSpeciesDef, cell: number, layer = 1): boolean {
+  if (layer === gameCave_LAYER) {
+    if (gameCave_rock(state, layer, cell)) return false;
+    const floor = gameCave_terrainAt(state, layer, cell);
+    if (gameCave_ceilingAt(state, layer, cell) - floor < thingTypes_get(thingTypes_id(species.typeKey)).height) return false;
+    const liquid = gameLiquid_at(state, layer, cell);
+    return species.habitat === 'sea' ? !!liquid && liquid.kind === state.planet.liquid && liquid.level - floor >= CAVE_SEA_DEPTH : !liquid;
+  }
+  if (gameCave_opening(state, cell)) return false;
   const wet = gameWorld_alwaysUnderSea(state, cell);
   return species.habitat === 'sea' ? wet : !wet;
 }
 
+/** How high a flyer hovers over a cell's ground there: its usual height, or just under a cave's roof. */
+export function lifePlace_hoverZ(state: GameState, thing: GameStateThing, ground: number): number {
+  return Math.max(ground, Math.min(ground + FLY_HEIGHT, gameCave_ceilingAt(state, thing.layer, thing.cell) - thingTypes_get(thing.type).height));
+}
+
 /** One new individual of a species in a cell (also used for births and spreading). */
-export function lifePlace_spawn(state: GameState, species: LifeSpeciesDef, cell: number, salt: number): GameStateThing | null {
+export function lifePlace_spawn(state: GameState, species: LifeSpeciesDef, cell: number, salt: number, layer = 1): GameStateThing | null {
   const seed = state.header.seed;
   const tick = state.header.tick;
   const facing = gameRandom_below(12, seed, tick, salt, gameRandom_PURPOSE.worldKind) * 2;
-  const thing = gameState_spawn(state, thingTypes_id(species.typeKey), cell, { facing });
-  if (species.habitat === 'sea') thing.z = Math.max(thing.z, worldTide_seaLevel(state, cell) - 40);
-  if (species.habitat === 'air') thing.z += lifePlace_FLY_HEIGHT;
+  const thing = gameState_spawn(state, thingTypes_id(species.typeKey), cell, { facing, layer });
+  if (species.habitat === 'sea') thing.z = Math.max(thing.z, (gameLiquid_at(state, layer, cell)?.level ?? thing.z) - 40);
+  if (species.habitat === 'air') thing.z = lifePlace_hoverZ(state, thing, thing.z);
   if (thing.z > config_Z_UNITS_PER_LAYER - 64) {
     gameState_remove(state, thing.id);
     return null;
