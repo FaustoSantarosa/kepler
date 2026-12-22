@@ -26,9 +26,29 @@ export function worldSystemSuns_count(rng: WorldSystemRng, config: WorldSystemCo
   return 1;
 }
 
-/** A companion sun: its own kind, color and (smaller) size. The caller sets its index. */
-export function worldSystemSuns_companion(rng: WorldSystemRng, config: WorldSystemConfig, blank: WorldSystemBody): WorldSystemBody {
-  const hue = rng.pick(4);
+/**
+ * The kinds a new sun may take (notes WORLD.md §12): every earlier sun blocks the kinds less than `colorGap` steps from its
+ * own. When nothing is left, the kinds farthest from the earlier suns.
+ */
+export function worldSystemSuns_hues(taken: readonly number[], config: WorldSystemConfig): number[] {
+  const gap = config.suns.colorGap ?? 1;
+  const worldSystemSuns_distance = (h: number) => Math.min(...taken.map((t) => Math.abs(h - t)), 99);
+  const all = [0, 1, 2, 3];
+  const open = all.filter((h) => worldSystemSuns_distance(h) >= gap);
+  if (open.length > 0) return open;
+  const best = Math.max(...all.map(worldSystemSuns_distance));
+  return all.filter((h) => worldSystemSuns_distance(h) === best);
+}
+
+/** A sun kind's color index from its color. */
+export function worldSystemSuns_hueOf(sun: WorldSystemBody): number {
+  return Math.max(0, worldSystemSuns_COLORS.indexOf(sun.color));
+}
+
+/** A companion sun: its own kind (narrowed away from the earlier suns' kinds), color and (smaller) size. The caller sets its index. */
+export function worldSystemSuns_companion(rng: WorldSystemRng, config: WorldSystemConfig, blank: WorldSystemBody, taken: readonly number[]): WorldSystemBody {
+  const hues = worldSystemSuns_hues(taken, config);
+  const hue = hues[rng.pick(hues.length)];
   const [min, max] = config.suns.companionSizePercent;
   const size = Math.max(12, Math.floor((worldSystemSuns_baseSize(hue) * rng.range(min, max)) / 100));
   return { ...blank, kind: 'star', parent: -1, size, color: worldSystemSuns_COLORS[hue], temperature: 3000 + hue * 2000 };

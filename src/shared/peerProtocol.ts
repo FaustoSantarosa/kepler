@@ -9,6 +9,7 @@
 // To add a field: append it to the matching *_FIELDS list (old saves fill it with 0). To add a message: extend the unions.
 import type { ByteBufferReader, ByteBufferWriter } from './byteBuffer';
 import {
+  byteBuffer_atEnd,
   byteBuffer_done,
   byteBuffer_readInt,
   byteBuffer_reader,
@@ -29,10 +30,14 @@ export type PeerProtocolKeyName = keyof typeof peerProtocol_KEY;
 export const peerProtocol_THING_FIELDS = [
   'id', 'type', 'body', 'layer', 'cell', 'z', 'vz', 'facing', 'health', 'holder', 'slot', 'prevOwner', 'value', 'cooldown', 'turnCooldown', 'parity', 'flight', 'thrower', 'species',
   'hunger', 'relation', 'action', 'target', 'turnSide', 'following', 'push',
+  'tired', 'asleep', 'pack',
 ] as const;
 /**
  * A thing: anything in the world. `holder` = id of the thing holding it (0 = lying in the world).
- * Life (intelligence >= 2): hunger 0..100, relation to the crew 0..14 (7 neutral), action = lifeBrain_ACTION, target = thing id.
+ * Life: hunger 0..100, relation = its temperament toward the crew 0..14 (7 neutral; what it learned is in the opinions),
+ * action = lifeMind_ACTION, target = thing id, pack = its pack's number (0 = alone).
+ * tired 0 (rested) … 3600 (falls asleep), asleep = 1 while it sleeps (lifeSleep).
+ * An egg: species = its species' group, value = the tick it hatches. An NPC crew mate: value = its name (gameCrew).
  * species = 1 for a visitor wearing a suit.
  * Walkers: turnSide = side of the last turn (1 left, -1 right, 0 never turned = left), the side a bump turns to;
  * following = hops left walking straight along an obstacle (life) before heading for the target again.
@@ -53,6 +58,10 @@ export const peerProtocol_SUIT_FIELDS = [
  * recent walk directions averaged (x forward, y left, 16384 = 1), hops = hops walked (picks the next hop's ticks).
  */
 export type PeerProtocolSuit = Record<(typeof peerProtocol_SUIT_FIELDS)[number], number>;
+
+/** What a thing or a pack (`who`: thing id or pack number) learned to think of a group (`toward`): `value` −7…+7 (lifeOpinion). Keyframe only. */
+export const peerProtocol_OPINION_FIELDS = ['who', 'toward', 'value'] as const;
+export type PeerProtocolOpinion = Record<(typeof peerProtocol_OPINION_FIELDS)[number], number>;
 
 export const peerProtocol_HEADER_FIELDS = [
   'tick', 'seed', 'nextId', 'difficulty', 'paused', 'gameOver', 'deadThingId', 'activeTicks', 'crashSeverity',
@@ -103,6 +112,7 @@ export interface PeerProtocolKeyframe {
   players: PeerProtocolPlayer[];
   things: PeerProtocolThing[];
   suits: PeerProtocolSuit[];
+  opinions: PeerProtocolOpinion[];
 }
 
 export interface PeerProtocolMotion {
@@ -141,6 +151,7 @@ export function peerProtocol_encode(message: PeerProtocolHostMessage | PeerProto
       }
       peerProtocol_writeList(w, message.things, peerProtocol_THING_FIELDS);
       peerProtocol_writeList(w, message.suits, peerProtocol_SUIT_FIELDS);
+      peerProtocol_writeList(w, message.opinions, peerProtocol_OPINION_FIELDS);
       break;
     case 'motion':
       peerProtocol_writeList(w, [message.header], peerProtocol_HEADER_FIELDS);
@@ -175,7 +186,8 @@ export function peerProtocol_decode(bytes: Uint8Array): PeerProtocolHostMessage 
       }
       const things = peerProtocol_readList(r, peerProtocol_THING_FIELDS);
       const suits = peerProtocol_readList(r, peerProtocol_SUIT_FIELDS);
-      return { t: 'keyframe', header, crewName, players, things, suits };
+      const opinions = byteBuffer_atEnd(r) ? [] : peerProtocol_readList(r, peerProtocol_OPINION_FIELDS); // older saves end here
+      return { t: 'keyframe', header, crewName, players, things, suits, opinions };
     }
     if (kind === KIND.motion) {
       const header = peerProtocol_readList(r, peerProtocol_HEADER_FIELDS)[0] ?? peerProtocol_blank(peerProtocol_HEADER_FIELDS);

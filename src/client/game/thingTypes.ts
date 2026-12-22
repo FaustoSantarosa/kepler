@@ -8,8 +8,10 @@ export type ThingTypesHeldAction = 'none' | 'hit' | 'store' | 'pack' | 'repair' 
 
 export interface ThingTypesDef {
   key: string;
-  /** 0 inert, 1 simple (grows), 2 medium (hunger, relations), 3 high (necessity, crafting, bubbles). */
+  /** Level (LIFE.md §13): 0 inert or no memory, 1 remembers what others did to it, 2 also shares it in packs, 3 also uses tools and speaks. */
   intelligence: number;
+  /** Rooted life (a plant, whatever its level); false = free, or not alive. */
+  tied: boolean;
   maxHealth: number;
   /** Height for stacking, in z units (32 per Z step, 256 per layer; see config_Z_UNITS_PER_STEP). */
   height: number;
@@ -44,7 +46,7 @@ export interface ThingTypesDef {
 }
 
 const DEFAULTS: ThingTypesDef = {
-  key: '', intelligence: 0, maxHealth: 3, height: 16, standable: true, weight: 1, size: 'normal', hands: 1, heldAction: 'hit', turnSteps: 12,
+  key: '', intelligence: 0, tied: false, maxHealth: 3, height: 16, standable: true, weight: 1, size: 'normal', hands: 1, heldAction: 'hit', turnSteps: 12,
   floats: false, deathResult: '', deathCount: 0, hitDamage: 1, feeding: 0, healing: 0, footprint: 0, breathable: false, element: '',
 };
 
@@ -61,7 +63,7 @@ export const thingTypes_FIXED: readonly ThingTypesDef[] = [
   thingTypes_def({ key: 'astronaut', weight: 3, intelligence: 3, maxHealth: 15, height: 102, standable: false, size: 'large', turnSteps: 24, hitDamage: 1 }),
   thingTypes_def({ key: 'rock', maxHealth: 9, height: 16, hitDamage: 3, deathResult: 'dust', deathCount: 1 }),
   thingTypes_def({ key: 'boulder', weight: 3, maxHealth: 15, height: 48, size: 'large', deathResult: 'rock', deathCount: 2 }),
-  thingTypes_def({ key: 'tree', weight: 7, intelligence: 1, maxHealth: 6, height: 160, standable: false, size: 'large', deathResult: 'wood', deathCount: 2 }),
+  thingTypes_def({ key: 'tree', weight: 7, intelligence: 1, tied: true, maxHealth: 6, height: 160, standable: false, size: 'large', deathResult: 'wood', deathCount: 2 }),
   thingTypes_def({ key: 'menhir', weight: 7, maxHealth: 15, height: 140, standable: false, size: 'large', deathResult: 'boulder', deathCount: 1 }),
   thingTypes_def({ key: 'dust', weight: 0, maxHealth: 1, height: 8, size: 'small', heldAction: 'store', hitDamage: 0 }),
   thingTypes_def({ key: 'tank', maxHealth: 6, height: 20, heldAction: 'pack', hitDamage: 1 }),
@@ -86,6 +88,12 @@ export const thingTypes_FIXED: readonly ThingTypesDef[] = [
   // The colony's dome and another crew's ship (phase 10): breathable at half health or more, like the crew's ship.
   thingTypes_def({ key: 'base', weight: 7, maxHealth: 15, height: 150, standable: false, size: 'large', footprint: 2, breathable: true, deathResult: 'beam', deathCount: 3 }),
   thingTypes_def({ key: 'otherShip', weight: 7, maxHealth: 15, height: 200, standable: false, size: 'large', footprint: 2, breathable: true, deathResult: 'copper', deathCount: 3 }),
+  // Another mission's robot or an alien species' (decision 0025): stands by its ship or dwellings; it does not repair or talk yet.
+  thingTypes_def({ key: 'otherRobot', weight: 3, maxHealth: 12, height: 80, standable: false, size: 'large', turnSteps: 12, deathResult: 'copper', deathCount: 2 }),
+  // An alien species' home (decision 0025): thing.species = its models' group (gameCast_ALIEN + species index).
+  thingTypes_def({ key: 'dwelling', weight: 7, maxHealth: 12, height: 140, standable: false, size: 'large', footprint: 1, deathResult: 'wood', deathCount: 2 }),
+  // A species' egg (lifeBirth): thing.species = its group, value = the tick it hatches.
+  thingTypes_def({ key: 'egg', weight: 0, maxHealth: 2, height: 10, size: 'small', heldAction: 'eat', hitDamage: 0, feeding: 3 }),
 ];
 
 let table: ThingTypesDef[] = [...thingTypes_FIXED];

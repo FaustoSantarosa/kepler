@@ -1,10 +1,10 @@
-// @file A planet's or moon's physical values from the seed, as one causal chain (notes WORLD.md §7): core and surface ->
-// gravity-magnetism -> atmosphere -> pressure -> ocean -> caves -> base temperature. Integers only; lengths in tenths
-// of a world unit (r10). Values only: worldBodyMap turns them into per-cell maps. Ranges in worldBody.config.json.
+// @file A planet's or moon's physical values (notes WORLD.md §7, §11): their shape, the body config and its random
+// stream. Rolled once per system by worldBodyRoll (core and surface -> gravity-magnetism -> atmosphere -> pressure ->
+// orbit and temperature -> ocean -> caves); worldBodyMap turns them into per-cell maps. Integers only; lengths in
+// tenths of a world unit (r10). Ranges in worldBody.config.json.
 import config from './worldBody.config.json';
 import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRandom';
 import type { WorldSystem, WorldSystemBody } from './worldSystem';
-import { worldSystem_CONFIG } from './worldSystem';
 
 export type WorldBodyCore = 'hydrogen' | 'nickel' | 'silicate';
 export type WorldBodyAir = 'nitrogen' | 'methane' | 'helium' | 'oxygen' | 'carbon';
@@ -44,10 +44,8 @@ export interface WorldBodyValues {
   oceanLevelPercent: number;
   /** Sea surface radius (r10), 0 without a sea. */
   oceanLevel: number;
+  /** Room for caves (surface − core ≥ the margin); each cave's floor is the map's (worldBodyMap pockets). */
   caves: boolean;
-  caveFloor: number;
-  /** Cave floor below the core: too hot, lava seas in its low parts. */
-  caveHot: boolean;
   holes: number;
   stalactites: 'smooth' | 'pointy';
   /** Which way along the body's +X faces the sun for good (1 locked planet, -1 locked moon of a locked planet), 0 none. */
@@ -59,7 +57,15 @@ export interface WorldBodyValues {
   baseTemperature: number;
   /** How much of every temperature contrast is left (100 = no air … near 0 = very dense). */
   dampPercent: number;
+  /** Day/night swing (± °C) everywhere; 0 on a body locked to the sun (notes WORLD.md §12). */
+  swingDay: number;
+  /** Season swing (± °C) at the poles, none at the equator: from the axial tilt (a moon's own, once per orbit round its planet). */
+  swingSeason: number;
+  /** What this body must have (WORLD.md §11): a habitable zone (the first body), an atmosphere (the second), or nothing. */
+  need: WorldBodyNeed;
 }
+
+export type WorldBodyNeed = 'habitable' | 'air' | null;
 
 export interface WorldBodyConfig {
   planets: { coreRadius: number[]; groundRange: number };
@@ -82,8 +88,17 @@ export interface WorldBodyConfig {
     margin: number; holesRadius: number; holeCells: number[]; pocketCells: number[]; joinRings: number[]; roundness: number;
     roof: number; stalactiteDepth: number; floorNoise: number; minClear: number; floorBelowCore: number; roofGap: number; seaPercent: number;
   };
+  /**
+   * sunHeat: heat at the first orbit of an average system, scaled by two factors (factorPercent, average 100): the suns'
+   * summed sizes and summed color heats (colorHeat per kind, red … white-blue), each mapped [least, average, most] by
+   * sizeSum / heatSum. bandMargin: degrees kept over the habitable minimum when an orbit is narrowed to it. dayNight: the
+   * day/night swing (±) with no air; season: the season swing (±) at the poles at the stage's biggest axial tilt; both
+   * shrink under a larger, denser air (pressure × air height). swingCap: the largest day/night swing a habitable body
+   * without caves may have (its air narrowed for it); the band keeps that much room on both sides (notes WORLD.md §12).
+   */
   temperature: {
-    starHeat: number[]; coolPer100: number; jitter: number[]; pole: number; lockHot: number; lockCold: number;
+    sunHeat: number; colorHeat: number[]; sizeSum: number[]; heatSum: number[]; factorPercent: number[]; bandMargin: number; dayNight: number; season: number; swingCap: number;
+    coolPer100: number; jitter: number[]; pole: number; lockHot: number; lockCold: number;
     dampPressure: number; denseMean: number; habitable: number; hotCave: number; caveInsulation: number; shadowRing: number;
   };
   freezing: Record<WorldBodyLiquid, number>;
@@ -114,74 +129,9 @@ export function worldBody_chance(value: number, min: number, full: number, atMin
   return atMin + Math.floor(((100 - atMin) * (value - min)) / Math.max(1, full - min));
 }
 
-/** The values of a planet or moon (null for a sun). Same seed and settings: same values. */
-export function worldBody_values(system: WorldSystem, index: number, settings: WorldBodyConfig = worldBody_CONFIG): WorldBodyValues | null {
-  const body = system.bodies[index];
-  if (!body || body.kind === 'star') return null;
-  const rng = worldBody_rng(system.seed, index, 0);
-  const kind = body.kind;
-  const S = settings;
-  const ranges = kind === 'moon' ? S.moons : S.planets;
-  const surfaceRadius = body.size * 5;
-  const coreRadius = rng.range(ranges.coreRadius[0], ranges.coreRadius[1]);
-  const core = worldBody_CORES[rng.below(worldBody_CORES.length)];
-  const density = S.core[core];
-  const surfaceMaterial = rng.below(Math.max(1, S.core.surfaceMaterials));
-  const lavaWorld = surfaceRadius < coreRadius;
-  const islandPercent = lavaWorld ? rng.range(S.core.lavaIslandPercent[0], S.core.lavaIslandPercent[1]) : 0;
-  const gravityMagnetism = surfaceRadius + Math.floor((coreRadius * density) / Math.max(1, S.core.divisor));
-  const gravityStep = S.gravity.steps.filter((step) => gravityMagnetism >= step).length;
-
-  const A = S.atmosphere;
-  const hasAir = rng.below(100) < worldBody_chance(gravityMagnetism, A.minGravity, A.fullGravity, A.chanceAtMin);
-  const air = hasAir ? worldBody_AIRS[rng.below(worldBody_AIRS.length)] : null;
-  const airDensity = air ? A[air] : 0;
-  const airBase = air ? rng.range(A.height[0], A.height[1]) : 0;
-  const airHeight = air ? airBase * A.heightScale + A.heightLift : 0;
-  const pressure = air ? Math.floor((airDensity * (airHeight - A.heightLift)) / Math.max(1, A.densityDivisor)) : 0;
-
-  const hotSide = worldBody_hotSide(system, body);
-  const O = S.ocean;
-  const hasOcean = !lavaWorld && rng.below(100) < worldBody_chance(pressure, O.minPressure, O.fullPressure, O.chanceAtMin);
-  let ocean: WorldBodyLiquid | null = hasOcean ? worldBody_LIQUIDS[rng.below(worldBody_LIQUIDS.length)] : null;
-  let oceanLevelPercent = ocean ? rng.range(O.levelPercent[0], O.levelPercent[1]) : 0;
-  // A body with a hot face is never submerged: its sun-facing 2/5 has no depressions.
-  if (hotSide !== 0) oceanLevelPercent = Math.min(95, oceanLevelPercent);
-  const low = surfaceRadius - (ranges.groundRange >> 1);
-  let oceanLevel = 0;
-  if (ocean) {
-    const top = surfaceRadius + airBase - O.airGap;
-    const bottom = coreRadius + O.coreGap;
-    oceanLevel = Math.max(bottom, Math.min(top, low + Math.floor((oceanLevelPercent * ranges.groundRange) / 100)));
-    oceanLevelPercent = Math.floor(((oceanLevel - low) * 100) / Math.max(1, ranges.groundRange));
-    if (oceanLevelPercent <= 0 || top < bottom) {
-      ocean = null;
-      oceanLevel = 0;
-      oceanLevelPercent = 0;
-    }
-  }
-
-  const C = S.caves;
-  const caves = surfaceRadius - coreRadius >= C.margin;
-  const caveFloor = caves ? rng.range(Math.max(1, coreRadius - C.floorBelowCore), surfaceRadius - C.roofGap) : 0;
-  const holes = caves ? 1 + rng.range(0, Math.floor(surfaceRadius / Math.max(1, C.holesRadius))) : 0;
-  const stalactites = rng.below(2) === 0 ? 'smooth' : 'pointy';
-
-  const T = S.temperature;
-  const planet = kind === 'moon' ? system.bodies[body.parent] : body;
-  const starHue = Math.max(0, Math.min(T.starHeat.length - 1, Math.floor((system.bodies[0].temperature - 3000) / 2000)));
-  const fromDistance = T.starHeat[starHue] - Math.floor(((planet.orbitRadius - worldSystem_CONFIG.planets.firstOrbit) * T.coolPer100) / 100) + rng.range(T.jitter[0], T.jitter[1]);
-  const dampPercent = Math.floor((100 * T.dampPressure) / (T.dampPressure + pressure));
-  const baseTemperature = T.denseMean + Math.trunc(((fromDistance - T.denseMean) * dampPercent) / 100);
-
-  const shadowMoon = kind === 'planet' && body.tideLocked && body.lockedMoon >= 0 ? body.lockedMoon : -1;
-  const shadowRadius = shadowMoon >= 0 ? Math.min(surfaceRadius - 1, system.bodies[shadowMoon].size * 5) : 0;
-
-  return {
-    index, kind, surfaceRadius, coreRadius, core, density, surfaceMaterial, lavaWorld, islandPercent, gravityMagnetism, gravityStep,
-    air, airDensity, airBase, airHeight, pressure, ocean, oceanLevelPercent, oceanLevel, caves, caveFloor, caveHot: caves && caveFloor < coreRadius,
-    holes, stalactites, hotSide, shadowMoon, shadowRadius, baseTemperature, dampPercent,
-  };
+/** The values of a planet or moon (null for a sun), rolled with the system (worldSystemRoll). */
+export function worldBody_values(system: WorldSystem, index: number): WorldBodyValues | null {
+  return system.values[index] ?? null;
 }
 
 /**

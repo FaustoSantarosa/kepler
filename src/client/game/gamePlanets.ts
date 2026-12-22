@@ -3,6 +3,7 @@
 // A world (grid, ground, materials, conditions, index of lying things) is built from the seed the first time a planet
 // is entered and kept loaded. Rules work on the entered world: gameStep enters each simulated planet in body order.
 import type { GameState } from './gameState';
+import { gameCrew_list } from './gameCrew';
 import { gameState_newWorld, gameState_reindex, gameState_use } from './gameState';
 import { hexGrid_get } from './hexGrid';
 import { worldPlanet_build } from './worldPlanet';
@@ -30,10 +31,7 @@ export function gamePlanets_enter(state: GameState, body: number): void {
 /** Planets with a crew member on them (aboard the ship counts as the ship's planet), in body order. */
 export function gamePlanets_simulated(state: GameState): number[] {
   const bodies = new Set<number>();
-  for (const player of state.players.values()) {
-    const astro = state.things.get(player.thingId);
-    if (astro && astro.body > 0) bodies.add(astro.body);
-  }
+  for (const astro of gameCrew_list(state)) if (astro.body > 0) bodies.add(astro.body);
   if (bodies.size === 0) bodies.add(gamePlanets_home(state));
   return [...bodies].sort((a, b) => a - b);
 }

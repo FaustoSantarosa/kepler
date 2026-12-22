@@ -6,6 +6,7 @@ import { config_JETPACK, config_TICK_RATE_HZ, config_Z_UNITS_PER_LAYER } from '.
 import type { GameState, GameStateThing } from './gameState';
 import { worldTide_highest, worldTide_lowest } from './worldTide';
 import { gameState_SLOT, gameState_blocked, gameState_newSuit, gameState_remove, gameState_spawn } from './gameState';
+import { gameCrew_nameValue } from './gameCrew';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { hexGrid_distance2, hexGrid_neighborAngle, hexGrid_ring } from './hexGrid';
 import { gameCave_LAYER, gameCave_drySurface, gameCave_opening } from './gameCave';
@@ -112,7 +113,7 @@ function gameWorld_scatter(state: GameState, scarcityPercent: number, keepClear:
   }
 }
 
-/** Loose things on the dry floor of every cave system (layer 0); living ones only where its own air can be breathed. */
+/** Loose things on the dry floor of every cave (layer 0); living ones only where its own ambient can be breathed. */
 function gameWorld_scatterCaves(state: GameState, scarcityPercent: number): void {
   const cave = state.cave;
   if (!cave) return;
@@ -121,7 +122,7 @@ function gameWorld_scatterCaves(state: GameState, scarcityPercent: number): void
   state.planet.caveZones.forEach((zone, id) => {
     const cells: number[] = [];
     for (let c = 0; c < state.grid.cellCount; c++) {
-      if (cave.system[c] === id && cave.kind[c] === worldCave_KIND.open && !gameLiquid_at(state, gameCave_LAYER, c)) cells.push(c);
+      if (cave.pocket[c] === id && cave.kind[c] === worldCave_KIND.open && !gameLiquid_at(state, gameCave_LAYER, c)) cells.push(c);
     }
     for (const [key, per100] of CAVE_SCATTER) {
       if (LIVING.has(key) && !zone.breathable) continue;
@@ -138,14 +139,27 @@ function gameWorld_scatterCaves(state: GameState, scarcityPercent: number): void
   });
 }
 
-/** Adds an astronaut for a player next to the ship (first free cell), with a full suit and starting items. */
+/** Adds an astronaut for a player next to the ship. */
 export function gameWorld_addAstronaut(state: GameState, playerId: string, name: string): GameStateThing {
+  const astronaut = gameWorld_newAstronaut(state);
+  state.players.set(playerId, { id: playerId, name, thingId: astronaut.id, keys: 0, prevKeys: 0, ready: 0 });
+  return astronaut;
+}
+
+/** Adds an NPC mate of the crew (test flag ?npc), equipped like the players. `index`: 0, 1… gives its name. */
+export function gameWorld_addMate(state: GameState, index: number): GameStateThing {
+  const mate = gameWorld_newAstronaut(state);
+  mate.value = gameCrew_nameValue(state, index);
+  return mate;
+}
+
+/** A crew astronaut on the first free cell around the ship, with a full suit and starting items. */
+function gameWorld_newAstronaut(state: GameState): GameStateThing {
   const ship = [...state.things.values()].find((t) => t.type === thingTypes_id('ship'));
   const center = ship?.cell ?? 0;
   const ring = hexGrid_ring(state.grid, center, 7).slice(61); // ring 5+: clear of the ship (2 rings) so the camera behind sees past it
   const cell = ring.find((c) => !gameState_blocked(state, 1, c, 0) && !gameCave_opening(state, c)) ?? center;
   const astronaut = gameState_spawn(state, thingTypes_id('astronaut'), cell, { facing: gameWorld_facingAway(state, cell, center) });
-  state.players.set(playerId, { id: playerId, name, thingId: astronaut.id, keys: 0, prevKeys: 0, ready: 0 });
   gameWorld_equip(state, astronaut);
   return astronaut;
 }

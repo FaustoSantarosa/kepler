@@ -3,6 +3,7 @@
 // Fixed order, so every browser that replays the same keys gets the same state: planets in body order (only those
 // with a crew member on them, gamePlanets), and on each one players in seat order, then things in id order.
 import type { GameState, GameStateThing } from './gameState';
+import { gameCaveExit_push, gameCaveExit_top } from './gameCaveExit';
 import { gameControls_apply } from './gameControls';
 import { gameEvents_KIND } from './gameEvents';
 import { gameMove_fall, gameMove_hop, gameMove_walk } from './gameMove';
@@ -15,7 +16,11 @@ import { gameState_SLOT, gameState_at, gameState_blocked, gameState_event, gameS
 import { gameShip_control, gameShip_tick } from './gameShip';
 import { gameRobot_tick } from './gameRobot';
 import { lifeBrain_hovers, lifeBrain_tick } from './lifeBrain';
+import { lifeCrew_tick } from './lifeCrew';
 import { lifeHumans_tick } from './lifeHumans';
+import { lifePack_tick } from './lifePack';
+import { lifeRobots_tick } from './lifeRobots';
+import { lifeSleep_tick } from './lifeSleep';
 import { gameStory_tick } from './gameStory';
 import { gameSurvival_tick } from './gameSurvival';
 import { gameLiquid_burn } from './gameLiquid';
@@ -58,9 +63,12 @@ function gameStep_players(state: GameState): void {
       gameShip_control(state, player, thing, ship);
     } else if (thing && thing.health > 0) {
       const suit = state.suits.get(thing.id);
-      const canAct = !suit || suit.immobile === 0;
+      const canAct = (!suit || suit.immobile === 0) && !thing.asleep;
       gameControls_apply(state, player, thing, canAct);
-      gameMove_walk(state, thing, player.keys, canAct, suit, !!suit && suit.ducking !== 0); // ducked: turn only (Q/E)
+      const exitTop = suit && canAct ? gameCaveExit_top(state, thing, suit) : null;
+      // Turn only (Q/E): ducked, or rising out of a cave and still below the ground round the hole (a hop would land on the rim).
+      gameMove_walk(state, thing, player.keys, canAct, suit, !!suit && (suit.ducking !== 0 || (exitTop !== null && thing.z < exitTop)));
+      if (exitTop !== null) gameCaveExit_push(state, thing, player.keys, exitTop);
     }
   }
 }
@@ -70,7 +78,11 @@ function gameStep_planet(state: GameState): void {
   const gravity = state.header.tick % state.planet.gravityEvery === 0 ? state.planet.gravity : 0;
   lifeBrain_tick(state);
   lifeHumans_tick(state);
+  lifeCrew_tick(state);
+  lifePack_tick(state);
+  lifeSleep_tick(state);
   gameRobot_tick(state);
+  lifeRobots_tick(state);
 
   for (const thing of [...state.things.values()]) {
     if (thing.holder !== 0 || thing.body !== state.here || !state.things.has(thing.id)) continue;

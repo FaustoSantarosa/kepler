@@ -51,7 +51,7 @@ export const gameShipFlight_TUNING = {
   /** Turning burns 1 fuel every this many ticks while a turn key is held (thrust burns 1 every tick). */
   turnFuelEvery: 4,
   /** Battery: full charge (ticks to refill from empty, +1 per tick while the reactor works). */
-  battery: 3600,
+  battery: 1200,
 } as const;
 
 const T = gameShipFlight_TUNING;

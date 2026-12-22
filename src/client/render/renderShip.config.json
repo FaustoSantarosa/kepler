@@ -1,0 +1,84 @@
+{
+  "maxComponents": 70,
+  "thrusters": {
+    "coneSegments": [3, 8],
+    "coneTopRadius": [0.2, 0.4],
+    "coneBaseToTop": [0.5, 2.2],
+    "coneHeight": [0.15, 0.5],
+    "coneGap": [0.01, 0.1],
+    "plateHeight": [0.05, 0.3],
+    "plateDiameter": [1.2, 3],
+    "plateSegments": [2, 8]
+  },
+  "column": {
+    "links": [1, 7],
+    "radius": [0.5, 1.1],
+    "height": [0.4, 1],
+    "segments": [3, 8],
+    "chamferTop": [0, 0.15],
+    "chamferBottom": [0, 0.15]
+  },
+  "variance": {
+    "radius": [0, 35],
+    "height": [0, 50],
+    "segments": [0, 3],
+    "chamferTop": [0, 100],
+    "chamferBottom": [0, 100]
+  },
+  "maneuver": {
+    "systems": [1, 3],
+    "base": {
+      "radius": [0.08, 0.2],
+      "height": [0.03, 0.1],
+      "segments": [3, 8],
+      "baseToTip": [0.7, 1.8]
+    },
+    "nozzle": {
+      "radius": [0.04, 0.12],
+      "height": [0.08, 0.25],
+      "segments": [3, 8],
+      "baseToTip": [0.5, 1.6]
+    }
+  },
+  "fins": {
+    "chance": 35,
+    "wings": [1, 5],
+    "wing": {
+      "height": [40, 100],
+      "thickness": [4, 16],
+      "baseRatio": [0.3, 1.7],
+      "width": [40, 130],
+      "tipAt": [0, 100],
+      "truncation": [15, 75],
+      "cutAngle": [-100, 100]
+    }
+  },
+  "tip": {
+    "segments": [3, 8],
+    "height": [0.4, 1.8],
+    "diameter": [0.6, 2],
+    "truncation": [10, 70]
+  },
+  "materials": {
+    "1": {
+      "hue": [200, 230],
+      "sat": [5, 20],
+      "light": [78, 92]
+    },
+    "2": {
+      "hue": [200, 230],
+      "sat": [5, 20],
+      "light": [45, 62]
+    },
+    "3": {
+      "hue": [0, 359],
+      "sat": [50, 80],
+      "light": [42, 58]
+    },
+    "4": {
+      "hue": [210, 240],
+      "sat": [5, 20],
+      "light": [16, 28]
+    }
+  }
+}

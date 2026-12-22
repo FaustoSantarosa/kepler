@@ -1,0 +1,1411 @@
+{
+  "version": 1,
+  "note": "How a game is created: dice rolled one by one, in this order. Status built = the game does it today (same numbers), agreed = decided by the user, proposed = Claude's idea (off until the user agrees). Edit in the story lab (dev/story.bat).",
+  "stages": [
+    {
+      "key": "system",
+      "label": "1 · Solar system",
+      "color": "#e0b050"
+    },
+    {
+      "key": "bodies",
+      "label": "2 · Physical structure",
+      "color": "#c08a5a"
+    },
+    {
+      "key": "cycles",
+      "label": "3 · Weather and death clocks",
+      "color": "#d06a5a"
+    },
+    {
+      "key": "biota",
+      "label": "4 · Biota",
+      "color": "#6fbf73"
+    },
+    {
+      "key": "travel",
+      "label": "5 · Intelligence and travel",
+      "color": "#4fb3bf"
+    },
+    {
+      "key": "arrival",
+      "label": "6 · Arrival",
+      "color": "#7f8cff"
+    },
+    {
+      "key": "humans",
+      "label": "7 · Other humans",
+      "color": "#c27ad8"
+    },
+    {
+      "key": "run",
+      "label": "8 · During the run",
+      "color": "#e07ab0"
+    },
+    {
+      "key": "assets",
+      "label": "9 · Assets (models)",
+      "color": "#9aa4b0"
+    }
+  ],
+  "nodes": [
+    {
+      "key": "suns",
+      "label": "Suns",
+      "stage": "system",
+      "scope": "game",
+      "kind": "world",
+      "enabled": true,
+      "status": "built",
+      "source": "worldSystem.ts, worldBodyGame.ts",
+      "note": "1–3 suns (worldSystem_generate). The game makes the whole world first; the story reads it.",
+      "creates": "star",
+      "provides": {}
+    },
+    {
+      "key": "sunFacts",
+      "label": "Sun",
+      "stage": "system",
+      "scope": "star",
+      "kind": "world",
+      "enabled": true,
+      "status": "built",
+      "source": "worldSystem.ts, worldBodyGame.ts",
+      "provides": {
+        "name": "\"sun N\" (no names, decision 0022)",
+        "size": "drawn radius (world units)",
+        "temperature": "surface heat 3000–9000",
+        "hue": "sky color hue 0..359"
+      }
+    },
+    {
+      "key": "planets",
+      "label": "Planets",
+      "stage": "system",
+      "scope": "star",
+      "kind": "world",
+      "enabled": true,
+      "status": "built",
+      "source": "worldSystem.ts, worldBodyGame.ts",
+      "note": "Planets orbit the system's center (here: under the first sun).",
+      "creates": "planet",
+      "provides": {}
+    },
+    {
+      "key": "planetOrbit",
+      "label": "Planet orbit",
+      "stage": "system",
+      "scope": "planet",
+      "kind": "world",
+      "enabled": true,
+      "status": "built",
+      "source": "worldSystem.ts, worldBodyGame.ts",
+      "provides": {
+        "name": "\"● N\" (body index)",
+        "order": "distance rank among planets, 0 nearest",
+        "orbitRadius": "world units",
+        "yearMinutes": "minutes per orbit",
+        "moons": "moons it has"
+      }
+    },
+    {
+      "key": "moons",
+      "label": "Moons",
+      "stage": "system",
+      "scope": "planet",
+      "kind": "world",
+      "enabled": true,
+      "status": "built",
+      "source": "worldSystem.ts, worldBodyGame.ts",
+      "creates": "moon",
+      "provides": {}
+    },
+    {
+      "key": "moonOrbit",
+      "label": "Moon orbit",
+      "stage": "system",
+      "scope": "moon",
+      "kind": "world",
+      "enabled": true,
+      "status": "built",
+      "source": "worldSystem.ts, worldBodyGame.ts",
+      "provides": {
+        "name": "\"● N\" (body index)",
+        "order": "its planet's rank",
+        "orbitRadius": "world units from its planet",
+        "yearMinutes": "minutes per orbit",
+        "tideLocked": "1 = always faces its planet"
+      }
+    },
+    {
+      "key": "bodyShape",
+      "label": "Size, layers, gravity",
+      "stage": "bodies",
+      "scope": "body",
+      "kind": "world",
+      "enabled": true,
+      "status": "built",
+      "source": "worldBodyGame.ts",
+      "provides": {
+        "bodyIndex": "index in the game's system (body = index + 1 in the game)",
+        "size": "icosphere subdivision",
+        "layers": "1 surface, +1 core, +1 cloud band",
+        "caves": "1 = has caves",
+        "gravity": "z units every gravityEvery ticks",
+        "gravityEvery": "ticks"
+      }
+    },
+    {
+      "key": "bodyAir",
+      "label": "Air and climate",
+      "stage": "bodies",
+      "scope": "body",
+      "kind": "world",
+      "enabled": true,
+      "status": "built",
+      "source": "worldBodyGame.ts, worldSystem.ts",
+      "provides": {
+        "air": "'none', 'oxygen', 'methane', 'co2', 'nitrogen', 'helium'",
+        "breathable": "1 = no helmet needed (oxygen air at a habitable mean temperature)",
+        "habitable": "1 = gravity in range and a zone (outside or cave) with oxygen at a habitable temperature",
+        "temperature": "mean °C",
+        "radiation": "0..7"
+      }
+    },
+    {
+      "key": "bodySea",
+      "label": "Sea",
+      "stage": "bodies",
+      "scope": "body",
+      "kind": "world",
+      "enabled": true,
+      "status": "built",
+      "source": "worldBodyGame.ts",
+      "provides": {
+        "seaPercent": "percent of cells under liquid",
+        "liquid": "'none', 'water', 'methane', 'ammonia', 'lava'",
+        "lifeSea": "sea percent life can live in (lava: 0)",
+        "icePercent": "percent frozen"
+      }
+    },
+    {
+      "key": "bodyDay",
+      "label": "Day, interference, look",
+      "stage": "bodies",
+      "scope": "body",
+      "kind": "world",
+      "enabled": true,
+      "status": "built",
+      "source": "worldSystem.ts",
+      "provides": {
+        "dayMinutes": "minutes per day",
+        "interference": "voice jitter 0..3",
+        "hue": "ground hue 0..359"
+      }
+    },
+    {
+      "key": "weather",
+      "label": "Weather cycle",
+      "stage": "cycles",
+      "scope": "body",
+      "kind": "choice",
+      "enabled": true,
+      "status": "agreed",
+      "when": "air != 'none'",
+      "source": "user 2026-12-21; storms #75",
+      "note": "Weather repeats on a cycle per planet, fixed at the start (replaces the random system-wide storm rolls). A storm is the stormy part of each cycle: +1 interference while it lasts. Numbers are Claude's first guess.",
+      "options": [
+        {
+          "key": "calm",
+          "weight": 2,
+          "sets": {
+            "cycleMinutes": 0,
+            "stormPercent": 0
+          }
+        },
+        {
+          "key": "cyclic",
+          "weight": 5,
+          "sets": {
+            "cycleMinutes": [
+              8,
+              24
+            ],
+            "stormPercent": [
+              10,
+              30
+            ],
+            "cyclePhase": [
+              0,
+              99
+            ]
+          }
+        },
+        {
+          "key": "stormy",
+          "weight": 1,
+          "sets": {
+            "cycleMinutes": [
+              6,
+              12
+            ],
+            "stormPercent": [
+              30,
+              50
+            ],
+            "cyclePhase": [
+              0,
+              99
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "key": "doom",
+      "label": "Will a planet die?",
+      "stage": "cycles",
+      "scope": "game",
+      "kind": "choice",
+      "enabled": true,
+      "status": "agreed",
+      "source": "user 2026-12-21; #77, #100",
+      "note": "Decided at the start instead of 1 % per minute. At most one per game. Minute of death from the start of the run. Chance and window are Claude's first guess.",
+      "options": [
+        {
+          "key": "none",
+          "weight": 60
+        },
+        {
+          "key": "one",
+          "weight": 40,
+          "sets": {
+            "doomMinute": [
+              30,
+              120
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "key": "doomBody",
+      "label": "Which body dies",
+      "stage": "cycles",
+      "scope": "game",
+      "kind": "pick",
+      "enabled": true,
+      "status": "built",
+      "when": "doom == 'one'",
+      "from": "body",
+      "source": "#100",
+      "note": "Any planet or moon, the crew's own too."
+    },
+    {
+      "key": "deathClock",
+      "label": "Death clock and eruptions",
+      "stage": "cycles",
+      "scope": "body",
+      "kind": "value",
+      "enabled": true,
+      "status": "agreed",
+      "source": "user 2026-12-21; #76, #100",
+      "note": "Eruptions throw 5 rocks 3–9 cells out of the vent that can hit and damage the ship (hull and devices). Eruptions follow the death clock: percent per minute = eruptionBase, ×restlessFactor in the last restlessMinutes, ×doomFactor in the last warnMinutes (suits show CORE WILL EXPLODE IN N MIN). Bodies with a core erupt; a dying body erupts even without one. Restless stage is new (Claude).",
+      "sets": {
+        "deathMinute": "=if(self == game.doomBody, game.doomMinute, 0)",
+        "eruptionBase": "=if(layers >= 2 || deathMinute > 0, 8, 0)",
+        "restlessMinutes": "=if(deathMinute > 0, 30, 0)",
+        "restlessFactor": 2,
+        "warnMinutes": 5,
+        "doomFactor": 4
+      }
+    },
+    {
+      "key": "highCap",
+      "label": "Room for intelligent species",
+      "stage": "biota",
+      "scope": "game",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "source": "LIFE.md §4",
+      "note": "At most 4 high-intelligence species in the whole game; humans and robots count.",
+      "sets": {
+        "maxHigh": 4,
+        "highLeft": "=maxHigh - 2"
+      }
+    },
+    {
+      "key": "richness",
+      "label": "How much life",
+      "stage": "biota",
+      "scope": "body",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "source": "lifeSpecies.ts (richness)",
+      "note": "The ambient decides the life: no air or extreme cold/heat = none; breathable, sea and mild temperature add species. Max 20 per planet.",
+      "sets": {
+        "speciesCount": "=if(air == 'none' || temperature < -40 || temperature > 70, 0, min(20, 3 + roll(0, 4) + 6 * breathable + 3 * (lifeSea > 0) + 4 * (temperature > 0 && temperature < 35)))"
+      }
+    },
+    {
+      "key": "species",
+      "label": "Species",
+      "stage": "biota",
+      "scope": "body",
+      "kind": "spawn",
+      "enabled": true,
+      "status": "built",
+      "creates": "species",
+      "count": "=speciesCount",
+      "source": "lifeSpecies.ts",
+      "note": "Each species lives on one body (its parent)."
+    },
+    {
+      "key": "speciesBase",
+      "label": "Tied or free",
+      "stage": "biota",
+      "scope": "species",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "source": "lifeSpecies.ts, LIFE.md §13",
+      "note": "The first half of a planet's species are tied to the ground (plants, whatever their level); the rest are free.",
+      "sets": {
+        "name": "=name()",
+        "tied": "=index < (count + 1) / 2"
+      }
+    },
+    {
+      "key": "intelligence",
+      "label": "Level of intelligence",
+      "stage": "biota",
+      "scope": "species",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "source": "lifeSpecies.ts, LIFE.md §13",
+      "note": "1 remembers what others did to it, 2 also shares it in packs, 3 also uses tools and speaks. Tied: mostly 1. Free: 1 or 2 about evenly. Level 3 only on breathable planets, while the cap allows (12 % of the free).",
+      "options": [
+        {
+          "key": "simple",
+          "weight": "=if(tied, 90, 44)",
+          "sets": {
+            "intelligence": 1
+          }
+        },
+        {
+          "key": "social",
+          "weight": "=if(tied, 7, 44)",
+          "sets": {
+            "intelligence": 2
+          }
+        },
+        {
+          "key": "high",
+          "weight": "=if(tied, 3, 12)",
+          "when": "game.highLeft > 0 && parent.breathable",
+          "sets": {
+            "intelligence": 3,
+            "game.highLeft": "=game.highLeft - 1"
+          }
+        }
+      ]
+    },
+    {
+      "key": "habitat",
+      "label": "Habitat",
+      "stage": "biota",
+      "scope": "species",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "source": "lifeSpecies.ts",
+      "note": "Sea by the sea's share; 20 % of the rest of the animals fly.",
+      "options": [
+        {
+          "key": "sea",
+          "weight": "=parent.lifeSea"
+        },
+        {
+          "key": "air",
+          "weight": "=if(tied, 0, (100 - parent.lifeSea) * 20 / 100)"
+        },
+        {
+          "key": "land",
+          "weight": "=100 - parent.lifeSea - if(tied, 0, (100 - parent.lifeSea) * 20 / 100)"
+        }
+      ]
+    },
+    {
+      "key": "diet",
+      "label": "Diet",
+      "stage": "biota",
+      "scope": "species",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "source": "lifeSpecies.ts",
+      "options": [
+        {
+          "key": "sun",
+          "weight": 1,
+          "when": "tied"
+        },
+        {
+          "key": "plants",
+          "weight": 2,
+          "when": "!tied"
+        },
+        {
+          "key": "meat",
+          "weight": 1,
+          "when": "!tied"
+        },
+        {
+          "key": "all",
+          "weight": 1,
+          "when": "!tied"
+        }
+      ]
+    },
+    {
+      "key": "temperament",
+      "label": "Temperament and numbers",
+      "stage": "biota",
+      "scope": "species",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "source": "lifeSpecies.ts, LIFE.md §5",
+      "note": "Anger and empathy 0..7; starting relation to the crew 1..13 (7 neutral). Hop rate (moveEvery ticks) and bite as lifeSpecies had them. Gregarity 0 (solitary) … 7 (never leaves its kind).",
+      "sets": {
+        "anger": [
+          0,
+          7
+        ],
+        "empathy": [
+          0,
+          7
+        ],
+        "crewRelation": "=max(1, min(13, 7 + (empathy - anger) / 2 + roll(-2, 2)))",
+        "population": "=if(tied, roll(20, 50), roll(4, 12))",
+        "moveEvery": "=if(tied, 0, roll(3, 10))",
+        "bite": "=if(diet == 'meat' || diet == 'all', roll(1, 3), 1)",
+        "gregarity": [
+          0,
+          7
+        ]
+      }
+    },
+    {
+      "key": "reproduction",
+      "label": "Means of reproduction",
+      "stage": "biota",
+      "scope": "species",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "source": "lifeBirth.ts, LIFE.md §13",
+      "note": "One per species, whatever its level. Tied: roots nearby or seeds far away. Free: splits in two, lays eggs, or two parents (live birth, not for the solitary: they hardly meet).",
+      "options": [
+        {
+          "key": "spread",
+          "weight": 1,
+          "when": "tied"
+        },
+        {
+          "key": "seeds",
+          "weight": 1,
+          "when": "tied"
+        },
+        {
+          "key": "split",
+          "weight": 1,
+          "when": "!tied"
+        },
+        {
+          "key": "eggs",
+          "weight": 2,
+          "when": "!tied"
+        },
+        {
+          "key": "live",
+          "weight": 2,
+          "when": "!tied && gregarity >= 3"
+        }
+      ]
+    },
+    {
+      "key": "visits",
+      "label": "Travel to other bodies",
+      "stage": "travel",
+      "scope": "species",
+      "kind": "spawn",
+      "enabled": true,
+      "status": "built",
+      "when": "intelligence == 3 && !tied",
+      "creates": "visit",
+      "forEach": "body",
+      "where": "target != parent",
+      "chance": 25,
+      "source": "lifeSpecies.ts, LIFE.md §6",
+      "note": "An intelligent free species visits each other body with 25 % (tied ones would need a locomotion device: later)."
+    },
+    {
+      "key": "suits",
+      "label": "Space suits",
+      "stage": "travel",
+      "scope": "visit",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "source": "lifePlace.ts, LIFE.md §6",
+      "note": "Visitors wear suits where the air differs from their home's. 3 individuals per visited body. Marks the species as travelled (it gets a ship) and, if any visit is suited, as needing a suit model.",
+      "sets": {
+        "suited": "=target.air != parent.parent.air",
+        "visitors": 3,
+        "parent.travelled": 1,
+        "parent.needsSuit": "=max(parent.needsSuit, suited)"
+      }
+    },
+    {
+      "key": "contact",
+      "label": "History with humans",
+      "stage": "travel",
+      "scope": "species",
+      "kind": "choice",
+      "enabled": false,
+      "status": "proposed",
+      "when": "intelligence == 3",
+      "source": "story README §4 axis 5",
+      "note": "What an intelligent species knows of humans before the crew arrives. Shifts its starting relation.",
+      "options": [
+        {
+          "key": "unknown",
+          "weight": 3
+        },
+        {
+          "key": "peaceful",
+          "weight": 2,
+          "sets": {
+            "crewRelation": "=min(13, crewRelation + 2)"
+          }
+        },
+        {
+          "key": "trading",
+          "weight": 1,
+          "sets": {
+            "crewRelation": "=min(13, crewRelation + 3)"
+          }
+        },
+        {
+          "key": "hostile",
+          "weight": "=1 + game.difficulty / 3",
+          "sets": {
+            "crewRelation": "=max(1, crewRelation - 3)"
+          }
+        },
+        {
+          "key": "colonizing",
+          "weight": 1,
+          "note": "They try to settle too (LIFE.md §11)."
+        }
+      ]
+    },
+    {
+      "key": "anomaly",
+      "label": "The anomaly",
+      "stage": "arrival",
+      "scope": "game",
+      "kind": "choice",
+      "enabled": false,
+      "status": "proposed",
+      "source": "VISION.md §1, story README §4 axis 1",
+      "note": "How the time-space anomaly hit the crew. Today it only explains the random era.",
+      "options": [
+        {
+          "key": "timeJump",
+          "weight": 3
+        },
+        {
+          "key": "lostCargo",
+          "weight": 1,
+          "note": "Fewer supplies on the ship."
+        },
+        {
+          "key": "othersToo",
+          "weight": 1,
+          "note": "Another ship came through: a stranded crew from the same jump."
+        }
+      ]
+    },
+    {
+      "key": "landing",
+      "label": "Landing planet",
+      "stage": "arrival",
+      "scope": "game",
+      "kind": "world",
+      "enabled": true,
+      "status": "built",
+      "source": "worldSystem.ts",
+      "provides": {
+        "landing": "the planet the crew lands on (worldSystem landing)"
+      }
+    },
+    {
+      "key": "era",
+      "label": "When the crew arrived",
+      "stage": "arrival",
+      "scope": "game",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "source": "gameColony.ts, assumption #89",
+      "note": "The anomaly decides when the crew arrives, relative to the colony. colonyAgo = minutes the colony has existed.",
+      "options": [
+        {
+          "key": "before",
+          "weight": 30,
+          "note": "No colony at all."
+        },
+        {
+          "key": "during",
+          "weight": 40,
+          "sets": {
+            "colonyAgo": [
+              5,
+              60
+            ]
+          }
+        },
+        {
+          "key": "after",
+          "weight": 30,
+          "sets": {
+            "colonyAgo": [
+              300,
+              900
+            ]
+          },
+          "note": "A ruin."
+        }
+      ]
+    },
+    {
+      "key": "colonySite",
+      "label": "Colony site",
+      "stage": "arrival",
+      "scope": "game",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "when": "era != 'before'",
+      "source": "gameColony.ts, #89",
+      "options": [
+        {
+          "key": "here",
+          "weight": 50
+        },
+        {
+          "key": "elsewhere",
+          "weight": 50
+        }
+      ]
+    },
+    {
+      "key": "colony",
+      "label": "Colony body",
+      "stage": "arrival",
+      "scope": "game",
+      "kind": "pick",
+      "enabled": true,
+      "status": "built",
+      "when": "era != 'before'",
+      "from": "body",
+      "where": "(colonySite == 'here' && target == landing) || colonySite == 'elsewhere'",
+      "source": "gameColony.ts",
+      "note": "Elsewhere = any planet or moon (may still be the landing one)."
+    },
+    {
+      "key": "crash",
+      "label": "Landed or crashed",
+      "stage": "arrival",
+      "scope": "game",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "source": "gameCrash.ts, VISION.md §3",
+      "note": "Difficulty × 10 % crash. Severity 1–3: ship damage, scattered supplies, broken instruments and comm devices.",
+      "options": [
+        {
+          "key": "landed",
+          "weight": "=100 - 10 * difficulty",
+          "sets": {
+            "crashSeverity": 0
+          }
+        },
+        {
+          "key": "crashed",
+          "weight": "=10 * difficulty",
+          "sets": {
+            "crashSeverity": "=min(3, 1 + roll(0, 1) + (difficulty >= 7))"
+          }
+        }
+      ]
+    },
+    {
+      "key": "supplies",
+      "label": "Scarcity and broken devices",
+      "stage": "arrival",
+      "scope": "game",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "source": "gameCrash.ts, #107",
+      "note": "Percent of the normal loose supplies; percent chance each crew member's translator is broken; percent chance each ship device starts broken (gameShipDevices_START, also after a clean landing; other crews' ships roll the same with severity from their hull). Chassis = ship health (15, crash −4 per severity); devices need chassis ≥ maneuver 50 %, propulsion 50 %, life support 10 %, warp 75 %, reactor any.",
+      "sets": {
+        "scarcity": "=max(30, 120 - difficulty * 10)",
+        "translatorBroken": "=20 + 15 * crashSeverity",
+        "maneuverBroken": "=4 * difficulty + 15 * crashSeverity",
+        "propulsionBroken": "=4 * difficulty + 15 * crashSeverity",
+        "lifeSupportBroken": "=2 * difficulty + 10 * crashSeverity",
+        "reactorBroken": "=50 + 5 * difficulty",
+        "warpBroken": "=5 + 4 * difficulty + 15 * crashSeverity"
+      }
+    },
+    {
+      "key": "humanRelation",
+      "label": "Other humans' relation",
+      "stage": "humans",
+      "scope": "game",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "source": "gameColony.ts, #96",
+      "note": "Starting relation of every human NPC to the crew (7 neutral), ±1 per person when placed.",
+      "sets": {
+        "humanRelation": "=9 - (difficulty - 1) / 2"
+      }
+    },
+    {
+      "key": "livingColony",
+      "label": "Living colony",
+      "stage": "humans",
+      "scope": "game",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "when": "era == 'during'",
+      "source": "#90",
+      "note": "A dome (breathable), colonists not desperate while it lives, supplies around it.",
+      "sets": {
+        "colonists": [
+          4,
+          6
+        ],
+        "colonyTanks": 3,
+        "colonyBatteries": 2,
+        "colonyFruit": 3,
+        "colonyTape": 1
+      }
+    },
+    {
+      "key": "ruin",
+      "label": "Ruined colony",
+      "stage": "humans",
+      "scope": "game",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "when": "era == 'after'",
+      "source": "#91",
+      "note": "Dome at 4/15 (not breathable), survivors start desperate and 3 relation lower, junk around.",
+      "sets": {
+        "survivors": [
+          0,
+          2
+        ],
+        "ruinHealth": 4,
+        "survivorHunger": 90,
+        "survivorRelation": "=humanRelation - 3"
+      }
+    },
+    {
+      "key": "colonyFate",
+      "label": "Why the colony fell",
+      "stage": "humans",
+      "scope": "game",
+      "kind": "choice",
+      "enabled": false,
+      "status": "proposed",
+      "when": "era == 'after'",
+      "source": "story README §4 axis 4",
+      "note": "Gives the ruin a cause that the rest of the world agrees with (clues in the ruin, survivors' lines). Off until built (user 2026-12-22: pending), so its survivors / evacuated ship do not reach the game.",
+      "options": [
+        {
+          "key": "starved",
+          "weight": 40
+        },
+        {
+          "key": "aliens",
+          "weight": 25,
+          "when": "game.highLeft < game.maxHigh - 2",
+          "sets": {
+            "survivors": [
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "key": "quake",
+          "weight": 15,
+          "when": "colony.layers >= 2",
+          "sets": {
+            "ruinHealth": 2
+          }
+        },
+        {
+          "key": "evacuated",
+          "weight": 20,
+          "sets": {
+            "survivors": 0
+          }
+        },
+        {
+          "key": "robots",
+          "weight": 10,
+          "note": "The colony's robots took over."
+        }
+      ]
+    },
+    {
+      "key": "crews",
+      "label": "Stranded crews",
+      "stage": "humans",
+      "scope": "game",
+      "kind": "spawn",
+      "enabled": true,
+      "status": "built",
+      "creates": "crew",
+      "count": 2,
+      "chance": 35,
+      "source": "gameColony.ts, #92",
+      "note": "Up to 2 other crews already stranded, 35 % each, with their own ship (health 5–15)."
+    },
+    {
+      "key": "crewFacts",
+      "label": "Crew size and time stranded",
+      "stage": "humans",
+      "scope": "crew",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "source": "#92",
+      "note": "Desperation counts from their own arrival.",
+      "sets": {
+        "ago": [
+          0,
+          90
+        ],
+        "size": [
+          2,
+          3
+        ],
+        "shipHealth": [
+          5,
+          15
+        ]
+      }
+    },
+    {
+      "key": "crewBody",
+      "label": "Where the crew is",
+      "stage": "humans",
+      "scope": "crew",
+      "kind": "pick",
+      "enabled": true,
+      "status": "built",
+      "from": "body",
+      "fact": "body",
+      "source": "gameColony.ts"
+    },
+    {
+      "key": "crewCause",
+      "label": "Why they are here",
+      "stage": "humans",
+      "scope": "crew",
+      "kind": "choice",
+      "enabled": false,
+      "status": "proposed",
+      "source": "story README §4 axis 7",
+      "options": [
+        {
+          "key": "anomaly",
+          "weight": 2,
+          "note": "Thrown here by the same anomaly."
+        },
+        {
+          "key": "rescue",
+          "weight": 1,
+          "when": "game.era != 'before'",
+          "note": "Came to help the colony."
+        },
+        {
+          "key": "fled",
+          "weight": 1,
+          "when": "game.era == 'after'",
+          "note": "Fled the colony."
+        }
+      ]
+    },
+    {
+      "key": "desperation",
+      "label": "Desperation over time",
+      "stage": "humans",
+      "scope": "game",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "source": "gameStory.ts, #74, #97",
+      "note": "After settleMinutes stranded, hunger grows per minute; every driftMinutes the ones at hunger ≥ desperateHunger lose 1 relation. Help (food) stops it.",
+      "sets": {
+        "settleMinutes": 20,
+        "desperationPerMinute": 2,
+        "desperateHunger": 60,
+        "driftMinutes": 3
+      }
+    },
+    {
+      "key": "radio",
+      "label": "Radio at the start",
+      "stage": "run",
+      "scope": "game",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "source": "gameColony.ts, #99",
+      "note": "3 s in: the colony answers, an old beacon, or silence; plus one line per stranded crew. How the crew learns where to fly.",
+      "sets": {
+        "radio": "=if(era == 'before', 'silence', if(era == 'during', 'colonyAnswers', 'oldBeacon'))",
+        "radioSeconds": 3
+      }
+    },
+    {
+      "key": "newCrew",
+      "label": "A new crew lands",
+      "stage": "run",
+      "scope": "game",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "source": "gameStory.ts, #98, #78",
+      "note": "Lands near a crew member on foot (waits while all are aboard). Relation like the colony's, their time here starts at 0.",
+      "options": [
+        {
+          "key": "never",
+          "weight": 50
+        },
+        {
+          "key": "lands",
+          "weight": 50,
+          "sets": {
+            "newCrewMinute": [
+              8,
+              40
+            ],
+            "newCrewSize": [
+              2,
+              3
+            ],
+            "newCrewRings": [
+              10,
+              16
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "key": "newCrewLanding",
+      "label": "New crew: soft or crash",
+      "stage": "run",
+      "scope": "game",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "when": "newCrew == 'lands'",
+      "source": "#98",
+      "options": [
+        {
+          "key": "soft",
+          "weight": "=100 - 10 * difficulty"
+        },
+        {
+          "key": "crash",
+          "weight": "=10 * difficulty",
+          "sets": {
+            "newCrewShipHealth": [
+              3,
+              7
+            ],
+            "newCrewHurt": [
+              2,
+              4
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "key": "newCrewWho",
+      "label": "Who the new crew is",
+      "stage": "run",
+      "scope": "game",
+      "kind": "choice",
+      "enabled": true,
+      "status": "proposed",
+      "when": "newCrew == 'lands'",
+      "source": "story README §4 axis 8",
+      "options": [
+        {
+          "key": "rescue",
+          "weight": 1,
+          "when": "era != 'before'"
+        },
+        {
+          "key": "colonyWave",
+          "weight": 1,
+          "when": "era == 'before' || era == 'during'"
+        },
+        {
+          "key": "anomalyVictims",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "key": "outpost",
+      "label": "Off-planet dome",
+      "stage": "assets",
+      "scope": "visit",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "when": "suited",
+      "note": "A suited visit may live in its own dome on the visited body.",
+      "options": [
+        {
+          "key": "none",
+          "weight": 70
+        },
+        {
+          "key": "dome",
+          "weight": 30,
+          "sets": {
+            "parent.hasOutpost": 1
+          }
+        }
+      ],
+      "source": "user 2026-12-22, decision 0025, story README §10"
+    },
+    {
+      "key": "dwellings",
+      "label": "Builds dwellings",
+      "stage": "assets",
+      "scope": "species",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "when": "intelligence >= 2 && !tied",
+      "source": "user 2026-12-22, decision 0025, story README §10",
+      "note": "Intelligence 2 and 3 (free) might build dwellings (placed on the home body at start). Weights are Claude's default.",
+      "options": [
+        {
+          "key": "none",
+          "weight": "=if(intelligence == 3, 2, 8)"
+        },
+        {
+          "key": "builds",
+          "weight": "=if(intelligence == 3, 8, 2)",
+          "sets": {
+            "hasDwellings": 1
+          }
+        }
+      ]
+    },
+    {
+      "key": "speciesAssets",
+      "label": "Alien models",
+      "stage": "assets",
+      "scope": "species",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "when": "intelligence >= 2",
+      "note": "Seeds of the parametric models of a species (0 = none): dwelling (hasDwellings), robot (intelligence 3 = super intelligent), ship (travelled), suit (needsSuit), dome (hasOutpost). Dwellings are placed on the home body at start.",
+      "sets": {
+        "dwellingSeed": "=if(hasDwellings, roll(1, 999999), 0)",
+        "dwellingCount": "=if(hasDwellings, max(1, population / roll(2, 4)), 0)",
+        "robotSeed": "=if(intelligence == 3, roll(1, 999999), 0)",
+        "shipSeed": "=if(travelled, roll(1, 999999), 0)",
+        "suitSeed": "=if(needsSuit, roll(1, 999999), 0)",
+        "domeSeed": "=if(hasOutpost, roll(1, 999999), 0)"
+      },
+      "source": "user 2026-12-22, decision 0025, story README §10"
+    },
+    {
+      "key": "crewAssets",
+      "label": "Crew ship and dome",
+      "stage": "assets",
+      "scope": "game",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "note": "The crew's own parametric ship and dome. The dome model exists from the start; only the robot can build it, with materials.",
+      "sets": {
+        "crewShipSeed": [
+          1,
+          999999
+        ],
+        "crewDomeSeed": [
+          1,
+          999999
+        ],
+        "crewRobotSeed": [
+          1,
+          999999
+        ]
+      },
+      "source": "user 2026-12-22, decision 0025, story README §10"
+    },
+    {
+      "key": "colonyGap",
+      "label": "Colony mission gap",
+      "stage": "assets",
+      "scope": "game",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "fact": "colonyGap",
+      "when": "era != 'before'",
+      "note": "Years the colony mission left home before (−) or after (+) the crew: twin 0–2, wave 3–8, generation 9–20, era 21–40. Its ship and dome vary from the design that left closest in time (missions worked out from the crew outward, so one that left between two others is a hybrid); degree = years between × 3/4 for ships, × 1/4 for domes (decision 0026, gameVariations.ts).",
+      "options": [
+        {
+          "key": "twin",
+          "weight": 3,
+          "sets": {
+            "colonyDeparture": "=if(roll(0, 1) == 0, -1, 1) * roll(0, 2)"
+          }
+        },
+        {
+          "key": "wave",
+          "weight": 4,
+          "sets": {
+            "colonyDeparture": "=if(roll(0, 1) == 0, -1, 1) * roll(3, 8)"
+          }
+        },
+        {
+          "key": "generation",
+          "weight": 2,
+          "sets": {
+            "colonyDeparture": "=if(roll(0, 1) == 0, -1, 1) * roll(9, 20)"
+          }
+        },
+        {
+          "key": "era",
+          "weight": 1,
+          "sets": {
+            "colonyDeparture": "=if(roll(0, 1) == 0, -1, 1) * roll(21, 40)"
+          }
+        }
+      ],
+      "source": "user 2026-12-22, decision 0026, gameVariations.ts"
+    },
+    {
+      "key": "colonyAssets",
+      "label": "Colony ship and dome",
+      "stage": "assets",
+      "scope": "game",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "when": "era != 'before'",
+      "note": "Variations of the crew ship and dome (decision 0026). The colony always has its dome; its ship stands 6–9 rings from it, unless the colony was evacuated (the game has no fate yet: always).",
+      "sets": {
+        "colonyShip": "=if(colonyFate == 'evacuated', 0, 1)",
+        "colonyShipVariant": [
+          1,
+          999999
+        ],
+        "colonyDomeVariant": [
+          1,
+          999999
+        ],
+        "colonyRobotVariant": [
+          1,
+          999999
+        ]
+      },
+      "source": "user 2026-12-22, decision 0025, story README §10"
+    },
+    {
+      "key": "crewGap",
+      "label": "Stranded crew mission gap",
+      "stage": "assets",
+      "scope": "crew",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "fact": "gap",
+      "note": "Years this stranded crew left home before (−) or after (+) the player crew; bands as the colony. A crew thrown here by the anomaly may come from any time. Its ship and dome vary from the design that left closest in time (missions worked out from the crew outward, so one that left between two others is a hybrid); degree = years between × 3/4 for ships, × 1/4 for domes (decision 0026, gameVariations.ts).",
+      "options": [
+        {
+          "key": "twin",
+          "weight": 2,
+          "sets": {
+            "departure": "=if(roll(0, 1) == 0, -1, 1) * roll(0, 2)"
+          }
+        },
+        {
+          "key": "wave",
+          "weight": 3,
+          "sets": {
+            "departure": "=if(roll(0, 1) == 0, -1, 1) * roll(3, 8)"
+          }
+        },
+        {
+          "key": "generation",
+          "weight": 3,
+          "sets": {
+            "departure": "=if(roll(0, 1) == 0, -1, 1) * roll(9, 20)"
+          }
+        },
+        {
+          "key": "era",
+          "weight": 2,
+          "sets": {
+            "departure": "=if(roll(0, 1) == 0, -1, 1) * roll(21, 40)"
+          }
+        }
+      ],
+      "source": "user 2026-12-22, decision 0026, gameVariations.ts"
+    },
+    {
+      "key": "crewMissionAssets",
+      "label": "Stranded crew ship and dome",
+      "stage": "assets",
+      "scope": "crew",
+      "kind": "value",
+      "enabled": true,
+      "status": "built",
+      "note": "A ship variant always; a dome variant (built by their robot) more likely the longer they have been stranded.",
+      "sets": {
+        "shipVariant": [
+          1,
+          999999
+        ],
+        "hasDome": "=roll(0, 99) < ago",
+        "domeVariant": "=if(hasDome, roll(1, 999999), 0)",
+        "robotVariant": [
+          1,
+          999999
+        ]
+      },
+      "source": "user 2026-12-22, decision 0025, story README §10"
+    },
+    {
+      "key": "newCrewGap",
+      "label": "New crew mission gap",
+      "stage": "assets",
+      "scope": "game",
+      "kind": "choice",
+      "enabled": true,
+      "status": "built",
+      "fact": "newCrewGap",
+      "when": "newCrew == 'lands'",
+      "note": "Years the new crew left home before (−) or after (+) the player crew; bands as the colony. Its ship is built at the start with the rest, though it lands later; it brings no dome. Its ship and dome vary from the design that left closest in time (missions worked out from the crew outward, so one that left between two others is a hybrid); degree = years between × 3/4 for ships, × 1/4 for domes (decision 0026, gameVariations.ts).",
+      "options": [
+        {
+          "key": "twin",
+          "weight": 3,
+          "sets": {
+            "newCrewDeparture": "=if(roll(0, 1) == 0, -1, 1) * roll(0, 2)",
+            "newCrewShipVariant": [
+              1,
+              999999
+            ],
+            "newCrewRobotVariant": [
+              1,
+              999999
+            ],
+            "newCrewDomeVariant": [
+              1,
+              999999
+            ]
+          }
+        },
+        {
+          "key": "wave",
+          "weight": 3,
+          "sets": {
+            "newCrewDeparture": "=if(roll(0, 1) == 0, -1, 1) * roll(3, 8)",
+            "newCrewShipVariant": [
+              1,
+              999999
+            ],
+            "newCrewRobotVariant": [
+              1,
+              999999
+            ],
+            "newCrewDomeVariant": [
+              1,
+              999999
+            ]
+          }
+        },
+        {
+          "key": "generation",
+          "weight": 2,
+          "sets": {
+            "newCrewDeparture": "=if(roll(0, 1) == 0, -1, 1) * roll(9, 20)",
+            "newCrewShipVariant": [
+              1,
+              999999
+            ],
+            "newCrewRobotVariant": [
+              1,
+              999999
+            ],
+            "newCrewDomeVariant": [
+              1,
+              999999
+            ]
+          }
+        },
+        {
+          "key": "era",
+          "weight": 1,
+          "sets": {
+            "newCrewDeparture": "=if(roll(0, 1) == 0, -1, 1) * roll(21, 40)",
+            "newCrewShipVariant": [
+              1,
+              999999
+            ],
+            "newCrewRobotVariant": [
+              1,
+              999999
+            ],
+            "newCrewDomeVariant": [
+              1,
+              999999
+            ]
+          }
+        }
+      ],
+      "source": "user 2026-12-22, decision 0026, gameVariations.ts"
+    }
+  ]
+}

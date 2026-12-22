@@ -32,7 +32,7 @@ const VERTEX = /* glsl */ `
     vec3 dir = normalize(mat3(modelMatrix) * position); // the field turns with the solar system: the sky is in the scene's frame
     float sky = 1.0 - smoothstep(${ALL_SHOW.toFixed(3)}, ${NONE_SHOW.toFixed(3)}, renderSkyDome_brightness(dir));
     float air = 1.0 - ${HORIZON_DIM.toFixed(3)} * uSkyHaze * (1.0 - smoothstep(0.0, 0.3, dot(dir, uSkyUp)));
-    float fade = space > 0.5 ? 1.0 : sky * air;
+    float fade = mix(sky * air, 1.0, space);
     float show = clamp((fade - (1.0 - rank) * 0.8) / 0.2, 0.0, 1.0);
     float twinkle = blink > 0.0 ? 0.55 + 0.45 * sin(time * blink + rank * 91.0) : 1.0;
     vAlpha = show * twinkle;
@@ -124,11 +124,11 @@ export function renderStars_setSeed(points: THREE.Points, seed: number): void {
  * frame to the drawn one, axial tilt included, renderOrbits_skyTurn) and blink. The fade reads the sky's shared uniforms
  * (renderSkyDome_update); in space every star shows.
  */
-export function renderStars_update(points: THREE.Points, eye: THREE.Vector3, dt: number, space: boolean, pixelRatio: number, turn: THREE.Quaternion): void {
+export function renderStars_update(points: THREE.Points, eye: THREE.Vector3, dt: number, space: number, pixelRatio: number, turn: THREE.Quaternion): void {
   points.position.copy(eye);
   points.quaternion.copy(turn);
   const u = (points.material as THREE.ShaderMaterial).uniforms;
   u.time.value += dt;
   u.pixelRatio.value = pixelRatio;
-  u.space.value = space ? 1 : 0;
+  u.space.value = space;
 }

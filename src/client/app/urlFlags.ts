@@ -17,6 +17,7 @@
 //                to fall into the cave); with &body to pick a planet with caves (&info tells): ?solo&seed=18&body=1&cave
 //   &body=<n>    a new flight starts on that planet or moon (solar system index, as the labs number them) instead
 //                of the landing planet: ?solo&seed=12&body=3 (a sun is ignored)
+//   &npc=<n>     a new flight has n NPC astronauts in the crew besides the players (up to 8): ?solo&npc=2
 //   &bench       adds window.kepler_bench(): draws frames back to back and returns their cost (dev/docs/PERFORMANCE.md)
 //
 // To add a flag: add a field to UrlFlags, read it in urlFlags_read, list it here and in
@@ -47,6 +48,8 @@ export interface UrlFlags {
   aboard: boolean;
   /** New flights start with the crew on the rim of a cave's hole. */
   cave: boolean;
+  /** NPC crew mates in new flights. */
+  npc: number;
   /** The planet or moon (system index) new flights start on, or null for the landing planet. */
   body: number | null;
 }
@@ -55,7 +58,7 @@ export function urlFlags_read(): UrlFlags {
   const params = new URLSearchParams(location.search);
   const room = params.get('room');
   const solo = params.has('solo') || room === 'solo';
-  return { roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), seed: params.has('seed') ? Number(params.get('seed')) >>> 0 : null, immortal: params.has('inmortal') || params.has('immortal'), infinite: params.has('infinite'), fps: params.has('fps'), info: params.has('info'), noBounce: params.has('nobounce'), bench: params.has('bench'), aboard: params.has('aboard'), cave: params.has('cave'), body: params.has('body') ? Math.max(0, Math.trunc(Number(params.get('body')) || 0)) : null };
+  return { roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), seed: params.has('seed') ? Number(params.get('seed')) >>> 0 : null, immortal: params.has('inmortal') || params.has('immortal'), infinite: params.has('infinite'), fps: params.has('fps'), info: params.has('info'), noBounce: params.has('nobounce'), bench: params.has('bench'), aboard: params.has('aboard'), cave: params.has('cave'), npc: Math.max(0, Math.trunc(Number(params.get('npc')) || 0)), body: params.has('body') ? Math.max(0, Math.trunc(Number(params.get('body')) || 0)) : null };
 }
 
 /** The link a crew member shares so friends land directly in the crew. */

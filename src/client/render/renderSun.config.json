@@ -1,0 +1,11 @@
+{
+  "haloSpread": 3.4,
+  "haloStrength": 0.95,
+  "haloFalloff": 2.6,
+  "haloCover": 0.85,
+  "coreWhite": 0.85,
+  "grain": 0.55,
+  "grainSize": 11,
+  "spots": 0.22,
+  "boil": 0.12
+}

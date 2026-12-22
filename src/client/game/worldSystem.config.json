@@ -1,5 +1,6 @@
 {
   "suns": {
+    "colorGap": 1,
     "countWeights": [70, 22, 8],
     "sizePercent": [55, 170],
     "companionSizePercent": [35, 90],
@@ -28,7 +29,10 @@
     "dayMinutes": [3, 10],
     "axisTiltDegrees": [0, 20],
     "tideLockPercent": 60,
-    "tideZ": [8, 32]
+    "tideZ": [8, 32],
+    "minMoons": 2,
+    "countWeights": [6, 4, 2],
+    "minimumEclipse": 80
   },
   "tides": {
     "scalePercent": 200

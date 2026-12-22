@@ -6,7 +6,7 @@ export const config_SERVER_PORT = 8787;
 export const config_LOBBY_PATH = '/ws';
 
 /** Counts offline members too: their seat is kept so they can rejoin. */
-export const config_MAX_PLAYERS_PER_ROOM = 4;
+export const config_MAX_PLAYERS_PER_ROOM = 5;
 /** Room ids are long and random: the link is the only way in, so it must not be guessable. */
 export const config_ROOM_ID_LENGTH = 10;
 export const config_NICKNAME_MAX_LENGTH = 16;
@@ -37,6 +37,14 @@ export const config_JETPACK = {
   refillSeconds: { oxygen: 60, co2: 30, methane: 20, nitrogen: 8, helium: 12, none: 0 } as Record<string, number>,
 };
 
+/**
+ * The help out of a cave (gameCaveExit): an astronaut who last stood in a cave, once above a hole's roof, is lifted by
+ * `lift` z units per tick per tick (over gravity) up to `speed`, until `clearance` z units over the ground round the
+ * hole (more than config_GROUND_SNAP, or it lands at once), and pushed forward one cell every `hopTicks` ticks until
+ * more than `beyondCells` cells past the rim.
+ */
+export const config_CAVE_EXIT = { lift: 2, speed: 6, clearance: 72, hopTicks: 3, beyondCells: 2 };
+
 export const config_PLANET_RADIUS = 10;
 /** Icosphere subdivision of a radius-10 planet: 10*n*n+2 hex cells. 20 -> 4002 cells of ~0.55 units (a bit smaller than an astronaut). */
 export const config_GRID_SUBDIVISION = 20;
@@ -47,10 +55,10 @@ export const config_Z_UNITS_PER_LAYER = 256;
 export const config_Z_UNIT_SIZE = 1 / 64;
 
 /**
- * Ticks between hops, played in turn (20 ticks/s, cell ~0.55): forward (up to 45° off the facing) 2,3 = 2.5 ticks
- * a hop, ~4.4 units/s; back or sideways ~3.75 ticks, ~2.9 units/s. One number = always that many.
+ * Ticks between hops, played in turn (20 ticks/s, cell ~0.55): forward (up to 45° off the facing) 5 ticks a hop,
+ * ~2.2 units/s; back or sideways 7.5 ticks, ~1.45 units/s. One number = always that many.
  */
-export const config_HOP_TICKS = { ahead: [2, 3], slow: [4, 4, 3, 4] };
+export const config_HOP_TICKS = { ahead: [5], slow: [8, 7] };
 /** Ticks without walking after a bump or a push (the lunge). */
 export const config_BUMP_TICKS = 6;
 /** Ticks between rotation steps while Q/E are held (24 steps -> a full turn in 2.4 s). */

@@ -42,11 +42,12 @@ export function renderSky_trueScale(sky: RenderSkyInput): RenderWorldSky {
   };
 }
 
-/** Ground colors per material (soil, sand, rock, snow, seabed, ash, sea ice), tinted by the planet's hue. */
+/** Ground colors per material (worldPlanet_MATERIAL: soil, sand, rock, snow, seabed, ash, iceWater, iceMethane, iceAmmonia),
+ * tinted by the planet's hue; each ice keeps its own color (pale blue, pale amber, pale teal). */
 export function renderSky_palette(hue: number, air: string): number[] {
   const renderSky_tint = (h: number, s: number, l: number) => renderSky_hsl((h + 360) % 360, s, l);
   const soil = air === 'none' ? renderSky_tint(hue, 0.15, 0.55) : renderSky_tint(hue, 0.45, 0.52);
-  return [soil, renderSky_tint(45, 0.5, 0.7), renderSky_tint(hue + 20, 0.1, 0.58), renderSky_tint(210, 0.15, 0.94), renderSky_tint(hue + 180, 0.3, 0.42), renderSky_tint(hue, 0.12, 0.42), renderSky_tint(195, 0.35, 0.86)];
+  return [soil, renderSky_tint(45, 0.5, 0.7), renderSky_tint(hue + 20, 0.1, 0.58), renderSky_tint(210, 0.15, 0.94), renderSky_tint(hue + 180, 0.3, 0.42), renderSky_tint(hue, 0.12, 0.42), renderSky_tint(195, 0.35, 0.86), renderSky_tint(35, 0.6, 0.82), renderSky_tint(168, 0.45, 0.85)];
 }
 
 /** Sky color at full day for an atmosphere. */

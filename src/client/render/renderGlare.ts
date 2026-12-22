@@ -2,7 +2,7 @@
 //
 // Fake on purpose: nothing is blurred or read back from the picture (no bloom). Each element of
 // renderGlare.config.json (tuned in the glare lab) is one shape on the line from the sun through the middle of the
-// screen. It fades as the sun is hidden (renderGlareProbe) or leaves the screen. All shapes of all suns: one draw.
+// screen. It fades as the sun is hidden and is gone once its middle is (renderGlareProbe) or leaves the screen. All shapes of all suns: one draw.
 import * as THREE from 'three';
 import config from './renderGlare.config.json';
 import type { RenderGlareProbe } from './renderGlareProbe';

@@ -247,6 +247,7 @@ function renderActor_pose(rig: RenderActorPoseRig, object: THREE.Object3D, dt: n
   rig.crouch += (crouch - rig.crouch) * Math.min(1, dt * (crouch > rig.crouch ? (motion.crouch.down ?? 14) : (motion.crouch.up ?? 30)));
   renderActor_layers(rig, rig.walkPhase, rig.walkAmount, rig.crouch);
   renderActorAir_update(rig, object, dt); // off the ground: lean toward the movement, limbs trail
+  renderActor_lie(rig, object, dt);
   if (!rig.action) return;
   rig.actionTime += dt / renderActorPose_duration(rig.action);
   if (rig.actionTime >= 1) {
@@ -254,6 +255,14 @@ function renderActor_pose(rig: RenderActorPoseRig, object: THREE.Object3D, dt: n
     return;
   }
   renderActorPose_action(rig, rig.action, rig.actionTime, rig.actionAngle);
+}
+
+/** Placeholder for sleeping: falls onto its back and lies there, and gets up again (radians and world units at full). */
+function renderActor_lie(rig: RenderActorPoseRig, object: THREE.Object3D, dt: number): void {
+  const lie = (object.userData.lie ?? 0) + ((object.userData.asleep ? 1 : 0) - (object.userData.lie ?? 0)) * Math.min(1, dt * 4);
+  object.userData.lie = lie < 0.001 ? 0 : lie;
+  rig.body.rotation.x -= (Math.PI / 2) * lie;
+  rig.body.position.y += 0.2 * lie;
 }
 
 /** Rest pose, then the walk (legs and arms swing, each arm against its leg; the body bobs, rolls, leans), then the crouch. */

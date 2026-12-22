@@ -144,7 +144,7 @@ function gameControls_refill(state: GameState, astro: GameStateThing): void {
   const jetpack = gameState_inSlot(state, astro.id, gameState_SLOT.jetpack);
   const full = gameWorld_FULL.fuel;
   if (!jetpack || jetpack.health <= 0 || jetpack.value >= full) return;
-  const base = (config_JETPACK.refillSeconds[gameLiquid_zone(state, astro).air] ?? 0) * config_TICK_RATE_HZ;
+  const base = (config_JETPACK.refillSeconds[gameLiquid_zone(state, astro).ambient] ?? 0) * config_TICK_RATE_HZ;
   // On a cave layer it fills caveRefillPercent % as fast.
   const ticks = astro.layer === 0 ? Math.floor((base * 100) / Math.max(1, config_JETPACK.caveRefillPercent)) : base;
   if (ticks <= 0) return;

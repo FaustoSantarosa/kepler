@@ -1,13 +1,17 @@
-// @file How much of a sun the camera really sees (0 hidden … 1 in full view): a few invisible dots over its disc, tested by the graphics card against everything drawn.
+// @file How much of a sun the camera really sees (0 while its middle is hidden … 1 in full view): a few invisible dots over its disc, tested by the graphics card against everything drawn.
 //
 // Each dot asks the card "did any of your pixels pass the depth test?" (a WebGL occlusion query), so hills, trees, the
 // ship, clouds, moons and the planet's own curve all hide a sun with no list of what can. Answers come a frame or two
-// later and never make the game wait.
+// later and never make the game wait. The glare is centered on the sun, so it needs the sun's middle in view: with only
+// an edge showing past a hill, shapes would shine out of the hill itself.
 import * as THREE from 'three';
 
 /** Dots over a sun's disc: its middle and a ring at RING of its radius. */
 const DOTS = 7;
 const RING = 0.65;
+/** Dots seen when a straight edge has just uncovered the middle: the glare grows from here (at least LEAST) to all dots. */
+const HALF = 3;
+const LEAST = 0.1;
 /** After every see-through thing and the cave mask (whose stencil also hides suns), before the glare itself. */
 export const renderGlareProbe_ORDER = 1100;
 
@@ -64,7 +68,7 @@ export function renderGlareProbe_create(renderer: THREE.WebGLRenderer, scene: TH
   return { dots };
 }
 
-/** Each frame: reads the answers that arrived and places the dots for the next question. Returns the share of the sun seen. */
+/** Each frame: reads the answers that arrived and places the dots for the next question. Returns how much glare the sun may give: 0 while its middle is hidden. */
 export function renderGlareProbe_update(probe: RenderGlareProbe, renderer: THREE.WebGLRenderer, camera: THREE.Camera, center: THREE.Vector3, radius: number): number {
   const gl = renderer.getContext() as WebGL2RenderingContext;
   // Just in front of the sun's near side, so its own ball never hides the dots.
@@ -84,7 +88,7 @@ export function renderGlareProbe_update(probe: RenderGlareProbe, renderer: THREE
     dot.points.position.copy(center).addScaledVector(toEye, radius * 1.05).addScaledVector(right, Math.cos(angle) * out).addScaledVector(over, Math.sin(angle) * out);
     dot.points.visible = true;
   });
-  return seen / DOTS;
+  return probe.dots[0].seen ? Math.max(LEAST, (seen - HALF) / (DOTS - HALF)) : 0;
 }
 
 /** No sun for this probe now (gone, or behind the camera). */

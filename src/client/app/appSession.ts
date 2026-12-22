@@ -13,8 +13,11 @@ import { peerLink_closeAll, peerLink_handleSignal, peerLink_setEvents } from '..
 import { renderActorBounce_setOn } from '../render/renderActorBounce';
 import { renderWorld_create } from '../render/renderWorld';
 import { appInfo_frame } from './appInfo';
-import type { MenuScreenCrewView } from '../ui/menuScreen';
 import { menuScreen_mount, menuScreen_showCrew, menuScreen_showFlight, menuScreen_showMessage, menuScreen_showStart } from '../ui/menuScreen';
+import { uiServerText_of } from '../ui/uiServerText';
+import { uiText_t } from '../ui/uiText';
+import { appCrewView_of } from './appCrewView';
+import type { AppFlightOptions } from './appFlight';
 import {
   appFlight_isRunning,
   appFlight_onPeerClosed,
@@ -33,7 +36,6 @@ import {
   appSave_mail,
   appSave_mySeat,
   appSave_pendingFile,
-  appSave_seatToken,
   appSave_setPending,
   appSave_setSeatTokens,
   appSave_takePending,
@@ -45,7 +47,7 @@ import { hudScreen_mount } from '../ui/hudScreen';
 import { pauseScreen_mount } from '../ui/pauseScreen';
 import { appVoice_leave, appVoice_start } from './appVoice';
 import { localMemory_getNickname, localMemory_getRejoinToken, localMemory_setNickname, localMemory_setRejoinToken } from './localMemory';
-import { urlFlags_read, urlFlags_roomLink, urlFlags_seatLink, urlFlags_setPlace } from './urlFlags';
+import { urlFlags_read, urlFlags_setPlace } from './urlFlags';
 
 const SOLO_PLAYER_ID = 'solo';
 let mode: 'start' | 'solo' | 'crew' = 'start';
@@ -109,13 +111,13 @@ function appSession_showStart(): void {
 function appSession_save(): void {
   const state = appFlight_state();
   if (state) appSave_download(state);
-  else menuScreen_showMessage('Nothing to save yet.');
+  else menuScreen_showMessage(uiText_t('nothingToSave'));
 }
 
 /** Start screen "load": one seat flies solo at once; more seats open a crew room with the saved names as seats. */
 async function appSession_loadFile(text: string, nickname: string): Promise<void> {
   const loaded = gameSave_read(text);
-  if (!loaded) return menuScreen_showMessage('That file is not a Kepler save.');
+  if (!loaded) return menuScreen_showMessage(uiText_t('loadFailed'));
   if (loaded.file.seats.length <= 1) {
     appSession_leaveCrew();
     mode = 'solo';
@@ -139,8 +141,14 @@ function appSession_flySolo(name: string): void {
   mode = 'solo';
   myId = SOLO_PLAYER_ID;
   urlFlags_setPlace('solo');
-  appFlight_startAsHost(myId, [{ id: myId, name: name || config_DEFAULT_NICKNAME }], { difficulty: 1, crewName: '', seed: urlFlags_read().seed, immortal: urlFlags_read().immortal, infinite: urlFlags_read().infinite, aboard: urlFlags_read().aboard, cave: urlFlags_read().cave, body: urlFlags_read().body });
+  appFlight_startAsHost(myId, [{ id: myId, name: name || config_DEFAULT_NICKNAME }], { difficulty: 1, crewName: '', ...appSession_flags() });
   menuScreen_showFlight({ canAbort: true, canLeave: false });
+}
+
+/** The test flags a new flight takes. */
+function appSession_flags(): Partial<AppFlightOptions> {
+  const { seed, immortal, infinite, aboard, cave, body, npc } = urlFlags_read();
+  return { seed, immortal, infinite, aboard, cave, body, npc };
 }
 
 async function appSession_waitForCrew(name: string): Promise<void> {
@@ -173,17 +181,17 @@ function appSession_onServerMessage(message: ProtocolServerMessage): void {
       break;
     case 'joinFailed':
       appSession_toStart();
-      menuScreen_showMessage(message.reason);
+      menuScreen_showMessage(uiServerText_of(message.reason));
       break;
     case 'flightEnded':
-      menuScreen_showMessage(message.reason === 'abort' ? 'Mission aborted. Back to the waiting room.' : 'Game over. Back to the waiting room.');
+      menuScreen_showMessage(uiText_t(message.reason === 'abort' ? 'aborted' : 'endedBack'));
       break;
     case 'signal':
       // Voice mesh signals (`voice: true`) are appVoice's.
       if (!message.data.voice && room && appPeers_acceptsSignal(room, myId, message.from)) peerLink_handleSignal(message.from, message.data);
       break;
     case 'error':
-      menuScreen_showMessage(message.message);
+      menuScreen_showMessage(uiServerText_of(message.message));
       break;
   }
 }
@@ -207,7 +215,7 @@ function appSession_applyRoom(next: ProtocolRoomState): void {
   }
 
   if (appFlight_isRunning()) appFlight_stop();
-  menuScreen_showCrew(appSession_crewView(next), localMemory_getNickname());
+  menuScreen_showCrew(appCrewView_of(next, myId), localMemory_getNickname());
 }
 
 /** This browser hosts the take-off: a loaded game (seats not taken are removed) or a new world. */
@@ -217,35 +225,8 @@ function appSession_hostTakeOff(crew: ProtocolRoomState, players: { id: string; 
     gameSave_assignSeats(loaded.state, crew.members.map((m) => (m.online ? m.id : null)));
     appFlight_startAsHost(myId, players, { difficulty: crew.difficulty, crewName: crew.crewName, loaded: loaded.state });
   } else {
-    appFlight_startAsHost(myId, players, { difficulty: crew.difficulty, crewName: crew.crewName, seed: urlFlags_read().seed, immortal: urlFlags_read().immortal, infinite: urlFlags_read().infinite, aboard: urlFlags_read().aboard, cave: urlFlags_read().cave, body: urlFlags_read().body });
+    appFlight_startAsHost(myId, players, { difficulty: crew.difficulty, crewName: crew.crewName, ...appSession_flags() });
   }
-}
-
-function appSession_crewView(crew: ProtocolRoomState): MenuScreenCrewView {
-  const iAmHost = crew.hostId === myId;
-  const alone = crew.members.length === 1;
-  const everyoneNamed = crew.members.every((m) => m.name !== null);
-  const hostName = crew.members.find((m) => m.id === crew.hostId)?.name ?? 'the host';
-  const me = crew.members.find((m) => m.id === myId);
-  return {
-    link: urlFlags_roomLink(crew.roomId),
-    myName: me?.name ?? null,
-    members: crew.members.map((m) => ({
-      id: m.id,
-      name: m.name,
-      isHost: m.id === crew.hostId,
-      isYou: m.id === myId,
-      online: m.online,
-      canMakeHost: iAmHost && m.id !== myId && m.online && m.name !== null,
-      seatLink: iAmHost && !m.online && appSave_seatToken(m.id) ? urlFlags_seatLink(crew.roomId, appSave_seatToken(m.id) ?? '') : null,
-    })),
-    crewName: crew.crewName,
-    difficulty: crew.difficulty,
-    canEditCrew: iAmHost && !crew.loaded,
-    loaded: crew.loaded,
-    launch: iAmHost ? { label: alone ? 'Flight solo' : 'Take off', enabled: alone || everyoneNamed } : null,
-    waitingText: me?.name === null ? 'Confirm your nickname to join the crew.' : `Waiting for ${hostName} to take off.`,
-  };
 }
 
 /** The host's launch button: alone it means solo (the crew room closes), otherwise take off together. */
@@ -283,7 +264,7 @@ async function appSession_connect(): Promise<boolean> {
     await lobbySocket_connect();
     return true;
   } catch (error) {
-    menuScreen_showMessage((error as Error).message);
+    menuScreen_showMessage(uiServerText_of((error as Error).message));
     return false;
   }
 }

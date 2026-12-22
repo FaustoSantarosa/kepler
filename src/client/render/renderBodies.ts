@@ -9,6 +9,7 @@ import type { RenderCloudsLook } from './renderClouds';
 import type { RenderOrbitsInput } from './renderOrbits';
 import { renderOrbits_bodyTurn } from './renderOrbits';
 import { renderSkyDome_fadeBody } from './renderSkyDome';
+import { renderSun_create } from './renderSun';
 import type { RenderWorldSky } from './renderWorld';
 import type { RenderGrassField } from './renderGrass';
 import { renderGrass_groundTint, renderGrass_still } from './renderGrass';
@@ -166,32 +167,50 @@ function renderBodies_free(body: RenderBodiesBuilt): void {
 }
 
 /**
- * The sky's bodies as plain spheres (on the ground: far discs; the star always). In space a planet or moon built as
- * it is (renderBodies_set) takes its sphere's place.
+ * The sky's bodies: suns as renderSun draws them, planets and moons as plain spheres (on the ground: far discs). In
+ * space a planet or moon built as it is (renderBodies_set) takes its sphere's place.
  */
 export function renderBodies_spheres(group: THREE.Group, bodies: RenderWorldSky['bodies'], space: boolean): void {
-  while (group.children.length > bodies.length) group.remove(group.children[group.children.length - 1]);
+  while (group.children.length > bodies.length) {
+    const extra = group.children[group.children.length - 1];
+    group.remove(extra);
+    renderBodies_freeSphere(extra);
+  }
   bodies.forEach((body, i) => {
     let mesh = group.children[i] as THREE.Mesh | undefined;
     const isStar = body.isStar ?? body.radius > 50;
-    const key = `${body.radius}|${body.color}|${isStar}`;
+    // Built at radius 1 and scaled: on the ground the drawn radius changes a little every frame.
+    const key = `${body.color}|${isStar}|${space}`;
     if (!mesh || mesh.userData.key !== key) {
       if (mesh) {
         group.remove(mesh);
-        mesh.geometry.dispose();
-        (mesh.material as THREE.Material).dispose();
+        renderBodies_freeSphere(mesh);
       }
-      // Up close in the space view a body fills the screen: more detail then (still very low poly).
-      const material = new THREE.MeshStandardMaterial({ color: body.color, emissive: isStar ? body.color : 0, roughness: 0.9 });
-      // Moons and planets fade into a bright sky; the star stays as bright as it is.
-      if (!isStar) renderSkyDome_fadeBody(material);
-      mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(body.radius, space ? 4 : 1), material);
+      mesh = isStar ? renderSun_create(body.color) : renderBodies_sphere(body.color, space);
       mesh.userData.key = key;
       group.children.splice(i, 0, mesh);
       mesh.parent = group;
     }
     mesh.position.set(...body.position);
+    mesh.scale.setScalar(body.radius);
     mesh.visible = !(space && !isStar && body.index !== undefined && built.has(body.index));
+  });
+}
+
+/** A planet or moon as a plain ball of radius 1; it fades into a bright sky. */
+function renderBodies_sphere(color: number, space: boolean): THREE.Mesh {
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
+  renderSkyDome_fadeBody(material);
+  // Up close in the space view a body fills the screen: more detail then (still very low poly).
+  return new THREE.Mesh(new THREE.IcosahedronGeometry(1, space ? 4 : 1), material);
+}
+
+/** Frees a sky ball (a sun's halo too). */
+function renderBodies_freeSphere(ball: THREE.Object3D): void {
+  ball.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    mesh.geometry.dispose();
+    (mesh.material as THREE.Material).dispose();
   });
 }
 

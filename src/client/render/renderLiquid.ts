@@ -1,4 +1,4 @@
-// @file Liquid surfaces (water, methane, lava…): one tunable shader material, its presets from renderLiquid.config.json, a surface mesh over any ground.
+// @file Liquid surfaces (seas: seaWater, seaMethane…; molten cores: coreNickel…): one tunable shader material, its presets from renderLiquid.config.json, a surface mesh over any ground.
 //
 // Drawing only. A liquid is a flat sheet at its level whose vertices know the depth of the liquid under them
 // (`aDepth`); the shader (renderLiquidShader) does the rest. Every preset is the same shader with other numbers,
@@ -80,7 +80,7 @@ export interface RenderLiquidLook {
   pulse: number;
 }
 
-/** The presets by name (water, methane, lava): tuned in the materials lab. */
+/** The presets by name, tuned in the materials lab: sea<Liquid> (seaWater, seaMethane, seaAmmonia) and core<Core> (coreHydrogen, coreNickel, coreSilicate: lava). */
 export const renderLiquid_PRESETS = config as Record<string, RenderLiquidLook>;
 
 /** Seconds since start, shared by every liquid (advanced by renderLiquid_tick). */

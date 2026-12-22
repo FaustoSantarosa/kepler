@@ -3,7 +3,7 @@
 // Breathing: helmet on -> from the tank (a broken suit leaks fast). Helmet off -> from the place: breathable air or a
 // dome at half health or more, or a ship while its life support works; anywhere else health drops fast. Aboard the
 // crew ship with life support working, it is also warm and shielded (no cold, heat or radiation). Out of oxygen -> immobilized and health drops fast,
-// until a teammate gives oxygen. Any astronaut dying ends the game (gameRules_kill).
+// until a teammate gives oxygen. Tiredness and sleep: lifeSleep. Any astronaut dying ends the game (gameRules_kill).
 import type { GameState, GameStateSuit, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_event, gameState_inSlot } from './gameState';
 import { gameEvents_KIND } from './gameEvents';

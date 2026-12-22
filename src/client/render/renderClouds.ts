@@ -214,12 +214,12 @@ export function renderClouds_puffMaterial(): THREE.ShaderMaterial {
 export const renderClouds_DEFAULT_LOOK: RenderCloudsLook = { altitude: 4.5, color: 0xffffff };
 
 /** Each frame: the light the clouds take their tint from (world sun direction, sky colors; space = no air light). */
-export function renderClouds_setLight(sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color, nightColor: THREE.Color, space: boolean, haze = 1, middleColor = skyColor): void {
+export function renderClouds_setLight(sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color, nightColor: THREE.Color, space: number, haze = 1, middleColor = skyColor): void {
   uniforms.uSkyMid.value.copy(middleColor);
   uniforms.uHaze.value = haze;
   uniforms.uSunDir.value.copy(sunDir).normalize();
   uniforms.uSunColor.value.copy(sunColor);
   uniforms.uSkyColor.value.copy(skyColor);
   uniforms.uNightColor.value.copy(nightColor);
-  uniforms.uAir.value = space ? 0 : 1;
+  uniforms.uAir.value = 1 - space;
 }

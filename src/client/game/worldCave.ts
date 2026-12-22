@@ -1,5 +1,5 @@
-// @file A body's cave heights (notes WORLD.md §7, decision 0023), from its cave cells (worldBodyCaves) and its surface
-// heights: the cave floor (the body's cave-floor radius plus a noise on the cave grid), the stalactite ceiling (the
+// @file A body's cave heights (notes WORLD.md §7, §11, decision 0023), from its cave cells (worldBodyCaves) and its surface
+// heights: the cave floor (each pocket's own floor radius plus a noise on the cave grid; a step where two pockets meet), the stalactite ceiling (the
 // surface offset down by the roof, then by a smooth or pointy noise), eased together across the wall band to meet at
 // their middle on the joining silhouette, and the Z pass: every cell keeps `minClear` of room (the floor sinks), holes
 // drop straight to the floor, and round a hole the roof pinches to nothing (surface and ceiling meet at their middle).
@@ -41,10 +41,12 @@ export interface WorldCave {
   rim: Uint8Array;
   /** 1 on hole and rim cells of a dry cave system: open ground that lies below the sea's level, yet the sea is not there. */
   dry: Uint8Array;
-  /** Per cave system: its liquid's level (z units), or null when it has no liquid of its own to draw. */
+  /** Per pocket: its liquid's level (z units), or null when it has no liquid of its own to draw. */
   seaLevels: (number | null)[];
   /** The cave system under each cell (worldBodyMap's `cave`), -1 rock. */
   system: Int16Array;
+  /** The pocket under each cell (worldBodyMap's `pocket`), -1 rock: its own floor, liquid and conditions. */
+  pocket: Int16Array;
 }
 
 /** Integer hash of a few numbers, 0 … 2^31 − 1. */
@@ -73,9 +75,15 @@ export function worldCave_build(seed: number, values: WorldBodyValues, map: Worl
   const K = worldCave_KIND;
   const half = worldBodyCaves_half(grid);
 
-  // Floor: the cave-floor radius plus a noise on the cave grid, carried to the surface cells (a cell between two cave
-  // cells takes their middle).
-  const floorZ = Math.trunc(((values.caveFloor - values.surfaceRadius) * Z_PER_UNIT) / 10);
+  // Floor: each pocket's floor radius plus a noise on the cave grid, carried to the surface cells (a cell between two
+  // cave cells takes their middle). A rock cell on the edge takes a neighboring pocket's.
+  const floorZ = map.pockets.map((p) => Math.trunc(((p.floor - values.surfaceRadius) * Z_PER_UNIT) / 10));
+  const pocketAt = new Int16Array(n);
+  for (let f = 0; f < n; f++) {
+    let p = map.pocket[f];
+    for (let k = 0; k < grid.neighborCount[f] && p < 0; k++) p = map.pocket[grid.neighbors[f * 6 + k]];
+    pocketAt[f] = Math.max(0, p);
+  }
   const coarseNoise = new Int32Array(half.coarse.cellCount);
   for (let c = 0; c < coarseNoise.length; c++) coarseNoise[c] = (worldCave_hash(seed, values.index, c, 1) % (2 * C.floorNoise + 1)) - C.floorNoise;
   // Stalactites: smooth (averaged with the neighbors, twice) or pointy (squared: mostly short, a few long spikes).
@@ -100,7 +108,7 @@ export function worldCave_build(seed: number, values: WorldBodyValues, map: Worl
     ceilingBase[f] = surface[f] - C.roof - hang[f];
     const noise = (coarseNoise[half.parents[f * 2]] + coarseNoise[half.parents[f * 2 + 1]]) >> 1;
     // Z pass: room everywhere a cave can open (the floor sinks under a low ceiling).
-    floorBase[f] = Math.min(floorZ + noise, ceilingBase[f] - C.minClear);
+    floorBase[f] = Math.min(floorZ[pocketAt[f]] + noise, ceilingBase[f] - C.minClear);
   }
 
   const kind = new Uint8Array(n);
@@ -157,18 +165,18 @@ export function worldCave_build(seed: number, values: WorldBodyValues, map: Worl
     }
   }
 
-  // Each system's own liquid (a cave sea, or a hot cave's lava) fills its lowest third; underwater caves are full of
-  // the ocean (nothing of their own to draw).
-  const seaLevels = map.caves.map((system) => {
-    if (!system.sea || system.underwater) return null;
+  // Each pocket's own liquid (its system's cave sea, or a lava cave's lava) fills its lowest third; underwater caves
+  // are full of the sea (nothing of their own to draw).
+  const seaLevels = map.pockets.map((p) => {
+    if (!p.sea || map.caves[p.system].underwater) return null;
     let lowest = Infinity;
     let room = 0;
     for (let f = 0; f < n; f++) {
-      if (map.cave[f] !== system.id || kind[f] !== K.open || floor[f] >= lowest) continue;
+      if (map.pocket[f] !== p.id || kind[f] !== K.open || floor[f] >= lowest) continue;
       lowest = floor[f];
       room = ceiling[f] - floor[f];
     }
     return Number.isFinite(lowest) ? lowest + Math.floor(room / 3) : null;
   });
-  return { kind, floor, ceiling, surface: ground, rim, dry, seaLevels, system: map.cave };
+  return { kind, floor, ceiling, surface: ground, rim, dry, seaLevels, system: map.cave, pocket: map.pocket };
 }

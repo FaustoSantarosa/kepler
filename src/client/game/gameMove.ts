@@ -20,6 +20,7 @@ import { worldCave_KIND } from './worldCave';
 import { gameLiquid_at } from './gameLiquid';
 import { gamePush_collide } from './gamePush';
 import { hexGrid_carryFacing, hexGrid_closestSlot, hexGrid_wrap } from './hexGrid';
+import { lifeSleep_hopTicks } from './lifeSleep';
 import { thingTypes_get } from './thingTypes';
 import { gameTrig_ONE, gameTrig_STEPS, gameTrig_cos, gameTrig_sin } from './gameTrig';
 
@@ -80,7 +81,7 @@ export function gameMove_walk(state: GameState, thing: GameStateThing, heldKeys:
   // Hop toward the walk; forward speed when it is within 45° of where the body faces.
   const offset = gameMove_wrapOffset(Math.round(suit.walkOffset / gameMove_FINE));
   const ticks = Math.abs(offset) <= 3 ? config_HOP_TICKS.ahead : config_HOP_TICKS.slow;
-  if (gameMove_step(state, thing, offset, ticks[suit.hops % ticks.length] ?? 2)) suit.hops = (suit.hops + 1) % 12;
+  if (gameMove_step(state, thing, offset, lifeSleep_hopTicks(thing, ticks[suit.hops % ticks.length] ?? 5))) suit.hops = (suit.hops + 1) % 12;
 }
 
 /** Hops toward `offset` (24 steps from the facing), or pushes / bumps what is there. True when it hopped. */

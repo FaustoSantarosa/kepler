@@ -27,7 +27,7 @@ export const renderSkyDome_uniforms = {
   uSkyDaylight: { value: 1 },
   /** How much air there is to light: 0 = none (flat dark sky, no glow), 1 = full. */
   uSkyHaze: { value: 1 },
-  /** 1 on a planet's surface, 0 in space (no sky: far bodies keep their own color). */
+  /** 1 on a planet's surface … 0 in space (no sky: far bodies keep their own color), fading in between. */
   uSkyOn: { value: 1 },
 };
 
@@ -101,7 +101,7 @@ const FRAGMENT = /* glsl */ `
 ${renderSkyDome_GLSL}
 varying vec3 vDir;
 void main() {
-  gl_FragColor = vec4(renderSkyDome_color(normalize(vDir)), 1.0);
+  gl_FragColor = vec4(renderSkyDome_color(normalize(vDir)) * uSkyOn, 1.0);
   #include <colorspace_fragment>
 }
 `;
@@ -121,15 +121,15 @@ export function renderSkyDome_create(): THREE.Mesh {
   return dome;
 }
 
-/** Each frame: follow the eye, set the sky's light. In space the dome hides (black sky, every star). */
+/** Each frame: follow the eye, set the sky's light. `space` 0 on the ground … 1 in space: the sky fades to black, then hides (every star). */
 export function renderSkyDome_update(
   dome: THREE.Mesh, eye: THREE.Vector3, up: THREE.Vector3, sunDir: THREE.Vector3, daylight: number,
-  dayColor: THREE.Color, middleColor: THREE.Color, nightColor: THREE.Color, sunColor: THREE.Color, space: boolean,
+  dayColor: THREE.Color, middleColor: THREE.Color, nightColor: THREE.Color, sunColor: THREE.Color, space: number,
 ): void {
-  dome.visible = !space;
+  dome.visible = space < 1;
   dome.position.copy(eye);
   const u = renderSkyDome_uniforms;
-  u.uSkyOn.value = space ? 0 : 1;
+  u.uSkyOn.value = 1 - space;
   u.uSkyUp.value.copy(up);
   u.uSkySun.value.copy(sunDir);
   u.uSkyDaylight.value = daylight;
@@ -142,12 +142,6 @@ export function renderSkyDome_update(
 /** Per planet: how much air lights the sky (0 none … 1 full). */
 export function renderSkyDome_setHaze(haze: number): void {
   renderSkyDome_uniforms.uSkyHaze.value = haze;
-}
-
-/** In space: no dome, no sky over the far bodies. */
-export function renderSkyDome_hide(dome: THREE.Mesh): void {
-  dome.visible = false;
-  renderSkyDome_uniforms.uSkyOn.value = 0;
 }
 
 /**

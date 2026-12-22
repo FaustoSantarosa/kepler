@@ -26,10 +26,6 @@ export interface GameStatePlanet {
   /** Subtract `gravity` z units/tick from vertical speed every `gravityEvery` ticks (low gravity = jump higher). */
   gravity: number;
   gravityEvery: number;
-  /** Air you can breathe without a helmet. */
-  breathable: boolean;
-  /** Oxygen in the environment (0 none … 3 rich): a tank can be recharged from it. */
-  oxygen: number;
   /** Degrees C at the surface: the mean over the cells (worldBodyGame), and each cell's (the HUD's outside). */
   temperature: number;
   temperatures: Int16Array;
@@ -45,7 +41,7 @@ export interface GameStatePlanet {
   /** Voice interference from the core / storms, 0..3. */
   interference: number;
   caves: boolean; // caves reach toward the core, or a lava world: eruptions can happen
-  caveZones: WorldBodyGameZone[]; // each cave system's own air and temperature (read through gameCave_zone)
+  caveZones: WorldBodyGameZone[]; // each cave's (pocket's) own ambient and temperature (read through gameCave_zone)
   /** A tall atmosphere: the cloud floor's shell is drawn. */
   cloudShell: boolean;
   hue: number;
@@ -90,6 +86,7 @@ export interface GameState {
   species: LifeSpeciesDef[];
   /** Derived: ground material per cell (for drawing and what grows where). */
   material: Uint8Array;
+  opinions: Map<number, number>; // what life learned to think of others (lifeOpinion); sent in keyframes only
   /** What happened this tick (sent reliably, then cleared). */
   events: PeerProtocolEvent[];
 }
@@ -104,9 +101,9 @@ export function gameState_create(seed: number, difficulty: number, subdivision =
   header.nextId = 1;
   const world = gameState_newWorld(0, hexGrid_get(subdivision));
   const state: GameState = {
-    header, worlds: new Map([[0, world]]), here: 0, crewName: '', grid: world.grid, players: new Map(), things: new Map(), suits: new Map(),
+    header, worlds: new Map([[0, world]]), here: 0, crewName: '', grid: world.grid, players: new Map(), things: new Map(), suits: new Map(), opinions: new Map(),
     byCell: world.byCell, ground: world.ground, cave: world.cave, events: [], planet: world.planet,
-    system: { seed: 0, bodies: [], landing: 1 },
+    system: { seed: 0, bodies: [], landing: 1, push: 0, heat: 100, first: -1, second: -1, values: [] },
     species: [],
     material: world.material,
   };
@@ -118,8 +115,8 @@ export function gameState_newWorld(body: number, grid: HexGrid): GameStateWorld 
   return {
     body, grid, byCell: new Map(), ground: new Int16Array(grid.cellCount), cave: null, material: new Uint8Array(grid.cellCount),
     planet: {
-      gravity: config_GRAVITY, gravityEvery: 1, breathable: false, oxygen: 1, temperature: 15, temperatures: new Int16Array(grid.cellCount), radiation: 0, seaLevel: 0, hasSea: false,
-      liquid: '', liquidPreset: 'water', dayTicks: 20 * 60 * 4, interference: 0, caves: false, caveZones: [], cloudShell: false, hue: 120, air: 'none', bodyIndex: Math.max(0, body - 1),
+      gravity: config_GRAVITY, gravityEvery: 1, temperature: 15, temperatures: new Int16Array(grid.cellCount), radiation: 0, seaLevel: 0, hasSea: false,
+      liquid: '', liquidPreset: 'seaWater', dayTicks: 20 * 60 * 4, interference: 0, caves: false, caveZones: [], cloudShell: false, hue: 120, air: 'none', bodyIndex: Math.max(0, body - 1),
     },
   };
 }

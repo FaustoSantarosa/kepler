@@ -3,6 +3,7 @@
 // This file decides nothing about the game or the network. appSession computes a "view" object
 // (who is listed, which button is enabled, its label) and calls menuScreen_show*; clicks go back through callbacks.
 import { config_CREW_NAME_MAX_LENGTH, config_NICKNAME_MAX_LENGTH } from '../../shared/config';
+import { uiText_t } from './uiText';
 
 export interface MenuScreenActions {
   onFlySolo: (name: string) => void;
@@ -58,42 +59,43 @@ export interface MenuScreenFlightView {
   canLeave: boolean;
 }
 
-const TEMPLATE = `
+/** Made when mounted, in the player's language. */
+const menuScreen_template = (): string => `
   <form class="panel" data-view="start">
     <h1>Kepler</h1>
-    <p>A tiny planet. Fly alone or with your crew.</p>
-    <input data-ref="startName" placeholder="Nickname" maxlength="${config_NICKNAME_MAX_LENGTH}" autocomplete="off" />
+    <p>${uiText_t('tagline')}</p>
+    <input data-ref="startName" placeholder="${uiText_t('nickname')}" maxlength="${config_NICKNAME_MAX_LENGTH}" autocomplete="off" />
     <div class="row">
-      <button type="button" data-ref="solo">Flight solo</button>
-      <button type="submit" data-ref="crew">Wait for crew</button>
+      <button type="button" data-ref="solo">${uiText_t('flySolo')}</button>
+      <button type="submit" data-ref="crew">${uiText_t('waitForCrew')}</button>
     </div>
-    <button type="button" class="secondary" data-ref="load">Load saved game</button>
+    <button type="button" class="secondary" data-ref="load">${uiText_t('loadGame')}</button>
     <input type="file" accept=".json,.kepler,application/json" data-ref="file" hidden />
     <div class="fame" data-ref="fame" hidden></div>
   </form>
 
   <div class="panel" data-view="crew" hidden>
-    <h2>Crew</h2>
+    <h2>${uiText_t('crew')}</h2>
     <form class="row" data-ref="nameForm">
-      <input data-ref="crewName" placeholder="Your nickname" maxlength="${config_NICKNAME_MAX_LENGTH}" autocomplete="off" />
-      <button type="submit" data-ref="confirm">Confirm</button>
+      <input data-ref="crewName" placeholder="${uiText_t('yourNickname')}" maxlength="${config_NICKNAME_MAX_LENGTH}" autocomplete="off" />
+      <button type="submit" data-ref="confirm">${uiText_t('confirm')}</button>
     </form>
     <div class="row" data-ref="crewEdit">
-      <input data-ref="crewTitle" placeholder="Crew name" maxlength="${config_CREW_NAME_MAX_LENGTH}" autocomplete="off" />
-      <select data-ref="difficulty" title="Difficulty">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<option value="${n}">Difficulty ${n}</option>`).join('')}</select>
+      <input data-ref="crewTitle" placeholder="${uiText_t('crewName')}" maxlength="${config_CREW_NAME_MAX_LENGTH}" autocomplete="off" />
+      <select data-ref="difficulty" title="${uiText_t('difficulty')}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<option value="${n}">${uiText_t('difficulty')} ${n}</option>`).join('')}</select>
     </div>
     <p class="small" data-ref="crewInfo"></p>
     <ul class="crew-list" data-ref="members"></ul>
-    <button type="button" class="secondary" data-ref="copy">Copy crew link</button>
+    <button type="button" class="secondary" data-ref="copy">${uiText_t('copyLink')}</button>
     <button type="button" data-ref="launch"></button>
     <p class="waiting" data-ref="waiting"></p>
-    <button type="button" class="secondary" data-ref="leaveCrew">Leave crew</button>
+    <button type="button" class="secondary" data-ref="leaveCrew">${uiText_t('leaveCrew')}</button>
   </div>
 
   <div class="flight-bar" data-view="flight" hidden>
-    <span class="hint">WASD walk · QE turn · L jump · J/K hands · P pause</span>
-    <button type="button" data-ref="abort">Abort mission</button>
-    <button type="button" class="secondary" data-ref="leaveFlight">Leave</button>
+    <span class="hint">${uiText_t('flightKeys')}</span>
+    <button type="button" data-ref="abort">${uiText_t('abort')}</button>
+    <button type="button" class="secondary" data-ref="leaveFlight">${uiText_t('leave')}</button>
   </div>
 
   <div class="message" data-ref="message" hidden></div>
@@ -107,7 +109,7 @@ let messageTimer = 0;
 export function menuScreen_mount(container: HTMLElement, handlers: MenuScreenActions): void {
   root = container;
   actions = handlers;
-  root.innerHTML = TEMPLATE;
+  root.innerHTML = menuScreen_template();
 
   const startName = menuScreen_input('startName');
   // "Wait for crew" needs a nickname; "flight solo" does not.
@@ -149,7 +151,7 @@ export function menuScreen_showStart(view: MenuScreenStartView): void {
   fame.hidden = view.fame === null;
   if (view.fame) {
     const title = document.createElement('strong');
-    title.textContent = `Hall of fame: ${view.fame.title}`;
+    title.textContent = `${uiText_t('hallOfFame')}: ${view.fame.title}`;
     const players = document.createElement('p');
     players.className = 'small';
     players.textContent = view.fame.players.join(' · ');
@@ -179,7 +181,7 @@ export function menuScreen_showCrew(view: MenuScreenCrewView, prefillName: strin
   if (document.activeElement !== difficulty) difficulty.value = String(view.difficulty);
   const info = menuScreen_get('[data-ref="crewInfo"]');
   info.hidden = view.canEditCrew;
-  info.textContent = `${view.crewName || 'Unnamed crew'} · Difficulty ${view.difficulty}${view.loaded ? ' · Saved game' : ''}`;
+  info.textContent = `${view.crewName || uiText_t('unnamedCrew')} · ${uiText_t('difficulty')} ${view.difficulty}${view.loaded ? ` · ${uiText_t('savedGame')}` : ''}`;
   menuScreen_button('copy').hidden = view.loaded;
 
   const list = menuScreen_get('[data-ref="members"]');
@@ -218,13 +220,13 @@ function menuScreen_memberItem(member: MenuScreenMember): HTMLLIElement {
   name.textContent = member.name ?? '';
   const tags = document.createElement('span');
   tags.className = 'tags';
-  tags.textContent = [member.isHost ? 'host' : '', member.isYou ? 'you' : '', member.online ? '' : 'offline'].filter(Boolean).join(' · ');
+  tags.textContent = [member.isHost ? uiText_t('tagHost') : '', member.isYou ? uiText_t('tagYou') : '', member.online ? '' : uiText_t('tagOffline')].filter(Boolean).join(' · ');
   item.append(name, tags);
   if (member.canMakeHost) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'secondary small';
-    button.textContent = 'Make host';
+    button.textContent = uiText_t('makeHost');
     button.addEventListener('click', () => actions.onMakeHost(member.id));
     item.append(button);
   }
@@ -233,15 +235,15 @@ function menuScreen_memberItem(member: MenuScreenMember): HTMLLIElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'secondary small';
-    button.textContent = 'Copy seat link';
-    button.addEventListener('click', () => menuScreen_copy(link, 'Seat link copied. Send it to this player.'));
+    button.textContent = uiText_t('copySeat');
+    button.addEventListener('click', () => menuScreen_copy(link, uiText_t('seatCopied')));
     item.append(button);
   }
   return item;
 }
 
 function menuScreen_copyLink(): void {
-  menuScreen_copy(crewLink, 'Crew link copied. Send it to your friends.');
+  menuScreen_copy(crewLink, uiText_t('linkCopied'));
 }
 
 function menuScreen_copy(text: string, done: string): void {

@@ -7,6 +7,7 @@
 // It speaks through 'say' events (phrase ids in gameRobot_PHRASE; the UI turns them into bubbles in the player's language).
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_event, gameState_heldBy, gameState_remove, gameState_setHolder, gameState_spawn } from './gameState';
+import { gameCrew_list } from './gameCrew';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRecipes_CRAFTS } from './gameRecipes';
 import { gameShipDevices_firstBroken, gameShipDevices_repair } from './gameShipDevices';
@@ -153,9 +154,8 @@ function gameRobot_ship(state: GameState, body: number): GameStateThing | undefi
 
 function gameRobot_crewNear(state: GameState, robot: GameStateThing): boolean {
   const limit = (gameRobot_TUNING.hearRings + 0.5) ** 2 * 256;
-  for (const player of state.players.values()) {
-    const astro = state.things.get(player.thingId);
-    if (astro && astro.health > 0 && astro.body === robot.body && hexGrid_distance2(state.grid, astro.cell, robot.cell) <= limit) return true;
+  for (const astro of gameCrew_list(state)) {
+    if (astro.health > 0 && astro.body === robot.body && hexGrid_distance2(state.grid, astro.cell, robot.cell) <= limit) return true;
   }
   return false;
 }

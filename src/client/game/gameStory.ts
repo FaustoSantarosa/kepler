@@ -6,20 +6,18 @@
 // and the suit instruments show it. It may be the crew's planet: whoever is on it then dies (not those flying away).
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_at, gameState_event, gameState_spawn } from './gameState';
+import { gameCrew_list } from './gameCrew';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { gameRules_damage, gameRules_kill, gameRules_removeThing } from './gameRules';
 import { gamePlanets_enter, gamePlanets_simulated } from './gamePlanets';
 import { hexGrid_ring } from './hexGrid';
-import { lifeRelations_isCrew, lifeRelations_species } from './lifeRelations';
+import { lifeRelations_isCrew } from './lifeRelations';
 import { gameColony_isNpc, gameColony_minutesHere, gameColony_newCrew, gameColony_plan, gameColony_radio, gameColony_TUNING } from './gameColony';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
 export const gameStory_TUNING = {
   everyTicks: 1200,
-  /** Desperation: every N minutes, hungry individuals (hunger ≥ desperateHunger) and visitors lose 1 relation to the crew. */
-  desperateHunger: 60,
-  driftMinutes: 3,
   /** Interference storms: percent chance per minute (× planet interference + 1), length in ticks. */
   stormChance: 6,
   stormTicks: 1800,
@@ -70,25 +68,16 @@ function gameStory_roll(state: GameState, minute: number, salt: number): number 
 }
 
 /**
- * Other humans grow desperate the longer they are stranded (counted from THEIR arrival); every few minutes the hungry
- * and desperate lose 1 relation to the crew. Help (food shared or given) lowers hunger, which stops the drift.
- * Suited visitors drift unless recently fed (hunger below 20).
+ * Other humans grow desperate the longer they are stranded (counted from THEIR arrival). Desperation (hunger) lowers
+ * what they feel for the crew while it lasts (lifeOpinion_felt); help (food shared or given) lowers it.
  */
 function gameStory_desperation(state: GameState, minute: number, planets: number[]): void {
-  const T = gameStory_TUNING;
   const plan = gameColony_plan(state);
-  const drift = minute % T.driftMinutes === 0;
   for (const thing of state.things.values()) {
-    if (!planets.includes(thing.body) || thing.health <= 0 || thing.holder !== 0) continue;
-    if (gameColony_isNpc(state, thing)) {
-      if (gameColony_minutesHere(state, plan, thing.species, minute) >= gameColony_TUNING.settleMinutes) {
-        thing.hunger = Math.min(100, thing.hunger + gameColony_TUNING.desperationPerMinute);
-      }
-    } else {
-      const species = lifeRelations_species(state, thing);
-      if (!species || species.intelligence < 2) continue;
+    if (!planets.includes(thing.body) || thing.health <= 0 || thing.holder !== 0 || !gameColony_isNpc(thing)) continue;
+    if (gameColony_minutesHere(state, plan, thing.species, minute) >= gameColony_TUNING.settleMinutes) {
+      thing.hunger = Math.min(100, thing.hunger + gameColony_TUNING.desperationPerMinute);
     }
-    if (drift && thing.relation > 0 && (thing.hunger >= T.desperateHunger || (thing.species === 1 && thing.hunger >= 20 && !gameColony_isNpc(state, thing)))) thing.relation--;
   }
 }
 
@@ -98,9 +87,8 @@ function gameStory_arrival(state: GameState, minute: number, planets: number[]):
   if (!due || minute < due || state.header.newCrew) return;
   for (const body of planets) {
     gamePlanets_enter(state, body);
-    for (const player of state.players.values()) {
-      const astro = state.things.get(player.thingId);
-      if (!astro || astro.body !== body || astro.holder !== 0 || astro.health <= 0) continue;
+    for (const astro of gameCrew_list(state)) {
+      if (astro.body !== body || astro.holder !== 0 || astro.health <= 0) continue;
       if (gameColony_newCrew(state, minute, astro)) return;
     }
   }

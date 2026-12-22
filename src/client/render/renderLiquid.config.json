@@ -1,5 +1,5 @@
 {
-  "water": {
+  "seaWater": {
     "shallowColor": "#3fb8b0",
     "deepColor": "#0b3a5c",
     "absorption": 1.65,
@@ -44,7 +44,7 @@
     "crustScale": 0.5,
     "pulse": 0
   },
-  "methane": {
+  "seaMethane": {
     "shallowColor": "#b89a62",
     "deepColor": "#3a2a14",
     "absorption": 7,
@@ -89,52 +89,7 @@
     "crustScale": 0.5,
     "pulse": 0.24
   },
-  "lava": {
-    "shallowColor": "#ff6a00",
-    "deepColor": "#b01800",
-    "absorption": 0.6,
-    "opacityShallow": 0.64,
-    "opacityDeep": 1,
-    "depthSteps": 4,
-    "depthFlat": 0,
-    "waveScale": 1,
-    "waveHeight": 0.175,
-    "waveLength": 6,
-    "waveSpeed": 0.33,
-    "waveSteepness": 0.2,
-    "waveDirection": 0,
-    "shoreCalm": 0.3,
-    "waveCaps": 0,
-    "waveCapLight": 0.4,
-    "rippleScale": 0.8,
-    "rippleStrength": 0.25,
-    "rippleSpeed": 0.05,
-    "rippleSteps": 3,
-    "rippleDetail": 0.2,
-    "flowSpeed": 0.12,
-    "flowDirection": 40,
-    "reflection": 0.05,
-    "fresnelPower": 5,
-    "reflectionSteps": 3,
-    "specular": 0.2,
-    "shininess": 40,
-    "primaryFoamColor": "#ffcf70",
-    "primaryFoamWidth": 0.04,
-    "primaryFoamGlow": 3.9,
-    "secondaryFoamColor": "#0c0804",
-    "secondaryFoamWidth": 0.19,
-    "secondaryFoamGap": 0.48,
-    "secondaryFoamGlow": 0,
-    "foamScale": 2.2,
-    "foamCrest": 0,
-    "emissiveColor": "#ff7a10",
-    "emissive": 1.5,
-    "crust": 0.54,
-    "crustColor": "#2a1a14",
-    "crustScale": 1.35,
-    "pulse": 1.67
-  },
-  "ammonia": {
+  "seaAmmonia": {
     "shallowColor": "#a0e3ba",
     "deepColor": "#1d5937",
     "absorption": 1.2,
@@ -179,7 +134,7 @@
     "crustScale": 0.5,
     "pulse": 0
   },
-  "hydrogenLava": {
+  "coreHydrogen": {
     "shallowColor": "#ffb84a",
     "deepColor": "#e05a00",
     "absorption": 4.55,
@@ -224,7 +179,7 @@
     "crustScale": 1.63,
     "pulse": 1.89
   },
-  "nickelLava": {
+  "coreNickel": {
     "shallowColor": "#ff5a2a",
     "deepColor": "#a01000",
     "absorption": 0.6,
@@ -269,7 +224,7 @@
     "crustScale": 2.54,
     "pulse": 0.81
   },
-  "silicateLava": {
+  "coreSilicate": {
     "shallowColor": "#e0401a",
     "deepColor": "#6a0800",
     "absorption": 0.6,

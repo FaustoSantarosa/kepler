@@ -1,19 +1,22 @@
-// @file The run's species from the seed: each placed on one planet, with its genome (shape, habitat, diet, anger, empathy…).
+// @file The run's species, as the story rolled them (biota and travel stages of the story graph): each placed on one body, with its genome (shape, habitat, diet, anger, empathy…).
 //
-// World creation order (LIFE.md §6): planets first (worldSystem), then species, each on one planet; high-intelligence
-// species may visit other planets (they wear suits where the air is not like home). Species become generated thing
-// types (key "sp:<name>"), appended after the fixed types in species order, so the same seed gives the same type ids.
-// Every number here is a tunable parameter (lifeSpecies_TUNING).
+// World creation order (LIFE.md §6, user 2026-12-22): the world first (worldSystem, worldBody), then the story's
+// biota dice (how many species per body, tied or free, level, habitat, diet, temperament, reproduction), then travel
+// (intelligent species visit other bodies; suits where the air is not like home). Here only the look is rolled, from
+// lifeSpecies.config.json. Species become generated thing types (key "sp:<name>"), appended after the fixed types in
+// species order, so the same seed gives the same type ids.
 import { gameRandom_PURPOSE, gameRandom_range } from './gameRandom';
+import type { StoryTypesRun } from '../story/storyTypes';
+import { gameStoryPlan_all, gameStoryPlan_num, gameStoryPlan_text } from './gameStoryPlan';
 import type { ThingTypesDef } from './thingTypes';
 import { thingTypes_WEIGHT_FIXED, thingTypes_defaults, thingTypes_setGenerated } from './thingTypes';
 import lookConfig from './lifeSpecies.config.json';
-import type { WorldBodyGame } from './worldBodyGame';
-import { worldBodyGame_of } from './worldBodyGame';
 import type { WorldSystem } from './worldSystem';
 
 export type LifeSpeciesHabitat = 'land' | 'sea' | 'air';
-/** sun = a plant (lives on light); plants = eats plants; meat = eats animals; all = both. */
+/** How it multiplies (lifeBirth): tied: spread (roots), seeds; free: split, eggs, live. */
+export type LifeSpeciesReproduction = 'spread' | 'seeds' | 'split' | 'eggs' | 'live';
+/** sun = tied life (lives on light); plants = eats plants; meat = eats animals; all = both. */
 export type LifeSpeciesDiet = 'sun' | 'plants' | 'meat' | 'all';
 
 export interface LifeSpeciesDef {
@@ -24,6 +27,9 @@ export interface LifeSpeciesDef {
   typeKey: string;
   /** Body index of its home planet. */
   home: number;
+  /** Rooted (a plant, whatever its level) or free. */
+  tied: boolean;
+  /** Level 1..3 (LIFE.md §13): remembers; also shares it in packs; also uses tools and speaks. */
   intelligence: number;
   habitat: LifeSpeciesHabitat;
   diet: LifeSpeciesDiet;
@@ -31,118 +37,110 @@ export interface LifeSpeciesDef {
   anger: number;
   /** 0..7: how much help and sharing improve them. */
   empathy: number;
+  /** 0 solitary … 7 never leaves its kind: how strongly it seeks them, how close it starts (tied: grows) to them. */
+  gregarity: number;
+  reproduction: LifeSpeciesReproduction;
   /** Starting relation to the player crew, 0..14 (7 neutral), before difficulty and individual spread. */
   crewRelation: number;
-  /** Hops once every `moveEvery` ticks when it moves. */
+  /** Acts once every `moveEvery` ticks (and hops on every second act); 0 for tied life. */
   moveEvery: number;
   /** Hit damage when it attacks. */
   bite: number;
   /** Individuals on its home planet (normal planet size). */
   population: number;
-  /** Bodies it visits (high intelligence only). */
+  /** Bodies it visits (high intelligence only), and whether it wears suits there (air unlike home). */
   visits: number[];
-  /** Renderer look numbers: shape 0..4 (see renderShapes), hue 0..359, size in 1/100 world units. */
-  look: { shape: number; hue: number; size: number };
+  suited: boolean[];
+  /** Its models (story assets, 0 = none): dwellings and how many on its home body; robot, ship, suit, off-planet dome seeds. */
+  assets: { dwellingSeed: number; dwellingCount: number; robotSeed: number; shipSeed: number; suitSeed: number; domeSeed: number };
+  /** Bodies where it keeps an off-planet dome (story `outpost`). */
+  outposts: number[];
+  /** Renderer look numbers (renderSpecies): shape 0..4, hue 0..359, size in 1/100 world units, solids it is made of, seed of their arrangement. */
+  look: { shape: number; hue: number; size: number; parts: number; seed: number };
 }
 
 export const lifeSpecies_TUNING = {
-  maxSpeciesPerPlanet: 20,
-  /** High-intelligence species in the whole game, humans and robots included (2 already). */
-  maxHighIntelligence: 4,
-  fixedHighIntelligence: 2,
-  /** Percent chance a high-intelligence species visits each other planet with air. */
-  visitChance: 25,
+  /** Visitors of a species on a body it visits (the story's `visitors` fact when set). */
   visitorsPerPlanet: 3,
 } as const;
 
-/** Look ranges ([min, max]) per kind of species (shape 0..4, size in 1/100 world units) and the hue shift from the planet's hue. Tuned in the parametric lab. */
+/** Look ranges ([min, max]): body shapes for tied and free life, size (1/100 world units) and number of solids per level, and the hue shift from the planet's hue. Tuned in the parametric lab. */
 export const lifeSpecies_LOOK = lookConfig as unknown as LifeSpeciesLookConfig;
 
 export type LifeSpeciesRange = [number, number];
-export interface LifeSpeciesLookRanges {
-  shape: LifeSpeciesRange;
+export interface LifeSpeciesLookLevel {
   size: LifeSpeciesRange;
+  parts: LifeSpeciesRange;
 }
 export interface LifeSpeciesLookConfig {
-  plant: LifeSpeciesLookRanges;
-  animal: LifeSpeciesLookRanges;
-  high: LifeSpeciesLookRanges;
+  tied: { shape: LifeSpeciesRange };
+  free: { shape: LifeSpeciesRange };
+  level1: LifeSpeciesLookLevel;
+  level2: LifeSpeciesLookLevel;
+  level3: LifeSpeciesLookLevel;
   hueShift: LifeSpeciesRange;
 }
 
-const SYLLABLES = ['ka', 'zu', 'mo', 'ri', 'tel', 'vo', 'xa', 'nu', 'qui', 'or', 'pa', 'lim', 'sha', 'dro', 'ek', 'yu', 'bra', 'fi'];
+const HABITATS: readonly LifeSpeciesHabitat[] = ['land', 'sea', 'air'];
+const REPRODUCTIONS: readonly LifeSpeciesReproduction[] = ['spread', 'seeds', 'split', 'eggs', 'live'];
+const DIETS: readonly LifeSpeciesDiet[] = ['sun', 'plants', 'meat', 'all'];
 
-/** All species of the run (same seed → same list). */
-export function lifeSpecies_generate(seed: number, system: WorldSystem): LifeSpeciesDef[] {
-  const list: LifeSpeciesDef[] = [];
-  let counter = 0;
-  const lifeSpecies_roll = (min: number, max: number): number => gameRandom_range(min, max, seed, 0, ++counter, gameRandom_PURPOSE.species);
-  let highLeft = lifeSpecies_TUNING.maxHighIntelligence - lifeSpecies_TUNING.fixedHighIntelligence;
+/** All species of the run, from its story (same seed → same list). */
+export function lifeSpecies_generate(run: StoryTypesRun, system: WorldSystem): LifeSpeciesDef[] {
+  const seed = run.seed;
   const used = new Set<string>();
-
-  for (const body of system.bodies) {
-    const world = worldBodyGame_of(system, body.index);
-    if (!world) continue;
-    /** Sea life lives in water, methane or ammonia, not in lava. */
-    const sea = world.liquid === 'lava' ? 0 : world.seaPercent;
-    const count = Math.min(lifeSpecies_TUNING.maxSpeciesPerPlanet, lifeSpecies_richness(world, sea, lifeSpecies_roll(0, 4)));
-    for (let i = 0; i < count; i++) {
-      let name = '';
-      do {
-        name = '';
-        const parts = lifeSpecies_roll(2, 3);
-        for (let p = 0; p < parts; p++) name += SYLLABLES[lifeSpecies_roll(0, SYLLABLES.length - 1)];
-      } while (used.has(name));
-      used.add(name);
-
-      const isPlant = i < Math.ceil(count / 2);
-      let intelligence = isPlant ? 1 : 2;
-      if (!isPlant && highLeft > 0 && world.breathable && lifeSpecies_roll(0, 99) < 12) {
-        intelligence = 3;
-        highLeft--;
-      }
-      const habitat: LifeSpeciesHabitat =
-        sea > 0 && lifeSpecies_roll(0, 99) < sea ? 'sea' : !isPlant && lifeSpecies_roll(0, 99) < 20 ? 'air' : 'land';
-      const diet: LifeSpeciesDiet = isPlant ? 'sun' : (['plants', 'plants', 'meat', 'all'] as const)[lifeSpecies_roll(0, 3)];
-      const anger = lifeSpecies_roll(0, 7);
-      const empathy = lifeSpecies_roll(0, 7);
-      list.push({
-        index: list.length,
-        name,
-        typeKey: `sp:${name}`,
-        home: body.index,
-        intelligence,
-        habitat,
-        diet,
-        anger,
-        empathy,
-        crewRelation: Math.max(1, Math.min(13, 7 + Math.floor((empathy - anger) / 2) + lifeSpecies_roll(-2, 2))),
-        moveEvery: isPlant ? 0 : lifeSpecies_roll(3, 10),
-        bite: diet === 'meat' || diet === 'all' ? lifeSpecies_roll(1, 3) : 1,
-        population: isPlant ? lifeSpecies_roll(20, 50) : lifeSpecies_roll(4, 12),
-        visits: [],
-        look: lifeSpecies_look(isPlant ? lifeSpecies_LOOK.plant : intelligence === 3 ? lifeSpecies_LOOK.high : lifeSpecies_LOOK.animal, body.hue, lifeSpecies_roll),
-      });
-    }
-  }
-
-  // High-intelligence species may visit other planets.
-  for (const species of list) {
-    if (species.intelligence !== 3) continue;
-    for (const body of system.bodies) {
-      if (body.kind === 'star' || body.index === species.home) continue;
-      if (lifeSpecies_roll(0, 99) < lifeSpecies_TUNING.visitChance) species.visits.push(body.index);
-    }
-  }
-  return list;
+  const visits = gameStoryPlan_all(run, 'visit');
+  return gameStoryPlan_all(run, 'species').map((entity, index) => {
+    let counter = 0;
+    const lifeSpecies_roll = (min: number, max: number): number => gameRandom_range(min, max, seed, index, ++counter, gameRandom_PURPOSE.species);
+    const lifeSpecies_num = (fact: string) => gameStoryPlan_num(entity, fact);
+    let name = gameStoryPlan_text(entity, 'name').toLowerCase() || `species${index}`;
+    for (let k = 2; used.has(name); k++) name = `${name.replace(/\d+$/, '')}${k}`;
+    used.add(name);
+    const home = gameStoryPlan_num(entity.parent, 'bodyIndex');
+    const intelligence = lifeSpecies_num('intelligence') || 1;
+    const tied = lifeSpecies_num('tied') === 1;
+    const habitat = HABITATS.find((h) => h === gameStoryPlan_text(entity, 'habitat')) ?? 'land';
+    const diet = DIETS.find((d) => d === gameStoryPlan_text(entity, 'diet')) ?? (tied ? 'sun' : 'plants');
+    const mine = visits.filter((v) => v.parent === entity);
+    const outposts = mine.filter((v) => gameStoryPlan_text(v, 'outpost') === 'dome');
+    return {
+      index,
+      name,
+      typeKey: `sp:${name}`,
+      home,
+      tied,
+      intelligence,
+      habitat,
+      diet,
+      anger: lifeSpecies_num('anger'),
+      empathy: lifeSpecies_num('empathy'),
+      gregarity: lifeSpecies_num('gregarity'),
+      reproduction: REPRODUCTIONS.find((r) => r === gameStoryPlan_text(entity, 'reproduction')) ?? (tied ? 'spread' : 'eggs'),
+      crewRelation: lifeSpecies_num('crewRelation') || 7,
+      moveEvery: lifeSpecies_num('moveEvery'),
+      bite: Math.max(1, lifeSpecies_num('bite')),
+      population: Math.max(1, lifeSpecies_num('population')),
+      visits: mine.map((v) => gameStoryPlan_num(v.target, 'bodyIndex')),
+      suited: mine.map((v) => gameStoryPlan_num(v, 'suited') === 1),
+      assets: {
+        dwellingSeed: lifeSpecies_num('dwellingSeed'), dwellingCount: lifeSpecies_num('dwellingCount'), robotSeed: lifeSpecies_num('robotSeed'),
+        shipSeed: lifeSpecies_num('shipSeed'), suitSeed: lifeSpecies_num('suitSeed'), domeSeed: lifeSpecies_num('domeSeed'),
+      },
+      outposts: outposts.map((v) => gameStoryPlan_num(v.target, 'bodyIndex')),
+      look: lifeSpecies_look(tied, intelligence, system.bodies[home]?.hue ?? 0, lifeSpecies_roll),
+    };
+  });
 }
 
 /** A look from its ranges. A fixed range (min = max) uses no roll, so the other species keep their numbers. */
-function lifeSpecies_look(r: LifeSpeciesLookRanges, planetHue: number, roll: (min: number, max: number) => number): LifeSpeciesDef['look'] {
+function lifeSpecies_look(tied: boolean, level: number, planetHue: number, roll: (min: number, max: number) => number): LifeSpeciesDef['look'] {
   const lifeSpecies_in = (range: LifeSpeciesRange) => (range[0] === range[1] ? range[0] : roll(range[0], range[1]));
-  const shape = lifeSpecies_in(r.shape);
+  const C = lifeSpecies_LOOK;
+  const r = level >= 3 ? C.level3 : level === 2 ? C.level2 : C.level1;
+  const shape = lifeSpecies_in(tied ? C.tied.shape : C.free.shape);
   const hue = (planetHue + roll(lifeSpecies_LOOK.hueShift[0], lifeSpecies_LOOK.hueShift[1])) % 360;
-  return { shape, hue, size: lifeSpecies_in(r.size) };
+  return { shape, hue, size: lifeSpecies_in(r.size), parts: lifeSpecies_in(r.parts), seed: roll(1, 999999) };
 }
 
 /** Thing types for the species (in species order), registered as the run's generated types. */
@@ -151,12 +149,13 @@ export function lifeSpecies_register(list: readonly LifeSpeciesDef[]): void {
 }
 
 export function lifeSpecies_type(species: LifeSpeciesDef): ThingTypesDef {
-  const plant = species.intelligence === 1;
+  const plant = species.tied;
   const size = species.look.size; // 1/100 world units
   return {
     ...thingTypes_defaults(),
     key: species.typeKey,
     intelligence: species.intelligence,
+    tied: plant,
     maxHealth: plant ? 2 + Math.floor(size / 25) : 3 + Math.floor(size / 15),
     height: Math.max(16, Math.floor((size * 64) / 100)),
     standable: plant && size < 40,
@@ -174,13 +173,8 @@ export function lifeSpecies_type(species: LifeSpeciesDef): ThingTypesDef {
   };
 }
 
-/** How many species a body holds: none without air or with a harsh climate; more with oxygen, sea and mild weather. */
-function lifeSpecies_richness(body: WorldBodyGame, sea: number, roll: number): number {
-  if (body.air === 'none') return 0;
-  if (body.temperature < -40 || body.temperature > 70) return 0;
-  let count = 3 + roll;
-  if (body.breathable) count += 6;
-  if (sea > 0) count += 3;
-  if (body.temperature > 0 && body.temperature < 35) count += 4;
-  return count;
+/** How it gets around, which decides its body plan. */
+export function lifeSpecies_moves(species: LifeSpeciesDef): 'tied' | 'walker' | 'flyer' | 'swimmer' {
+  if (species.tied) return 'tied';
+  return species.habitat === 'air' ? 'flyer' : species.habitat === 'sea' ? 'swimmer' : 'walker';
 }

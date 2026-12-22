@@ -3,7 +3,11 @@
 // Hands are slots on the astronaut: left (J) and right (K). A two-handed thing sits in the left slot and fills both.
 import { gameShip_board, gameShip_refuel } from './gameShip';
 import { gameRobot_receive } from './gameRobot';
-import { gameColony_isNpc, gameColony_receive, gameColony_relation } from './gameColony';
+import { gameCrew_is, gameCrew_isPlayer } from './gameCrew';
+import { lifeCrew_feed } from './lifeCrew';
+import { lifeOpinion_change, lifeOpinion_felt } from './lifeOpinion';
+import { lifeRelations_egg } from './lifeRelations';
+import { gameColony_isNpc, gameColony_receive } from './gameColony';
 import { config_STORAGE_CAPACITY, config_THROW_MAX_HOPS } from '../../shared/config';
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_at, gameState_blocked, gameState_event, gameState_heldBy, gameState_inSlot, gameState_setHolder } from './gameState';
@@ -66,7 +70,13 @@ export function gameHands_tap(state: GameState, astro: GameStateThing, hand: Gam
     gameRobot_receive(state, astro, target, held); // giving: the robot says thanks, or that it cannot use it
     return;
   }
-  if (held && target && gameColony_isNpc(state, target) && target.health > 0) {
+  if (held && target && gameHands_feedsMate(state, held, target)) {
+    gameState_event(state, gameEvents_KIND.give, held.id, astro.id, target.id);
+    lifeCrew_feed(state, target, held.type);
+    gameRules_removeThing(state, held.id);
+    return;
+  }
+  if (held && target && gameColony_isNpc(target) && target.health > 0) {
     gameColony_receive(state, astro, target, held); // giving to another human: food, tanks, batteries, tape
     return;
   }
@@ -91,12 +101,13 @@ export function gameHands_tap(state: GameState, astro: GameStateThing, hand: Gam
     const before = state.events.length;
     const gave = gameSuit_transferOxygen(state, astro, target);
     // Another human: sharing oxygen is help; taking it from one who is not a friend is not.
-    if (state.events.length > before && gameColony_isNpc(state, target)) gameColony_relation(target, gave ? 1 : target.relation >= 9 ? 0 : -1);
+    if (state.events.length > before && gameColony_isNpc(target)) lifeOpinion_change(state, target, 0, gave ? 1 : lifeOpinion_felt(state, target, 0) >= 9 ? 0 : -1);
     return;
   }
   if (targetType.size !== 'large' && gameHands_canHold(state, astro, target)) {
     gameState_setHolder(state, target, astro.id, targetType.hands === 2 ? gameState_SLOT.left : gameHands_slot(hand), astro.cell);
     gameState_event(state, gameEvents_KIND.grab, target.id, astro.id);
+    if (targetType.key === 'egg') lifeRelations_egg(state, target, astro); // its kind sees the theft
     return;
   }
   if (targetType.key === 'ship' && !otherHeld) {
@@ -108,6 +119,12 @@ export function gameHands_tap(state: GameState, astro: GameStateThing, hand: Gam
   gameHands_hit(state, astro, target, 1);
 }
 
+/** Wholesome food offered to an NPC crew mate: it eats it. */
+function gameHands_feedsMate(state: GameState, held: GameStateThing, target: GameStateThing): boolean {
+  const food = thingTypes_get(held.type);
+  return food.feeding > 0 && food.healing >= 0 && target.health > 0 && gameCrew_is(target) && !gameCrew_isPlayer(state, target.id);
+}
+
 /**
  * What gameHands_tap would do with this hand, without doing it (same order of checks; keep the two in step).
  * Recharging is shown whenever the other hand holds a tank, even where there is no oxygen to take.
@@ -117,7 +134,7 @@ export function gameHands_preview(state: GameState, astro: GameStateThing, hand:
   const otherHeld = gameHands_held(state, astro, hand === 'left' ? 'right' : 'left');
   const target = gameHands_target(state, astro);
   const targetKey = target ? thingTypes_get(target.type).key : '';
-  if (held && target && (targetKey === 'robot' || (gameColony_isNpc(state, target) && target.health > 0))) return 'give';
+  if (held && target && (targetKey === 'robot' || gameHands_feedsMate(state, held, target) || (gameColony_isNpc(target) && target.health > 0))) return 'give';
   if (held) {
     const type = thingTypes_get(held.type);
     if (type.key === 'battery' && targetKey === 'ship' && state.header.shipMode === 0) return 'refuel';

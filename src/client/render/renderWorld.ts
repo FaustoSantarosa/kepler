@@ -3,8 +3,10 @@
 // Nothing outside this folder sees Three.js (decision 0006), so a different renderer only has to replace this folder.
 import * as THREE from 'three';
 import type { RenderActorAction } from './renderActor';
-import { renderActor_setNight } from './renderActor';
-import { renderLight_aim, renderLight_create, renderLight_daylight, renderLight_surface } from './renderLight';
+import { renderLight_aim, renderLight_create } from './renderLight';
+import { renderSkyLight_NIGHT, renderSkyLight_update } from './renderSkyLight';
+import type { RenderSwarmsSwarm } from './renderSwarms';
+import { renderSwarms_init, renderSwarms_update } from './renderSwarms';
 import type { RenderBubblesBubble } from './renderBubbles';
 import { renderBubbles_init, renderBubbles_update } from './renderBubbles';
 import { type RenderCloudsLook, renderClouds_setLight } from './renderClouds';
@@ -13,17 +15,17 @@ import { renderGlare_update } from './renderGlare';
 import { renderGas_init, renderGas_update } from './renderGas';
 import { renderResolution_adapt, renderResolution_pixelRatio, renderResolution_scale } from './renderResolution';
 import { renderStarTrails_strength, renderStarTrails_update } from './renderStarTrails';
+import { type RenderAssetsCast, renderAssets_set } from './renderAssets';
 import { renderStars_create, renderStars_setSeed, renderStars_update } from './renderStars';
-import { renderSkyDome_create, renderSkyDome_hide, renderSkyDome_setHaze, renderSkyDome_update } from './renderSkyDome';
+import { renderSkyDome_create, renderSkyDome_setHaze } from './renderSkyDome';
 import type { RenderGrassField } from './renderGrass';
 import { renderGrass_field, renderGrass_groundTint, renderGrass_shadows } from './renderGrass';
 import { renderGrassWind_set, renderGrassWind_tick } from './renderGrassWind';
 import type { RenderShapesLook } from './renderShapes';
-import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_build } from './renderTerrain';
 import { renderLiquid_setTide, renderLiquid_tick } from './renderLiquid';
 import { renderCells_setThings, renderCells_setWorld } from './renderCells';
-import { renderCaveView_mask, renderCaveView_open, renderCaveView_setWorld, renderCaveView_viewer } from './renderCaveView';
+import { type RenderCaveViewWorld, renderCaveView_mask, renderCaveView_open, renderCaveView_setWorld, renderCaveView_viewer } from './renderCaveView';
 import { renderCamera_follow, renderCamera_setSpace, renderCamera_spaceShare, renderCamera_space, renderCamera_worldPose } from './renderCamera';
 import { type RenderMarkersAim, type RenderMarkersBody, renderMarkers_init, renderMarkers_update } from './renderMarkers';
 import { type RenderBodiesAir, type RenderBodiesScene, type RenderBodiesThing, renderBodies_begin, renderBodies_place, renderBodies_set, renderBodies_setPlanetAir, renderBodies_spheres, renderBodies_withoutBiota } from './renderBodies';
@@ -35,7 +37,7 @@ import { renderThings_get, renderThings_init, renderThings_play, renderThings_se
 export type RenderWorldVec3 = [number, number, number];
 
 /** The planet: given when a flight starts (or the crew lands somewhere else). */
-export interface RenderWorldScene extends RenderTerrainInput {
+export interface RenderWorldScene extends RenderCaveViewWorld {
   firstNeighbor: Int32Array;
   /** The planet's grass kinds and tufts per cell; missing = no grass. */
   grass?: RenderGrassField;
@@ -50,8 +52,9 @@ export interface RenderWorldScene extends RenderTerrainInput {
   wind?: number;
   /** The cloud shell (the weather's clouds come per frame); null or missing = clear sky. */
   clouds?: RenderCloudsLook | null;
-  /** The game's seed: one star field per game, the same from every planet and in space. */
+  /** The game's seed: one star field and crew ship per game, the same from every planet and in space. */
   starSeed?: number;
+  cast?: RenderAssetsCast; // the run's models from the story: the crew's, other missions' variations, aliens' (decisions 0025, 0026)
   /** The planet's atmosphere sphere (seen from space); null or missing = no air. */
   air?: RenderBodiesAir | null;
 }
@@ -96,6 +99,8 @@ export interface RenderWorldFrame {
   frameTick?: number;
   /** Tide pullers (worldTide, up to 4): direction to each in the planet's frame, bulge height in world units. */
   tide?: readonly { dir: [number, number, number]; height: number }[];
+  /** Insect swarms now (their middles; the renderer makes them dance). */
+  swarms?: readonly RenderSwarmsSwarm[];
   /** The weather now (clouds between two steps, the wind at the viewer); missing = no clouds, grass turns round. */
   weather?: RenderWeatherFrame | null;
   /** Space view: ticks into a warp (1 = just pressed … 120; 0 = none): the camera's field of view narrows, then eases back. */
@@ -137,8 +142,8 @@ const SHADOW_HALF_SIZE = 11;
 let radius = 10;
 let skyColor = new THREE.Color(0x6fa8dc);
 let skyMiddleColor = new THREE.Color(0x6fa8dc);
-const nightColor = new THREE.Color(0x0a0e1e);
-const spaceColor = new THREE.Color(0x02030a);
+/** Daylight at the viewer (0 night … 1 day), as last lit. */
+let daylight = 1;
 /** The scene's background color (the star trails' picture takes its place while shown). */
 const background = new THREE.Color(0x0b1026);
 
@@ -159,6 +164,7 @@ export function renderWorld_create(container: HTMLElement): void {
   thingsGroup = new THREE.Group();
   frameGroup.add(thingsGroup);
   renderGas_init(thingsGroup);
+  renderSwarms_init(thingsGroup);
   bodiesGroup = new THREE.Group();
   celestialGroup = new THREE.Group();
   scene.add(celestialGroup);
@@ -187,11 +193,12 @@ export function renderWorld_setScene(world: RenderWorldScene): void {
   renderWeather_build(frameGroup, radius, world.clouds ?? null);
   renderGrassWind_set(world.wind ?? 1);
   renderStars_setSeed(stars, world.starSeed ?? 12345);
+  renderAssets_set(world.cast);
   renderThings_init(thingsGroup, world);
   renderThings_setFirstNeighbors(world.firstNeighbor);
   renderThings_setLooks(world.looks);
   renderCells_setWorld(world, world.looks);
-  renderCaveView_setWorld(world);
+  renderCaveView_setWorld(world, thingsGroup);
 }
 
 export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
@@ -228,7 +235,8 @@ export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   renderWorld_updateSky(sky, view?.position, !!frame.space, orbits?.here ?? -1, dt);
   renderBodies_begin(sun.position.clone().sub(sun.target.position), spaceShare); // other planets and moons as they are
   if (frame.space && orbits && frameTick !== null) renderBodies_place(orbits, spaceBodies, frameTick, frame.bodyWeather ?? null, t, dt, frame.pullBody ?? -1);
-  renderStars_update(stars, camera.position, dt, !!frame.space, renderer.getPixelRatio(), orbits ? renderOrbits_skyTurn(orbits, t, frameTick, SKY_TURN) : SKY_TURN.identity());
+  renderStars_update(stars, camera.position, dt, spaceShare, renderer.getPixelRatio(), orbits ? renderOrbits_skyTurn(orbits, t, frameTick, SKY_TURN) : SKY_TURN.identity());
+  renderSwarms_update(frame.swarms ?? [], followed && !frame.space && renderCaveView_open() > 0.5 ? followed.position : null, daylight, dt);
   const trails = renderStarTrails_update(renderer, stars, camera, !!frame.starTrails, dt);
   stars.visible = !frame.starTrails;
   scene.background = trails ?? background;
@@ -247,42 +255,27 @@ export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
 /** Bodies this frame (space view), the planet left behind at the center included: aim contours, the camera's pulling body. */
 let spaceBodies: (RenderMarkersBody & { radius: number })[] = [];
 
-/** Sun light, the sky dome lit for the viewer's spot (hidden in space: black sky), other bodies. */
+/** Sun light, the sky dome lit for the viewer's spot (fading to black on the way to space), other bodies. */
 function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Vector3 | undefined, space: boolean, here: number, dt: number): void {
   const sunDir = sky ? new THREE.Vector3(...sky.sunDirection).normalize() : new THREE.Vector3(0.5, 0.7, 0.4).normalize();
   // The shadow box sits on the viewer (or the whole planet in the overview), the light far up the sun's direction.
   const focus = viewer ? viewer.clone() : new THREE.Vector3();
   const half = viewer ? SHADOW_HALF_SIZE : radius * 1.3;
   renderLight_aim({ sun, ambient }, sunDir, focus, half);
-  if (space) {
-    // Out of the air: black sky, every star, full sunlight on whatever faces the star.
-    background.copy(spaceColor);
-    renderSkyDome_hide(skyDome);
-    sun.intensity = 2.4;
-    ambient.intensity = 0.25;
-    renderActor_setNight(0);
-    renderGrass_shadows(null);
-  } else {
-    const up = viewer ? viewer.clone().normalize() : camera.position.clone().normalize();
-    const daylight = renderLight_daylight(up, sunDir);
-    // At night the crew's chest lamps are the main lights (renderActorLamp); sky and sun stay faint.
-    renderLight_surface({ sun, ambient }, daylight, background, skyColor, nightColor, renderCaveView_open());
-    renderSkyDome_update(skyDome, camera.position, up, sunDir, daylight, skyColor, skyMiddleColor, nightColor, sun.color, false);
-    // Near grass casts sun shadows while the sun is up (at night the sun's shadows are too faint to see).
-    renderGrass_shadows(viewer && daylight > 0 ? viewer : null);
-  }
-
-  renderClouds_setLight(sunDir, sun.color, skyColor, nightColor, space, haze, skyMiddleColor);
+  const share = renderCamera_spaceShare(space);
+  const up = (viewer ?? camera.position).clone().normalize();
+  daylight = renderSkyLight_update({ sun, ambient }, skyDome, background, { sky: skyColor, middle: skyMiddleColor }, camera.position, up, sunDir, share);
+  // Near grass casts sun shadows while the sun is up (at night the sun's shadows are too faint to see).
+  renderGrass_shadows(viewer && !space && daylight > 0 ? viewer : null);
+  renderClouds_setLight(sunDir, sun.color, skyColor, renderSkyLight_NIGHT, share, haze, skyMiddleColor);
   const bodies = sky?.bodies ?? [];
   renderGlare_update(renderer, scene, camera, bodies.filter((b) => b.isStar), dt);
   spaceBodies = space ? [{ position: new THREE.Vector3(), radius, index: here }, ...bodies.map((b) => ({ position: new THREE.Vector3(...b.position), radius: b.radius, index: b.index ?? -1 }))] : [];
   renderBodies_spheres(bodiesGroup, bodies, space);
 }
 
-/**
- * Space view: the other planets and moons to draw as they are (surface, sea, atmosphere sphere, clouds). Give the same
- * scene objects again to keep them; bodies left out are freed and drawn as plain spheres until given.
- */
+/** Space view: the other planets and moons drawn as they are (surface, sea, atmosphere sphere, clouds); the same scene
+ * objects given again are kept, bodies left out are freed and drawn as plain spheres until given. */
 export function renderWorld_setBodies(scenes: readonly RenderWorldBodyScene[]): void {
   renderBodies_set(celestialGroup, scenes);
 }

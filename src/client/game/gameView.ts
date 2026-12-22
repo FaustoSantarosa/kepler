@@ -1,6 +1,10 @@
 // @file What to draw, as plain data for the renderer: the grid once, then every visible thing each frame. No rules here.
-import type { GameState } from './gameState';
-import { gameState_SLOT, gameState_groundAt, gameState_inSlot, gameState_skyTick } from './gameState';
+import type { GameState, GameStateThing } from './gameState';
+import { gameCrew_is } from './gameCrew';
+import { lifeMind_hopTicks, lifeMind_of } from './lifeMind';
+import { lifeRobots_TUNING } from './lifeRobots';
+import { lifeSleep_TUNING } from './lifeSleep';
+import { gameState_SLOT, gameState_groundAt, gameState_inSlot } from './gameState';
 import type { HexGrid } from './hexGrid';
 import { hexGrid_SCALE } from './hexGrid';
 import { thingTypes_get, thingTypes_isGenerated } from './thingTypes';
@@ -13,12 +17,8 @@ import type { GameGrassField } from './gameGrass';
 import { gameGrass_field } from './gameGrass';
 import { worldBodyGame_of, worldBodyGame_preset } from './worldBodyGame';
 import { worldTide_response } from './worldTide';
-import { worldSystem_position, worldSystem_tag } from './worldSystem';
-import { gameShip_TUNING, gameShip_find } from './gameShip';
-import type { GameShipDevicesKey, GameShipDevicesState } from './gameShipDevices';
-import { gameShipDevices_KEYS, gameShipDevices_state } from './gameShipDevices';
-import { gameShipFlight_FINE, gameShipFlight_TUNING, gameShipFlight_turn, gameShipFlight_warpCharged, gameShipFlight_warpTarget } from './gameShipFlight';
-import { config_DUCK_TICKS } from '../../shared/config';
+import { gameShipFlight_turn } from './gameShipFlight';
+import { config_DUCK_TICKS, config_TICK_RATE_HZ } from '../../shared/config';
 import { gameLiquid_zone } from './gameLiquid';
 
 /** The planet's fixed geometry (integers; render scales them). */
@@ -34,7 +34,7 @@ export interface GameViewWorld {
   material: Uint8Array;
   /** The planet's grass kinds and, per cell, which kind and how many tufts (from the seed). */
   grass: GameGrassField;
-  /** The caves (worldCave): what lies under each cell, floor and ceiling (z units), system ids, each system's liquid. */
+  /** The caves (worldCave): what lies under each cell, floor and ceiling (z units), cave (pocket) ids, each cave's liquid. */
   cave?: GameViewCave;
 }
 
@@ -43,10 +43,11 @@ export interface GameViewCave {
   kind: Uint8Array;
   floor: Int16Array;
   ceiling: Int16Array;
-  system: Int16Array;
+  /** Cave (pocket, not cave system) id per cell, -1 none: the index into `seas`. */
+  pocket: Int16Array;
   /** 1 where the surface lies below the sea's level but stays dry (holes, rims). */
   dry: Uint8Array;
-  /** Per system: liquid level (z units) and preset, or null. */
+  /** Per cave (pocket): liquid level (z units) and preset, or null. */
   seas: ({ level: number; preset: string; tideResponse: number } | null)[];
 }
 
@@ -63,9 +64,9 @@ export interface GameViewThing {
   slot: number;
   health: number;
   maxHealth: number;
-  /** For players: their stable id string, to pick a color; '' otherwise. */
+  /** The crew: a stable id string, to pick a color and give a chest lamp (players their own, NPC mates `npc<thing id>`); '' otherwise. */
   playerId: string;
-  /** Other humans (NPC astronauts): their group (gameColony_GROUP), for the suit color; 0 otherwise. */
+  /** Other humans (NPC astronauts) and their ships: their group (gameColony_GROUP), for the suit color and the ship's variation; 0 otherwise. */
   team: number;
   /** The flying ship: its position in the solar system (z units, star at the origin); null on the ground. */
   spaceSystem: [number, number, number] | null;
@@ -77,6 +78,9 @@ export interface GameViewThing {
   airborne: boolean;
   /** Astronauts: last stood on a cave's ground (suit.caveGround) or on the cave layer now: the chest lamp is on, day or night. */
   caveLamp: boolean;
+  /** Seconds each of its hops lasts (0 = does not walk, or was pushed), and whether it sleeps. */
+  pace: number;
+  asleep: boolean;
   /** Disc lights (renderLights). Tanks: oxygen left, 0..100. Jetpacks: fuel left, 0..100 (how strong its gas puffs). */
   level: number;
   /** Helmets: the comm device is damaged (emit or receive below perfect, or its wearer's translator broken). */
@@ -107,15 +111,18 @@ function gameView_cave(state: GameState): GameViewCave | undefined {
   const game = worldBodyGame_of(state.system, state.planet.bodyIndex);
   if (!cave || !game) return undefined;
   return {
-    kind: cave.kind, floor: cave.floor, ceiling: cave.ceiling, system: game.map.cave, dry: cave.dry,
+    kind: cave.kind, floor: cave.floor, ceiling: cave.ceiling, pocket: cave.pocket, dry: cave.dry,
     seas: cave.seaLevels.map((level, id) => {
-      const liquid = game.map.caves[id].sea;
+      const liquid = game.map.pockets[id].sea;
       return level === null || !liquid ? null : { level, preset: worldBodyGame_preset(game.values.core, liquid), tideResponse: worldTide_response(liquid) / 100 };
     }),
   };
 }
 
 const VISIBLE_SLOTS = new Set<number>([gameState_SLOT.left, gameState_SLOT.right, gameState_SLOT.tank, gameState_SLOT.helmet, gameState_SLOT.jetpack, gameState_SLOT.backpack]);
+
+/** Types whose thing.species names whose model it is (another mission's, an alien species'): passed on as `team`. */
+const gameView_GROUPED = new Set(['otherShip', 'base', 'otherRobot', 'dwelling']);
 
 /** Every thing that can be seen: lying in the world, or worn/held by someone (not stored ones). */
 export function gameView_things(state: GameState): GameViewThing[] {
@@ -132,8 +139,10 @@ export function gameView_things(state: GameState): GameViewThing[] {
     const type = thingTypes_get(t.type);
     list.push({
       id: t.id, typeKey: type.key, cell: t.cell, layer: t.layer, z: t.z, facing: t.facing + (playerByThing.has(t.id) ? (state.suits.get(t.id)?.view ?? 0) / gameMove_FINE : 0), holder: t.holder, slot: t.slot,
-      health: t.health, maxHealth: type.maxHealth, playerId: playerByThing.get(t.id) ?? '',
-      team: type.key === 'astronaut' && !playerByThing.has(t.id) ? t.species : 0,
+      health: t.health, maxHealth: type.maxHealth, playerId: playerByThing.get(t.id) ?? (gameCrew_is(t) ? `npc${t.id}` : ''),
+      team: type.key === 'astronaut' || gameView_GROUPED.has(type.key) ? t.species : 0,
+      pace: t.holder === 0 ? gameView_pace(state, t, playerByThing.has(t.id)) : 0,
+      asleep: t.asleep === 1,
       spaceSystem: space && type.key === 'ship' ? space : null,
       spaceTurn: space && type.key === 'ship' ? gameShipFlight_turn(h) : null,
       crouch: gameView_crouch(state, t.id),
@@ -145,6 +154,15 @@ export function gameView_things(state: GameState): GameViewThing[] {
     });
   }
   return list;
+}
+
+/** How long its hops last, for the drawn glide (seconds). A player's hop sets its cooldown; others hop at their mind's rate. */
+function gameView_pace(state: GameState, thing: GameStateThing, player: boolean): number {
+  if (player) return thing.cooldown / config_TICK_RATE_HZ;
+  if (thing.cooldown > 0) return 0; // pushed
+  if (thingTypes_get(thing.type).key === 'otherRobot') return lifeRobots_TUNING.hopTicks / config_TICK_RATE_HZ;
+  const mind = lifeMind_of(state, thing);
+  return mind && !mind.tied ? lifeMind_hopTicks(mind) / config_TICK_RATE_HZ : 0;
 }
 
 function gameView_crouch(state: GameState, thingId: number): number {
@@ -161,11 +179,16 @@ export interface GameViewSuit {
   oxygen: number;
   oxygenMax: number;
   /** Oxygen in the environment 0..3. */
-  airOutside: number;
+  /** What surrounds the astronaut (an air, none, or the liquid it is under). */
+  ambientOutside: string;
   battery: number;
   batteryMax: number;
   feeding: number;
   feedingMax: number;
+  /** Sleep left, 0 falls asleep … 1 rested; slow = so tired it walks slower. */
+  sleep: number;
+  sleepy: boolean;
+  asleep: boolean;
   temperature: number;
   /** The outside where the astronaut stands (°C, the body generator's temperature map). */
   temperatureOutside: number;
@@ -204,8 +227,9 @@ export function gameView_suit(state: GameState, thingId: number): GameViewSuit |
   const zone = gameLiquid_zone(state, astro); // a cave's own air and temperature, else the surface's
   return {
     health: astro.health, maxHealth: thingTypes_get(astro.type).maxHealth,
-    oxygen: suit.oxygen, oxygenMax: gameWorld_FULL.oxygen, airOutside: zone.oxygen,
+    oxygen: suit.oxygen, oxygenMax: gameWorld_FULL.oxygen, ambientOutside: zone.ambient,
     battery: suit.battery, batteryMax: gameWorld_FULL.battery, feeding: suit.feeding, feedingMax: gameWorld_FULL.feeding,
+    sleep: 1 - astro.tired / lifeSleep_TUNING.full, sleepy: astro.tired > lifeSleep_TUNING.slow, asleep: astro.asleep === 1,
     temperature: suit.temperature, temperatureOutside: zone.temperature, radiation: suit.radiation,
     fuel: jetpack?.value ?? 0, fuelMax: gameWorld_FULL.fuel, instruments: suit.instruments,
     helmetOn: suit.helmetOn === 1, suitBroken: suit.suitBroken === 1, immobile: suit.immobile === 1,
@@ -237,57 +261,4 @@ export function gameView_understands(state: GameState, listenerThingId: number, 
 function gameView_slotKey(state: GameState, holder: number, slot: number): string {
   const thing = gameState_inSlot(state, holder, slot);
   return thing ? thingTypes_get(thing.type).key : '';
-}
-
-export interface GameViewFlight {
-  flying: boolean;
-  fuel: number;
-  fuelMax: number;
-  /** The warp battery (a warp needs half and uses it all). */
-  battery: number;
-  batteryMax: number;
-  /** Flying: the body a warp would go to now (its tag, '' = none in line), whether the battery allows it, ticks into a warp (0 = none). */
-  warpBody: string;
-  /** World units to the warp's stop point (0 without a target). */
-  warpDistance: number;
-  warpCharged: boolean;
-  warp: number;
-  /** Chassis health and each device: '' works, 'broken', 'chassis' = the chassis is below what it needs. */
-  chassis: number;
-  chassisMax: number;
-  devices: { key: GameShipDevicesKey; state: GameShipDevicesState }[];
-  /** Nearest body's tag (worldSystem_tag), distance to its surface (world units) and the ship's speed relative to it (world units/s). */
-  nearest: string;
-  distance: number;
-  speed: number;
-}
-
-/** Ship numbers for the HUD when this astronaut is aboard; null otherwise. */
-export function gameView_flight(state: GameState, thingId: number): GameViewFlight | null {
-  const astro = state.things.get(thingId);
-  if (!astro || astro.slot !== gameState_SLOT.aboard || astro.holder === 0) return null;
-  const h = state.header;
-  const thing = gameShip_find(state);
-  if (!thing) return null;
-  const ship = {
-    fuel: h.shipFuel, fuelMax: gameShip_TUNING.fuel, battery: h.shipBattery, batteryMax: gameShipFlight_TUNING.battery, warpCharged: gameShipFlight_warpCharged(h), warp: h.shipWarp,
-    chassis: thing.health, chassisMax: thingTypes_get(thing.type).maxHealth,
-    devices: gameShipDevices_KEYS.map((key) => ({ key, state: gameShipDevices_state(thing, key) })),
-  };
-  if (h.shipMode !== 1) return { flying: false, ...ship, warpBody: '', warpDistance: 0, nearest: worldSystem_tag(state.system.bodies[state.planet.bodyIndex]), distance: 0, speed: 0 };
-  const target = h.shipWarp > 0 ? null : gameShipFlight_warpTarget(state);
-  const warpBody = target ? worldSystem_tag(state.system.bodies[target.body]) : '';
-  const warpDistance = target ? Math.round(target.length / 64) : 0;
-  const tick = gameState_skyTick(state);
-  const F = gameShipFlight_FINE;
-  let best = { name: '', d: Infinity, speed: 0 };
-  for (const body of state.system.bodies) {
-    const p = worldSystem_position(state.system, body.index, tick);
-    const q = worldSystem_position(state.system, body.index, tick + 1);
-    const d = Math.hypot(h.shipX - p[0], h.shipY - p[1], h.shipZ - p[2]) / 64 - (body.kind === 'star' ? body.size : body.size / 2);
-    if (d >= best.d) continue;
-    const speed = (Math.hypot(h.shipVX / F - (q[0] - p[0]), h.shipVY / F - (q[1] - p[1]), h.shipVZ / F - (q[2] - p[2])) / 64) * 20;
-    best = { name: worldSystem_tag(body), d, speed };
-  }
-  return { flying: true, ...ship, warpBody, warpDistance, nearest: best.name, distance: Math.max(0, Math.round(best.d)), speed: Math.round(best.speed) };
 }

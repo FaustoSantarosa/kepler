@@ -2,7 +2,10 @@
 // where cave rock blocks, and the air and temperature where a thing is (a cave system's own, else the surface's). The heights come from worldCave (state.cave); layer 1 is the surface.
 import type { GameState, GameStateThing } from './gameState';
 import { worldCave_KIND } from './worldCave';
-import type { WorldBodyGameZone } from './worldBodyGame';
+import type { WorldBodyGameAmbient, WorldBodyGameZone } from './worldBodyGame';
+import { gameState_skyTick } from './gameState';
+import { worldBodyClimate_caveDelta, worldBodyClimate_delta, worldBodyClimate_sky } from './worldBodyClimate';
+import { worldBodyGame_breathable, worldBodyGame_of } from './worldBodyGame';
 
 /** The cave layer (layer 1 is the surface). */
 export const gameCave_LAYER = 0;
@@ -58,14 +61,24 @@ export function gameCave_carrierLayer(state: GameState, thing: GameStateThing): 
 }
 
 /**
- * The conditions where a thing lies (its holder's for a carried thing): in a cave (layer 0) its cave system's own air,
- * oxygen and temperature; elsewhere the surface's, the temperature of the cell.
+ * The conditions where a thing lies (its holder's for a carried thing): in a cave (layer 0) that cave's own ambient and
+ * temperature; elsewhere the surface's air and the temperature of the cell (breathable: oxygen at a habitable temperature).
  */
 export function gameCave_zone(state: GameState, thing: GameStateThing): WorldBodyGameZone {
   const planet = state.planet;
   const layer = thing.holder === 0 ? thing.layer : gameCave_carrierLayer(state, thing);
-  const system = layer === gameCave_LAYER && state.cave ? state.cave.system[thing.cell] : -1;
-  const own = system >= 0 ? planet.caveZones[system] : undefined;
-  if (own) return own;
-  return { air: planet.air as WorldBodyGameZone['air'], oxygen: planet.oxygen, breathable: planet.breathable, temperature: planet.temperatures[thing.cell] ?? planet.temperature };
+  const pocket = layer === gameCave_LAYER && state.cave ? state.cave.pocket[thing.cell] : -1;
+  const own = pocket >= 0 ? planet.caveZones[pocket] : undefined;
+  // Right now: the middle plus the day's and the season's swing (worldBodyClimate); a cave by its center cell's share.
+  const game = worldBodyGame_of(state.system, planet.bodyIndex);
+  const sky = game ? worldBodyClimate_sky(state.system, planet.bodyIndex, gameState_skyTick(state)) : null;
+  const size = state.system.bodies[planet.bodyIndex]?.size ?? 0;
+  if (own) {
+    const center = own.center ?? -1;
+    const temperature = own.temperature + (game && sky && center >= 0 ? worldBodyClimate_caveDelta(game.values, size, center, sky) : 0);
+    return { ...own, temperature, breathable: worldBodyGame_breathable(own.ambient, temperature) };
+  }
+  const ambient = planet.air as WorldBodyGameAmbient;
+  const temperature = (planet.temperatures[thing.cell] ?? planet.temperature) + (game && sky ? worldBodyClimate_delta(game.values, size, thing.cell, sky) : 0);
+  return { ambient, breathable: worldBodyGame_breathable(ambient, temperature), temperature };
 }

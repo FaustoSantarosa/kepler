@@ -33,6 +33,8 @@ export interface RenderParticlesKind {
   rise: number;
   /** Drift with the planet's wind (the one the grass sways in), units/s at full wind; 0 = none. */
   wind: number;
+  /** Roundness of the spheres (subdivisions; default 1, enough for small puffs). */
+  detail?: number;
   /** Color at birth and at death, 0..255 each. */
   colorStart: [number, number, number];
   colorEnd: [number, number, number];
@@ -74,7 +76,7 @@ const end = new THREE.Color();
 
 /** A system whose particles live in `parent`'s frame (its origin is the planet's center: "up" points away from it). */
 export function renderParticles_create(parent: THREE.Object3D, kind: RenderParticlesKind, material: THREE.Material): RenderParticles {
-  const geometry = new THREE.IcosahedronGeometry(1, 1);
+  const geometry = new THREE.IcosahedronGeometry(1, kind.detail ?? 1);
   geometry.setAttribute('center', new THREE.InstancedBufferAttribute(new Float32Array(kind.max * 3), 3));
   geometry.setAttribute('tint', new THREE.InstancedBufferAttribute(new Float32Array(kind.max * 4), 4));
   const mesh = new THREE.InstancedMesh(geometry, material, kind.max);

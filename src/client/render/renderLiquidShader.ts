@@ -1,4 +1,4 @@
-// @file The liquid surface's GLSL (water, methane, lava…): Gerstner waves, ripples, depth color and opacity, sky reflection, sun glint, crisp cartoon foam on top, glowing crust.
+// @file The liquid surface's GLSL (seas and molten cores): Gerstner waves, ripples, depth color and opacity, sky reflection, sun glint, crisp cartoon foam on top, glowing crust.
 //
 // One shader for every liquid: what makes lava differ from water is only the numbers (renderLiquid.config.json).
 // Needs per vertex `aDepth`, the liquid's depth over the ground there (renderLiquid_geometry); below 0 the surface is cut

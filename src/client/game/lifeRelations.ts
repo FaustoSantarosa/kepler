@@ -1,15 +1,22 @@
-// @file Relations of living things to the crew (0 enmity … 7 neutral … 14 friendship): damage worsens, sharing improves.
+// @file What changes a living thing's opinion of others: being hurt by them, being helped (food shared), seeing an egg taken.
 //
-// Stored per individual in thing.relation (LIFE.md §5). Species parameters scale the change: anger for damage,
-// empathy for help. Seeing a friend of the same species attacked nearby also worsens it (contagion).
-// Relations between species are species-level only for now (not stored per individual; see dev/assumptions.md).
+// Species parameters scale it: anger for harm, empathy for help. From level 1 up; what happens to a pack member counts
+// for the whole pack (lifeOpinion).
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_at } from './gameState';
+import { gameCrew_is } from './gameCrew';
 import { hexGrid_ring } from './hexGrid';
+import { lifeOpinion_change, lifeOpinion_group } from './lifeOpinion';
 import type { LifeSpeciesDef } from './lifeSpecies';
 import { thingTypes_get } from './thingTypes';
 
-export const lifeRelations_RANGE = { min: 0, neutral: 7, max: 14, contagionRings: 2 } as const;
+const TUNING = {
+  /** Another human hurt: this much. */
+  humanHurt: -2,
+  /** An egg taken or broken: its species' level 2+ individuals within these rings see it. */
+  eggHurt: -2,
+  eggRings: 5,
+} as const;
 
 /** The species of a thing, or undefined for fixed types. */
 export function lifeRelations_species(state: GameState, thing: GameStateThing): LifeSpeciesDef | undefined {
@@ -18,47 +25,42 @@ export function lifeRelations_species(state: GameState, thing: GameStateThing): 
   return state.species.find((s) => s.typeKey === key);
 }
 
-/** Whether `id` is an astronaut of the crew (a player's thing). */
+/** Whether `id` is an astronaut of the player crew (a player's or an NPC mate). */
 export function lifeRelations_isCrew(state: GameState, id: number): boolean {
-  for (const player of state.players.values()) if (player.thingId === id) return true;
-  return false;
+  return gameCrew_is(state.things.get(id));
 }
 
-/** A crew member hurt a living thing: its relation drops (by anger), and so does that of its kin nearby. */
+/** Someone hurt a living thing: its opinion of that one's group drops (by its anger). */
 export function lifeRelations_hurt(state: GameState, target: GameStateThing, byId: number): void {
-  if (!lifeRelations_isCrew(state, byId)) return;
-  if (thingTypes_get(target.type).key === 'astronaut') return lifeRelations_hurtHuman(state, target);
+  const by = state.things.get(byId);
+  if (!by) return;
+  const group = lifeOpinion_group(by);
+  const key = thingTypes_get(target.type).key;
+  if (key === 'egg') return lifeRelations_egg(state, target, by);
+  if (key === 'astronaut') return lifeOpinion_change(state, target, group, TUNING.humanHurt);
   const species = lifeRelations_species(state, target);
-  if (!species || species.intelligence < 2) return;
-  lifeRelations_change(target, -(1 + Math.floor(species.anger / 3)));
-  for (const cell of hexGrid_ring(state.grid, target.cell, lifeRelations_RANGE.contagionRings)) {
-    for (const id of gameState_at(state, target.layer, cell)) {
-      const kin = state.things.get(id);
-      if (kin && kin.id !== target.id && kin.type === target.type && kin.health > 0) lifeRelations_change(kin, -1);
-    }
-  }
+  if (species && species.intelligence >= 1) lifeOpinion_change(state, target, group, -(1 + Math.floor(species.anger / 3)));
 }
 
-/** A crew member's thing was shared with it (it ate or took something the crew dropped): relation rises by empathy. */
+/** It ate or took something someone dropped: its opinion of that one's group rises by empathy. */
 export function lifeRelations_shared(state: GameState, receiver: GameStateThing, fromId: number): void {
-  if (!lifeRelations_isCrew(state, fromId)) return;
+  const from = state.things.get(fromId);
   const species = lifeRelations_species(state, receiver);
-  if (!species || species.intelligence < 2) return;
-  lifeRelations_change(receiver, 1 + Math.floor(species.empathy / 3));
+  if (!from || !species || species.intelligence < 1) return;
+  lifeOpinion_change(state, receiver, lifeOpinion_group(from), 1 + Math.floor(species.empathy / 3));
 }
 
-/** Another human (an NPC astronaut, thing.species = its group) hurt by the crew: −2, and −1 for its group nearby. */
-function lifeRelations_hurtHuman(state: GameState, target: GameStateThing): void {
-  if (lifeRelations_isCrew(state, target.id)) return; // crew members hold no relation to their own crew
-  lifeRelations_change(target, -2);
-  for (const cell of hexGrid_ring(state.grid, target.cell, lifeRelations_RANGE.contagionRings)) {
-    for (const id of gameState_at(state, target.layer, cell)) {
+/** An egg was taken or broken: those of its species (level 2+) who see it hold it against the thief. Each pack once. */
+export function lifeRelations_egg(state: GameState, egg: GameStateThing, by: GameStateThing): void {
+  const thief = lifeOpinion_group(by);
+  const told = new Set<number>();
+  for (const cell of hexGrid_ring(state.grid, by.cell, TUNING.eggRings)) {
+    for (const id of gameState_at(state, by.layer, cell)) {
       const kin = state.things.get(id);
-      if (kin && kin.id !== target.id && kin.type === target.type && kin.species === target.species && kin.health > 0) lifeRelations_change(kin, -1);
+      if (!kin || kin.health <= 0 || thingTypes_get(kin.type).intelligence < 2 || lifeOpinion_group(kin) !== egg.species) continue;
+      if (told.has(kin.pack || kin.id)) continue;
+      told.add(kin.pack || kin.id);
+      lifeOpinion_change(state, kin, thief, TUNING.eggHurt);
     }
   }
-}
-
-function lifeRelations_change(thing: GameStateThing, amount: number): void {
-  thing.relation = Math.max(lifeRelations_RANGE.min, Math.min(lifeRelations_RANGE.max, thing.relation + amount));
 }

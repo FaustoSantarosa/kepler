@@ -11,7 +11,7 @@ import { thingTypes_get } from './thingTypes';
 import { gameLiquid_zone } from './gameLiquid';
 
 /** Feeding gained per point of a food's `feeding`. */
-const FEEDING_PER_POINT = 500;
+export const gameSuit_FEEDING_PER_POINT = 500;
 
 /** The suit slot a packable type goes to. */
 export function gameSuit_slotFor(typeKey: string): number {
@@ -79,7 +79,7 @@ export function gameSuit_eat(state: GameState, astro: GameStateThing, food: Game
   const suit = state.suits.get(astro.id);
   if (!suit || suit.helmetOn) return;
   const type = thingTypes_get(food.type);
-  suit.feeding = Math.min(gameWorld_FULL.feeding, suit.feeding + type.feeding * FEEDING_PER_POINT);
+  suit.feeding = Math.min(gameWorld_FULL.feeding, suit.feeding + type.feeding * gameSuit_FEEDING_PER_POINT);
   astro.health = Math.max(0, Math.min(thingTypes_get(astro.type).maxHealth, astro.health + type.healing));
   gameRules_removeThing(state, food.id);
   gameState_event(state, gameEvents_KIND.eat, astro.id, food.type);
@@ -103,7 +103,7 @@ export function gameSuit_transferOxygen(state: GameState, astro: GameStateThing,
 
 /**
  * Recharges a tank held in the other hand from what is near: an oxygen bubble (used up), the ship (breathable),
- * or the environment's oxygen. Returns true when it added any.
+ * or an oxygen ambient (a flat amount: ambients have no levels). Returns true when it added any.
  */
 export function gameSuit_oxygenNear(state: GameState, astro: GameStateThing, tank: GameStateThing): boolean {
   let add = 0;
@@ -121,7 +121,7 @@ export function gameSuit_oxygenNear(state: GameState, astro: GameStateThing, tan
   }
   if (!add && gameSuit_nearBreathableShip(state, astro)) add = 300;
   const zone = gameLiquid_zone(state, astro);
-  if (!add && zone.oxygen > 0) add = 50 * zone.oxygen;
+  if (!add && zone.ambient === 'oxygen') add = 100;
   if (!add) return false;
   tank.value = Math.min(gameWorld_FULL.oxygen, tank.value + add);
   return true;

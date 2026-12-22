@@ -1,4 +1,4 @@
-// @file Arrival: did the ship land or crash, and how badly (difficulty 1..9 raises both). Also how scarce things are.
+// @file Arrival: the ship landed or crashed, and how badly (the story's `crash` die; difficulty 1..9 raises both). Also how scarce things are.
 //
 // Severity 0 = landed. 1..3 = crashed: damaged ship, fewer and scattered supplies, broken suit instruments, damaged comm
 // devices (emit and receive never both broken), hurt astronauts.
@@ -6,9 +6,11 @@
 // the reactor almost always (gameShipDevices_START).
 import type { GameState } from './gameState';
 import { gameState_SLOT, gameState_inSlot, gameState_moveTo } from './gameState';
+import { gameCrew_list } from './gameCrew';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { gameRules_removeThing } from './gameRules';
 import { gameShipDevices_start } from './gameShipDevices';
+import { gameStoryPlan_num, gameStoryPlan_of } from './gameStoryPlan';
 import { gameView_TRANSLATOR } from './gameView';
 import { hexGrid_ring } from './hexGrid';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
@@ -27,15 +29,15 @@ export function gameCrash_clamp(difficulty: number): number {
   return Math.max(1, Math.min(gameCrash_MAX_DIFFICULTY, Math.floor(difficulty) || 1));
 }
 
-/** Rolls the crash and applies its damage. Call after the things and astronauts are placed. */
+/** Applies the story's landing (arrival stage `crash`: landed, or crashed with severity 1..3). Call after the things and astronauts are placed. */
 export function gameCrash_arrive(state: GameState): void {
   const seed = state.header.seed;
   const difficulty = gameCrash_clamp(state.header.difficulty);
   let n = 0;
   const gameCrash_roll = (max: number) => gameRandom_below(max, seed, 0, 900000 + ++n, gameRandom_PURPOSE.crash);
 
-  const crashed = gameCrash_roll(100) < difficulty * 10;
-  const severity = crashed ? Math.min(3, 1 + gameCrash_roll(2) + (difficulty >= 7 ? 1 : 0)) : 0;
+  const severity = Math.max(0, Math.min(3, gameStoryPlan_num(gameStoryPlan_of(state).game, 'crashSeverity')));
+  const crashed = severity > 0;
   const ship = [...state.things.values()].find((t) => thingTypes_get(t.type).key === 'ship');
   if (ship) gameShipDevices_start(state, ship, difficulty, severity, 2); // own random stream: other arrival rolls stay put
   if (!crashed) return;
@@ -58,10 +60,9 @@ export function gameCrash_arrive(state: GameState): void {
     gameState_moveTo(state, thing, far[gameCrash_roll(far.length)]);
   }
 
-  for (const player of state.players.values()) {
-    const astro = state.things.get(player.thingId);
-    const suit = state.suits.get(player.thingId);
-    if (!astro || !suit) continue;
+  for (const astro of gameCrew_list(state)) {
+    const suit = state.suits.get(astro.id);
+    if (!suit) continue;
     astro.health = Math.max(5, astro.health - severity * 2);
     for (let bit = 0; bit < 4; bit++) if (gameCrash_roll(100) < severity * 15) suit.instruments |= 1 << bit;
     // The translator (comm device) can be broken even after a clean landing; own random stream, so other rolls stay put.

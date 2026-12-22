@@ -11,6 +11,7 @@
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { GameState, GameStatePlayer, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_blocked, gameState_event, gameState_groundAt, gameState_setHolder, gameState_skyTick } from './gameState';
+import { gameCrew_list } from './gameCrew';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRules_damage, gameRules_removeThing } from './gameRules';
 import { gamePlanets_enter } from './gamePlanets';
@@ -39,6 +40,8 @@ export const gameShip_TUNING = {
   /** Take-off: height above the edge of the body's gravity reach (the ship starts free of its pull) and speed away from it (z units, z units/tick). */
   launchHeight: 192,
   launchSpeed: 40,
+  /** Free way ahead of a take-off (z units): 3 s at launchSpeed. */
+  launchClear: 2400,
   /** Top speed per axis (z units/tick). */
   maxSpeed: 4000,
   /** Fuel one battery gives (ticks of thrust); the tank holds `fuel` at most. */
@@ -131,6 +134,7 @@ export function gameShip_tick(state: GameState): void {
   const h = state.header;
   const ship = gameShip_find(state);
   if (!ship) return;
+  h.shipBattery = Math.min(h.shipBattery, gameShipFlight_TUNING.battery); // older saves had a bigger battery
   if (h.shipWarp === 0 && h.shipBattery < gameShipFlight_TUNING.battery && gameShipDevices_works(ship, 'reactor')) h.shipBattery++;
   if (h.shipMode !== 1) return;
   gamePlanets_enter(state, ship.body);
@@ -189,7 +193,7 @@ function gameShip_takeOff(state: GameState, ship: GameStateThing): void {
   const center = worldSystem_position(state.system, body, tick);
   const next = worldSystem_position(state.system, body, tick + 1);
   const up = gameTravel_bodyPoint(state, body, ship.cell, tick); // unit direction × ONE, system frame
-  const radius = gameShipFlight_reach(state.system.bodies[body].kind, state.system.bodies[body].size) + gameShip_TUNING.launchHeight;
+  const radius = gameShip_launchRadius(state, body, up, tick);
   h.shipX = center[0] + Math.trunc((up[0] * radius) / gameTrig_ONE);
   h.shipY = center[1] + Math.trunc((up[1] * radius) / gameTrig_ONE);
   h.shipZ = center[2] + Math.trunc((up[2] * radius) / gameTrig_ONE);
@@ -203,6 +207,26 @@ function gameShip_takeOff(state: GameState, ship: GameStateThing): void {
   h.shipWarp = 0;
   h.shipMode = 1;
   gameState_event(state, gameEvents_KIND.say, ship.id, gameShip_PHRASE.takeOff);
+}
+
+/**
+ * How far from the body's center (z units) a take-off along `up` puts the ship: just outside its gravity reach, or
+ * past any other body lying there or within launchClear above it (its close moon, or the planet a moon goes round).
+ */
+function gameShip_launchRadius(state: GameState, body: number, up: [number, number, number], tick: number): number {
+  const own = state.system.bodies[body];
+  const center = worldSystem_position(state.system, body, tick);
+  const step = gameShip_TUNING.launchHeight;
+  const others = state.system.bodies
+    .filter((b) => b.index !== body && !(state.header.destroyed & (1 << b.index)))
+    .map((b) => ({ p: worldSystem_position(state.system, b.index, tick), clear: gameShip_radius(b.kind, b.size) + step }));
+  let radius = gameShipFlight_reach(own.kind, own.size) + step;
+  for (let r = radius; r <= radius + gameShip_TUNING.launchClear; r += step) {
+    const [x, y, z] = up.map((u, k) => center[k] + Math.trunc((u * r) / gameTrig_ONE));
+    const hit = others.some(({ p, clear }) => (x - p[0]) ** 2 + (y - p[1]) ** 2 + (z - p[2]) ** 2 < clear * clear);
+    if (hit) radius = r + step; // look again from past it
+  }
+  return radius;
 }
 
 /** Touching a body: a landing when slow, a crash landing (hull damage and broken devices by speed) when fast. */
@@ -231,8 +255,7 @@ function gameShip_burn(state: GameState): void {
   const ship = gameShip_find(state);
   state.header.shipMode = 0;
   if (!ship) return;
-  for (const player of state.players.values()) {
-    const astro = state.things.get(player.thingId);
-    if (astro && astro.health > 0 && astro.holder === ship.id && astro.slot === gameState_SLOT.aboard) gameRules_damage(state, astro, astro.health, ship.id);
+  for (const astro of gameCrew_list(state)) {
+    if (astro.health > 0 && astro.holder === ship.id && astro.slot === gameState_SLOT.aboard) gameRules_damage(state, astro, astro.health, ship.id);
   }
 }

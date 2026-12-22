@@ -11,6 +11,7 @@ import type { GameState } from './gameState';
 import { gameState_reindex } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameSetup_base } from './gameSetup';
+import { lifeOpinion_read, lifeOpinion_write } from './lifeOpinion';
 import { gamePlanets_home } from './gamePlanets';
 
 /** Host side: when each thing/suit last changed, to send only recent changes. */
@@ -43,6 +44,7 @@ export function gameSync_keyframe(state: GameState): PeerProtocolKeyframe {
     players: [...state.players.values()].map((p) => ({ ...p })),
     things: [...state.things.values()].map((t) => ({ ...t })),
     suits: [...state.suits.values()].map((s) => ({ ...s })),
+    opinions: lifeOpinion_write(state),
   };
 }
 
@@ -93,6 +95,7 @@ export function gameSync_fromKeyframe(keyframe: PeerProtocolKeyframe): GameState
   const home = gamePlanets_home(state);
   for (const t of keyframe.things) state.things.set(t.id, { ...t, body: t.body || home }); // old saves: 0 = the ship's planet
   for (const s of keyframe.suits) state.suits.set(s.thingId, { ...s });
+  lifeOpinion_read(state, keyframe.opinions);
   gameState_reindex(state);
   return state;
 }

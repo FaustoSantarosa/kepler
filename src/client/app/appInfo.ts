@@ -76,14 +76,15 @@ export function appInfo_lines(state: GameState): string[] {
   const caveSystems = game.map.caves.length;
   return [
     head,
-    `caves: ${v.caves ? `yes, ${v.holes} holes → ${caveSystems} system${caveSystems === 1 ? '' : 's'}${v.caveHot ? ', hot' : ''}` : 'no'}${v.lavaWorld ? ' · lava world' : ''}`,
+    `caves: ${v.caves ? `yes, ${v.holes} holes → ${caveSystems} system${caveSystems === 1 ? '' : 's'}` : 'no'}${v.lavaWorld ? ' · lava world' : ''}${v.need ? ` · rolled to have ${v.need === 'habitable' ? 'a habitable zone' : 'an atmosphere'}` : ''}`,
     `locked: ${body.tideLocked ? `yes, to ${lockedTo}${v.hotSide !== 0 ? ', hot and cold faces' : ''}` : 'no'}`,
     `habitable: ${h.habitable ? 'yes' : 'no'} · gravity ${v.gravityMagnetism} ${h.gravityOk ? 'ok' : `out of ${H.gravity[0]}–${H.gravity[1]}`} · oxygen zones ${h.cells} cells + ${h.caves} caves (${H.temperature[0]}…${H.temperature[1]}°)`,
-    `air: ${v.air ? `${v.air}, height ${v.airHeight} (r10), pressure ${v.pressure}` : 'none'} · ${game.temperature}° mean`,
+    `air: ${v.air ? `${v.air}, height ${v.airHeight} (r10), pressure ${v.pressure}` : 'none'} · ${game.temperature}° mean · swing ±${v.swingDay} day/night, ±${v.swingSeason} seasons at the poles`,
     ...game.caves.map((zone, i) => {
-      const system = game.map.caves[i];
-      const kind = system.hot ? 'hot, lava' : system.underwater ? `flooded (${v.ocean})` : system.sea ? `${system.sea} sea` : 'dry';
-      return `cave ${i}: ${kind} · air ${zone.air}${zone.breathable ? ' (breathable)' : ''} · ${zone.temperature}°`;
+      const pocket = game.map.pockets[i];
+      const system = game.map.caves[pocket.system];
+      const kind = system.underwater ? 'flooded' : pocket.hot ? 'lava' : pocket.sea ? `${pocket.sea} sea` : 'dry';
+      return `cave ${i} (system ${pocket.system}): ${kind}, floor r ${pocket.floor} · ${zone.ambient}${zone.breathable ? ' (breathable)' : ''} · ${zone.temperature}° ±${pocket.swing}`;
     }),
   ];
 }

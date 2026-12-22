@@ -9,6 +9,9 @@ import { gameViewSky_orbits } from '../game/gameViewSky';
 import { gameShipFlight_TUNING, gameShipFlight_trails, gameShipFlight_puller, gameShipFlight_warpBody, gameShipFlight_warpCharged, gameShipFlight_warpLoading, gameShipFlight_warpTarget } from '../game/gameShipFlight';
 import { gameShip_find } from '../game/gameShip';
 import { gameShipDevices_works } from '../game/gameShipDevices';
+import { gameCast_designs } from '../game/gameCast';
+import { gameSwarms_at } from '../game/gameSwarms';
+import { gameCaveSteam_vents } from '../game/gameCaveSteam';
 import { worldTide_at } from '../game/worldTide';
 import { renderSky_color, renderSky_middleColor } from '../render/renderSky';
 import { renderWorld_draw, renderWorld_setScene } from '../render/renderWorld';
@@ -58,6 +61,7 @@ export function appView_frame(dt: number): void {
   renderWorld_draw({
     things: shown.things, followId, tick: skyTick, orbits: shown.orbits, space, frameTick: spaceFrameTick ?? undefined,
     warp: space ? state.header.shipWarp : 0, pullBody: space ? gameShipFlight_puller(state) : -1, starTrails: space && gameShipFlight_trails(state.header), aim: space ? appView_aim(state) : null,
+    swarms: space ? [] : gameSwarms_at(state, tick).map(({ kind, center }) => ({ ...kind, center })),
     tide: appView_tide(state, skyTick), bubbles: appBubbles_list(), actions: appActions_take(),
     weather: appWeather_frame(state, skyTick, space ? -1 : ((aboard ? state.things.get(mine.holder) : mine)?.cell ?? -1)),
     bodyWeather: appBodies_frame(state, space, skyTick),
@@ -75,7 +79,9 @@ export function appView_setScene(state: GameState): void {
     wind: planet.air === 'none' ? 0 : 1,
     haze: planet.air === 'none' ? 0 : 1,
     starSeed: state.header.seed,
+    cast: gameCast_designs(state),
     clouds: appWeather_look(state),
+    caveSteam: gameCaveSteam_vents(state),
   });
 }
 

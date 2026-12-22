@@ -13,6 +13,8 @@ export interface WorldBodyCavesHalf {
   coarse: HexGrid;
   /** Surface cell over each cave cell. */
   fineOf: Int32Array;
+  /** Cave cell under each surface cell, -1 for the middles of cave edges. */
+  coarseOf: Int32Array;
   /** Per surface cell, the two cave cells it lies between (the same one twice for a cell right over a cave cell). */
   parents: Int32Array;
 }
@@ -25,8 +27,24 @@ export interface WorldBodyCavesCells {
   open: Uint8Array;
   /** Cave system id of every cell with open > 0 or a hole, -1 elsewhere. */
   cave: Int16Array;
-  /** Per system: its hole cells and how many pockets joined into it. */
-  systems: { holes: number[]; pockets: number; cells: number }[];
+  /** The pocket (= hole index) each cave cell belongs to, -1 elsewhere. */
+  pocket: Int16Array;
+  /** Per pocket: the surface cell over its seed, its center. */
+  centers: number[];
+  /** Per system: its hole cells and the pockets joined into it. */
+  systems: { holes: number[]; pockets: number[]; cells: number }[];
+}
+
+/**
+ * How one hole may be placed (a narrowed roll, WORLD.md §11): `start` limits its first cell, `grow` the cells it grows
+ * over, `center` the surface cell over its pocket's seed (the start then lies over a cave cell too). Null = free.
+ * `apart`: hole and pocket keep worldBodyCaves_far enough from flooded systems that they cannot join them.
+ */
+export interface WorldBodyCavesRule {
+  start: ((c: number) => boolean) | null;
+  grow: ((c: number) => boolean) | null;
+  center: ((c: number) => boolean) | null;
+  apart: boolean;
 }
 
 const halfCache = new Map<number, WorldBodyCavesHalf>();
@@ -60,13 +78,20 @@ export function worldBodyCaves_half(fine: HexGrid): WorldBodyCavesHalf {
     }
     if (found === 1) parents[f * 2 + 1] = parents[f * 2];
   }
-  half = { coarse, fineOf, parents };
+  half = { coarse, fineOf, coarseOf, parents };
   halfCache.set(fine.subdivision, half);
   return half;
 }
 
-/** Holes, pockets, wall bands and cave systems for a body with caves. */
-export function worldBodyCaves_build(grid: HexGrid, rng: WorldBodyRng, values: WorldBodyValues, settings: WorldBodyConfig): WorldBodyCavesCells {
+/**
+ * Holes, pockets, wall bands and cave systems for a body with caves. `rule` narrows each hole; `wet` cells flood the
+ * system of a hole on them (an `apart` hole keeps away from those systems).
+ */
+export function worldBodyCaves_build(
+  grid: HexGrid, rng: WorldBodyRng, values: WorldBodyValues, settings: WorldBodyConfig,
+  rule: (hole: number) => WorldBodyCavesRule = () => ({ start: null, grow: null, center: null, apart: false }),
+  wet: (c: number) => boolean = () => false,
+): WorldBodyCavesCells {
   const C = settings.caves;
   const n = grid.cellCount;
   const hole = new Uint8Array(n);
@@ -80,16 +105,33 @@ export function worldBodyCaves_build(grid: HexGrid, rng: WorldBodyRng, values: W
     owner[c] = h;
   };
   const holeCells: number[][] = [];
+  const centers: number[] = [];
+  const wetHoles: boolean[] = [];
   for (let h = 0; h < values.holes; h++) {
+    // Flooded so worldBodyCaves_far: systems with a hole on a wet cell.
+    const wetRoot = new Set<number>();
+    for (let k = 0; k < h; k++) if (wetHoles[k]) wetRoot.add(worldBodyCaves_root(k));
     parent.push(h);
-    // The hole: a random surface cell, grown to its size.
-    const cells = worldBodyCaves_grow(grid, rng, rng.below(n), rng.range(C.holeCells[0], C.holeCells[1]), C.roundness);
+    // The hole: a random surface cell (narrowed by its rule), grown to its size.
+    const r = rule(h);
+    const near = r.apart && wetRoot.size > 0 ? worldBodyCaves_near(grid, owner, (o) => wetRoot.has(worldBodyCaves_root(o)), 2 * C.joinRings[1] + 2) : null;
+    const worldBodyCaves_far = (c: number) => !near || !near[c];
+    const worldBodyCaves_startOk = (c: number) => (!r.start || r.start(c)) && (!r.center || (half.coarseOf[c] >= 0 && r.center(c)));
+    let starts: number[] = [];
+    for (let c = 0; c < n; c++) if (worldBodyCaves_startOk(c) && worldBodyCaves_far(c)) starts.push(c);
+    if (starts.length === 0) for (let c = 0; c < n; c++) if (worldBodyCaves_startOk(c)) starts.push(c);
+    const start = starts.length > 0 ? starts[rng.below(starts.length)] : rng.below(n);
+    const growOk = near && worldBodyCaves_far(start) ? (c: number) => worldBodyCaves_far(c) && (!r.grow || r.grow(c)) : r.grow;
+    const cells = worldBodyCaves_grow(grid, rng, start, rng.range(C.holeCells[0], C.holeCells[1]), C.roundness, growOk);
     holeCells.push(cells);
+    wetHoles.push(cells.some(wet));
     // The pocket's seed: a cave cell whose center is inside the hole, or the cave cell under one of its cells.
-    const inside = cells.map((f) => half.parents[f * 2]).filter((c, i) => half.fineOf[c] === cells[i]);
+    const inside = cells.map((f) => half.parents[f * 2]).filter((c, i) => half.fineOf[c] === cells[i] && (!r.center || r.center(cells[i])));
     const any = cells[rng.below(cells.length)];
     const seed = inside.length > 0 ? inside[rng.below(inside.length)] : half.parents[any * 2 + rng.below(2)];
-    const pocket = worldBodyCaves_grow(half.coarse, rng, seed, rng.range(C.pocketCells[0], C.pocketCells[1]), C.roundness);
+    centers.push(half.fineOf[seed]);
+    const pocketOk = near && worldBodyCaves_far(start) ? (c: number) => worldBodyCaves_far(half.fineOf[c]) : null;
+    const pocket = worldBodyCaves_grow(half.coarse, rng, seed, rng.range(C.pocketCells[0], C.pocketCells[1]), C.roundness, pocketOk);
     const rings = rng.range(C.joinRings[0], C.joinRings[1]);
     for (const [c, percent] of worldBodyCaves_band(grid, half, pocket, rings * 2)) {
       if (percent === 0) continue;
@@ -107,20 +149,48 @@ export function worldBodyCaves_build(grid: HexGrid, rng: WorldBodyRng, values: W
     const r = worldBodyCaves_root(h);
     if (!ids.has(r)) {
       ids.set(r, systems.length);
-      systems.push({ holes: [], pockets: 0, cells: 0 });
+      systems.push({ holes: [], pockets: [], cells: 0 });
     }
     const system = systems[ids.get(r) as number];
-    system.pockets++;
+    system.pockets.push(h);
     for (const c of holeCells[h]) if (!system.holes.includes(c)) system.holes.push(c);
   }
   const cave = new Int16Array(n).fill(-1);
+  const pocket = new Int16Array(n).fill(-1);
   for (let c = 0; c < n; c++) {
     if (owner[c] < 0 || (open[c] === 0 && !hole[c])) continue;
     const id = ids.get(worldBodyCaves_root(owner[c])) as number;
     cave[c] = id;
+    pocket[c] = owner[c];
     systems[id].cells++;
   }
-  return { hole, open, cave, systems };
+  return { hole, open, cave, pocket, centers, systems };
+}
+
+/** 1 on cells within `hops` of a cell owned by a pocket that `of` picks. */
+function worldBodyCaves_near(grid: HexGrid, owner: Int16Array, of: (pocket: number) => boolean, hops: number): Uint8Array {
+  const near = new Uint8Array(grid.cellCount);
+  let queue: number[] = [];
+  for (let c = 0; c < grid.cellCount; c++) {
+    if (owner[c] >= 0 && of(owner[c])) {
+      near[c] = 1;
+      queue.push(c);
+    }
+  }
+  for (let d = 0; d < hops && queue.length > 0; d++) {
+    const next: number[] = [];
+    for (const c of queue) {
+      for (let k = 0; k < grid.neighborCount[c]; k++) {
+        const m = grid.neighbors[c * 6 + k];
+        if (!near[m]) {
+          near[m] = 1;
+          next.push(m);
+        }
+      }
+    }
+    queue = next;
+  }
+  return near;
 }
 
 /**
@@ -167,16 +237,16 @@ function worldBodyCaves_band(grid: HexGrid, half: WorldBodyCavesHalf, pocket: nu
 
 /**
  * Grows a blob of `size` cells from `start`: each step picks one frontier cell (a neighbor of the blob), weighted
- * roundness ^ (how many blob cells touch it). In grid order, so every browser agrees.
+ * roundness ^ (how many blob cells touch it), only through `allowed` cells when given. In grid order, so every browser agrees.
  */
-export function worldBodyCaves_grow(grid: HexGrid, rng: WorldBodyRng, start: number, size: number, roundness: number): number[] {
+export function worldBodyCaves_grow(grid: HexGrid, rng: WorldBodyRng, start: number, size: number, roundness: number, allowed: ((c: number) => boolean) | null = null): number[] {
   const selected = new Set<number>([start]);
   const cells = [start];
   const frontier: number[] = [];
   const worldBodyCaves_add = (c: number) => {
     for (let k = 0; k < grid.neighborCount[c]; k++) {
       const m = grid.neighbors[c * 6 + k];
-      if (!selected.has(m) && !frontier.includes(m)) frontier.push(m);
+      if (!selected.has(m) && !frontier.includes(m) && (!allowed || allowed(m))) frontier.push(m);
     }
   };
   worldBodyCaves_add(start);

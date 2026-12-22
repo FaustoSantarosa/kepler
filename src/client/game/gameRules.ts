@@ -6,6 +6,7 @@ import { gameRecipes_craft, gameRecipes_fusion } from './gameRecipes';
 import { gameShipDevices_hit, gameShipDevices_isShip } from './gameShipDevices';
 import { hexGrid_ring } from './hexGrid';
 import { lifeRelations_hurt, lifeRelations_isCrew } from './lifeRelations';
+import { lifeSleep_wake } from './lifeSleep';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
 /** Lowers health; at 0 the thing dies. `by` = who did it (0 = nobody). */
@@ -15,6 +16,7 @@ export function gameRules_damage(state: GameState, thing: GameStateThing, amount
   gameState_event(state, gameEvents_KIND.damage, thing.id, amount, by);
   if (gameShipDevices_isShip(thing)) gameShipDevices_hit(state, thing, amount); // a hit on a ship may also break its devices
   if (by !== 0) lifeRelations_hurt(state, thing, by);
+  lifeSleep_wake(thing);
   if (thing.health === 0) gameRules_kill(state, thing);
 }
 

@@ -40,7 +40,7 @@
   },
   "habitable": {
     "gravity": [180, 400],
-    "temperature": [0, 35]
+    "temperature": [0, 40]
   },
   "ocean": {
     "minPressure": 300,
@@ -67,7 +67,15 @@
     "seaPercent": 50
   },
   "temperature": {
-    "starHeat": [-10, 15, 40, 65],
+    "sunHeat": 28,
+    "colorHeat": [50, 83, 117, 150],
+    "sizeSum": [24, 84, 266],
+    "heatSum": [50, 138, 450],
+    "factorPercent": [50, 150],
+    "bandMargin": 2,
+    "dayNight": 15,
+    "season": 10,
+    "swingCap": 8,
     "coolPer100": 10,
     "jitter": [-10, 10],
     "pole": 60,
@@ -75,9 +83,9 @@
     "lockCold": 90,
     "dampPressure": 600,
     "denseMean": 15,
-    "habitable": 18,
+    "habitable": 20,
     "hotCave": 120,
-    "caveInsulation": 70,
+    "caveInsulation": 75,
     "shadowRing": 120
   },
   "freezing": {

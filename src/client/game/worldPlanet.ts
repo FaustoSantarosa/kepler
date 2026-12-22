@@ -8,14 +8,17 @@ import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRa
 import { hexGrid_distance2 } from './hexGrid';
 import type { WorldBodyGame } from './worldBodyGame';
 import { worldBodyGame_of } from './worldBodyGame';
+import type { WorldBodyLiquid } from './worldBody';
 import { worldBody_CONFIG } from './worldBody';
 import { worldBodyMap_SURFACE } from './worldBodyMap';
 import { worldCave_build } from './worldCave';
 import type { WorldSystemBody } from './worldSystem';
 import { worldTide_height, worldTide_response } from './worldTide';
 
-/** Ground materials (color ids for drawing; also what grows where). */
-export const worldPlanet_MATERIAL = { soil: 0, sand: 1, rock: 2, snow: 3, seabed: 4, ash: 5, ice: 6 } as const;
+/** Ground materials (color ids for drawing; also what grows where). A frozen sea is its liquid's own ice: ice<Liquid>. */
+export const worldPlanet_MATERIAL = { soil: 0, sand: 1, rock: 2, snow: 3, seabed: 4, ash: 5, iceWater: 6, iceMethane: 7, iceAmmonia: 8 } as const;
+/** Each sea liquid's ice. */
+const ICE: Record<WorldBodyLiquid, number> = { water: worldPlanet_MATERIAL.iceWater, methane: worldPlanet_MATERIAL.iceMethane, ammonia: worldPlanet_MATERIAL.iceAmmonia };
 
 const LOWEST = -90;
 const HIGHEST = 170;
@@ -61,15 +64,13 @@ export function worldPlanet_build(state: GameState, body: WorldSystemBody): void
   state.planet = {
     gravity: game?.gravity ?? 1,
     gravityEvery: game?.gravityEvery ?? 1,
-    breathable: game?.breathable ?? false,
-    oxygen: game?.oxygen ?? 0,
     temperature: game?.temperature ?? 15,
     temperatures,
     radiation: body.radiation,
     seaLevel: seaLevel ?? -1,
     hasSea: seaLevel !== null && game?.liquid != null,
     liquid: game?.liquid ?? '',
-    liquidPreset: game?.liquidPreset ?? 'water',
+    liquidPreset: game?.liquidPreset ?? 'seaWater',
     dayTicks: body.dayTicks,
     interference: body.interference,
     caves: !!game && (game.values.caves || game.values.lavaWorld),
@@ -145,7 +146,7 @@ function worldPlanet_material(state: GameState, cell: number, game: WorldBodyGam
   const M = worldPlanet_MATERIAL;
   const h = state.ground[cell];
   const surface = game?.map.surface[cell] ?? worldBodyMap_SURFACE.ground;
-  if (surface === worldBodyMap_SURFACE.ice) return M.ice;
+  if (surface === worldBodyMap_SURFACE.ice) return ICE[game?.values.ocean ?? 'water'];
   if (surface !== worldBodyMap_SURFACE.ground) return surface === worldBodyMap_SURFACE.lava ? M.ash : M.seabed;
   if (seaLevel !== null && h < seaLevel + 8) return game?.liquid === 'lava' ? M.ash : M.sand;
   if (h > 120 || temperature < -40) return M.snow;

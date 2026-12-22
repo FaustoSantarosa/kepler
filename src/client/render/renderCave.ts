@@ -1,5 +1,5 @@
 // @file A body's caves drawn (notes WORLD.md §7, decision 0023): the cave floor (faces out), the stalactite ceiling
-// (faces in, toward the floor) and each cave system's own liquid, all on the surface grid's own triangles, so the
+// (faces in, toward the floor) and each cave's (pocket's) own liquid, all on the surface grid's own triangles, so the
 // floor, the ceiling and the surface (with its holes cut by renderCave_surfaceTriangles) close up without seams.
 // Plain data in (radii per cell), so the game (renderTerrain) and the planet lab draw caves the same way.
 import * as THREE from 'three';
@@ -19,9 +19,9 @@ export interface RenderCaveInput {
   /** Cave floor and ceiling per cell: distance from the body's center (world units). */
   floor: Float32Array;
   ceiling: Float32Array;
-  /** Cave system id per cell (-1 none): which liquid patch a cell's floor belongs to. */
-  system: Int16Array;
-  /** Per system: its liquid's radius and preset (renderLiquid.config.json), or null for none. */
+  /** Cave (pocket, not cave system) id per cell (-1 none): which liquid patch a cell's floor belongs to. */
+  pocket: Int16Array;
+  /** Per cave (pocket): its liquid's radius and preset (renderLiquid.config.json), or null for none. */
   seas: ({ radius: number; preset: string; tideResponse?: number; tideReach?: number } | null)[];
   /** The game: daylight only near the holes, lava lights the rock (renderCaveLight). Missing: evenly lit (the planet lab's sections). */
   dark?: boolean;
@@ -82,17 +82,17 @@ export function renderCave_build(input: RenderCaveInput): THREE.Group {
   ceiling.name = 'caveCeiling';
   group.add(floor, ceiling);
 
-  // Each system's liquid: the liquid shader over that system's floor triangles, cut at its own shore.
+  // Each cave's liquid: the liquid shader over that cave's floor triangles, cut at its own shore.
   input.seas.forEach((sea, id) => {
     if (!sea) return;
     const own: number[] = [];
     for (let t = 0; t < floorTriangles.length; t += 3) {
-      if (input.system[floorTriangles[t]] === id || input.system[floorTriangles[t + 1]] === id || input.system[floorTriangles[t + 2]] === id) {
+      if (input.pocket[floorTriangles[t]] === id || input.pocket[floorTriangles[t + 1]] === id || input.pocket[floorTriangles[t + 2]] === id) {
         own.push(floorTriangles[t], floorTriangles[t + 1], floorTriangles[t + 2]);
       }
     }
     if (own.length === 0) return;
-    const look = renderLiquid_PRESETS[sea.preset] ?? renderLiquid_PRESETS.water;
+    const look = renderLiquid_PRESETS[sea.preset] ?? renderLiquid_PRESETS.seaWater;
     const material = renderLiquid_seaMaterial(look, 8);
     material.uniforms.uTideResponse.value = sea.tideResponse ?? 1;
     const liquid = new THREE.Mesh(renderLiquid_seaGeometry(input.directions, Uint32Array.from(own), input.floor, sea.radius, sea.tideReach ?? 0), material);
@@ -140,12 +140,12 @@ function renderCave_mesh(input: RenderCaveInput, radii: Float32Array, triangles:
   return mesh;
 }
 
-/** Light on each cell's rock from its cave system's glowing liquid (lava): its color, weaker with the height over it. */
+/** Light on each cell's rock from its cave's glowing liquid (lava): its color, weaker with the height over it. */
 function renderCave_glow(input: RenderCaveInput, radii: Float32Array): Float32Array {
   const glow = new Float32Array(radii.length * 3);
   const color = new THREE.Color();
   for (let c = 0; c < radii.length; c++) {
-    const sea = input.seas[input.system[c]];
+    const sea = input.seas[input.pocket[c]];
     const look = sea ? renderLiquid_PRESETS[sea.preset] : undefined;
     if (!sea || !look || look.emissive <= 0) continue;
     color.set(look.emissiveColor).multiplyScalar(renderCaveLight_glow(radii[c] - sea.radius));

@@ -38,6 +38,8 @@ export interface AppFlightOptions {
   cave?: boolean;
   /** Test flag &body: the planet or moon (system index) a new flight starts on; null = the landing planet. */
   body?: number | null;
+  /** Test flag &npc: NPC astronauts in the crew. */
+  npc?: number;
   /** A loaded game (time machine) instead of a new world. */
   loaded?: GameState;
 }
@@ -80,7 +82,7 @@ export function appFlight_blockKeys(blocked: boolean): void {
 export function appFlight_startAsHost(me: string, players: AppFlightPlayer[], options: AppFlightOptions): void {
   appFlight_stop();
   myId = me;
-  state = options.loaded ?? gameSetup_new(options.seed ?? gameRandom_newSeed(), options.difficulty, players, options.crewName, options.body ?? -1);
+  state = options.loaded ?? gameSetup_new(options.seed ?? gameRandom_newSeed(), options.difficulty, players, options.crewName, options.body ?? -1, options.npc ?? 0);
   if (options.immortal) state.header.immortal = 1;
   if (options.infinite) state.header.infinite = 1;
   if (options.cave && !options.loaded) gameSetup_atCave(state);
@@ -179,7 +181,7 @@ function appFlight_setRole(next: 'host' | 'guest', host: string): void {
   tickTimer = window.setInterval(next === 'host' ? appFlight_hostTick : appFlight_guestTick, 1000 / config_TICK_RATE_HZ);
 }
 
-/** Flying the ship with W/S swapped (W nose up); the player's choice (Controls). */
+/** Flying the ship with W/S and A/D swapped; the player's choice (Controls). */
 let invertPitch = false;
 
 export function appFlight_invertPitch(): boolean {
@@ -194,14 +196,18 @@ function appFlight_myKeys(): number {
   let keys = (keysBlocked ? 0 : inputKeys_read()) | pulsedKeys;
   pulsedKeys = 0;
   if (invertPitch && appFlight_flyingAboard()) {
-    const forward = keys & peerProtocol_KEY.forward;
-    const back = keys & peerProtocol_KEY.back;
-    keys = (keys & ~(peerProtocol_KEY.forward | peerProtocol_KEY.back)) | (forward ? peerProtocol_KEY.back : 0) | (back ? peerProtocol_KEY.forward : 0);
+    keys = appFlight_swap(keys, peerProtocol_KEY.forward, peerProtocol_KEY.back);
+    keys = appFlight_swap(keys, peerProtocol_KEY.left, peerProtocol_KEY.right);
   }
   return keys;
 }
 
-/** This browser's astronaut is aboard the flying ship (where W/S pitch it). */
+/** Two key bits exchanged. */
+function appFlight_swap(keys: number, a: number, b: number): number {
+  return (keys & ~(a | b)) | (keys & a ? b : 0) | (keys & b ? a : 0);
+}
+
+/** This browser's astronaut is aboard the flying ship (where W/S/A/D steer it). */
 function appFlight_flyingAboard(): boolean {
   if (!state || state.header.shipMode !== 1) return false;
   const thing = state.things.get(state.players.get(myId)?.thingId ?? 0);

@@ -1,8 +1,9 @@
 // @file Test flag ?infinite (header.infinite): every half second, everything of the crew that can be full is filled.
 //
-// Crew astronauts: health, food, suit battery, a broken suit repaired; every thing they hold or wear back to full health,
+// Crew astronauts: health, food, sleep, suit battery, a broken suit repaired; every thing they hold or wear back to full health,
 // oxygen tanks and jetpacks full. The crew ship: chassis health, every device repaired, fuel and warp battery. Runs on the host like every rule; the host's flag counts for the whole crew.
 import type { GameState } from './gameState';
+import { gameCrew_list } from './gameCrew';
 import { gameShip_TUNING, gameShip_find } from './gameShip';
 import { gameShipDevices_KEYS, gameShipDevices_repair } from './gameShipDevices';
 import { gameShipFlight_TUNING } from './gameShipFlight';
@@ -16,11 +17,11 @@ export function gameInfinite_tick(state: GameState): void {
   const h = state.header;
   if (!h.infinite || h.tick % EVERY !== 0) return;
   const crew = new Set<number>();
-  for (const player of state.players.values()) {
-    const astro = state.things.get(player.thingId);
-    if (!astro || astro.health <= 0) continue; // the dead stay dead
+  for (const astro of gameCrew_list(state)) {
+    if (astro.health <= 0) continue; // the dead stay dead
     crew.add(astro.id);
     astro.health = thingTypes_get(astro.type).maxHealth;
+    astro.tired = astro.asleep = 0;
     const suit = state.suits.get(astro.id);
     if (!suit) continue;
     suit.feeding = gameWorld_FULL.feeding;

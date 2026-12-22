@@ -1,10 +1,13 @@
-// @file What the game reads from the body generator (worldBody + worldBodyMap, notes WORLD.md §7): a planet's or moon's
-// air as the suit, HUD and sky know it, oxygen and breathable, gravity per tick, the sea's liquid (ice and lava too),
-// the temperature map, the cloud band inside the atmosphere, and whether it is habitable. Derived from the seed, cached per system; never stored or sent. Integers only.
+// @file What the game reads from the body generator (worldBody + worldBodyMap, notes WORLD.md §7, §11): a planet's or
+// moon's air as the suit, HUD and sky know it, the ambient of a place (an element: an air, none, or a liquid) and
+// whether it is breathable (oxygen at a habitable temperature), gravity per tick, the sea's liquid (ice and lava too),
+// the temperature map, the cloud band inside the atmosphere, and whether it is habitable. Derived from the seed,
+// cached per system; never stored or sent. Integers only.
 //
-// Caves: their cells are in `map` (hole, open, cave, caves); worldPlanet builds their heights (worldCave) under the ground.
-import type { WorldBodyAir, WorldBodyCore, WorldBodyValues } from './worldBody';
-import { worldBody_clouds, worldBody_values } from './worldBody';
+// Caves: their cells are in `map` (hole, open, cave, pocket, caves, pockets); worldPlanet builds their heights (worldCave).
+import type { WorldBodyAir, WorldBodyCore, WorldBodyLiquid, WorldBodyValues } from './worldBody';
+import { worldBody_CONFIG, worldBody_clouds, worldBody_values } from './worldBody';
+import { worldBodyFit_mild } from './worldBodyFit';
 import type { WorldBodyMap, WorldBodyMapHabitable } from './worldBodyMap';
 import { worldBodyMap_SURFACE, worldBodyMap_build, worldBodyMap_habitable } from './worldBodyMap';
 import type { WorldSystem } from './worldSystem';
@@ -13,22 +16,25 @@ import type { WorldTideLiquid } from './worldTide';
 /** Air names the game uses (sky colors, jetpack refill, species): the generator's carbon is shown as co2. */
 export type WorldBodyGameAir = 'none' | 'oxygen' | 'methane' | 'co2' | 'nitrogen' | 'helium';
 
-/** The conditions in one place: a cave system's own (its air, temperature), as the suit and the HUD read them. */
+/** What surrounds a place: an air (or none), or a liquid it is under (a flooded cave, a sea, lava). No levels. */
+export type WorldBodyGameAmbient = WorldBodyGameAir | 'seaWater' | 'seaMethane' | 'seaAmmonia' | 'lava';
+
+/** The conditions in one place (a cave's own, or a surface cell's), as the suit and the HUD read them. */
 export interface WorldBodyGameZone {
-  air: WorldBodyGameAir;
-  /** 0..3 like the body's: a cave's own oxygen air holds 2 (sealed, enough to breathe); flooded caves none. */
-  oxygen: number;
+  ambient: WorldBodyGameAmbient;
+  /** Oxygen ambient at a habitable temperature: no helmet needed. */
   breathable: boolean;
+  /** Its middle temperature (°C); gameCave_zone gives it right now. */
   temperature: number;
+  /** A cave's surface cell over its center, whose day and season it follows (-1: none, as in lava). */
+  center?: number;
 }
 
 export interface WorldBodyGame {
   values: WorldBodyValues;
   map: WorldBodyMap;
   air: WorldBodyGameAir;
-  /** Oxygen in the environment 0..3 (a tank recharges from it): oxygen air only, more with more pressure. */
-  oxygen: number;
-  /** Air you can breathe without a helmet: oxygen air, dense enough, at a mean temperature that never hurts. */
+  /** The outside can be breathed without a helmet on the whole: oxygen air at a habitable mean temperature. */
   breathable: boolean;
   /** Subtract `gravity` z units from the vertical speed every `gravityEvery` ticks (from the gravity step). */
   gravity: number;
@@ -37,7 +43,7 @@ export interface WorldBodyGame {
   temperature: number;
   /** The outside liquid (sea cells, or a lava world's exposed core), null when none. */
   liquid: WorldTideLiquid | null;
-  /** Its preset in renderLiquid.config.json (water, methane, ammonia, hydrogenLava, nickelLava, silicateLava). */
+  /** Its preset in renderLiquid.config.json (seaWater, seaMethane, seaAmmonia, coreHydrogen, coreNickel, coreSilicate). */
   liquidPreset: string;
   /** Percent of cells under liquid (frozen cells not counted) and frozen. */
   seaPercent: number;
@@ -45,29 +51,29 @@ export interface WorldBodyGame {
   /** The cloud band over the surface (r10, always inside the atmosphere), null without air. */
   clouds: { altitude: number; spread: number } | null;
   habitable: WorldBodyMapHabitable;
-  /** Each cave system's conditions (map.caves order). */
+  /** Each cave's (pocket's) conditions (map.pockets order). */
   caves: WorldBodyGameZone[];
 }
 
 /** Gravity step 0 (very low) … 4 (high) → [z units, every n ticks] (the old table, kept so jumps feel the same). */
 const GRAVITY: readonly [number, number][] = [[1, 3], [1, 2], [1, 1], [2, 2], [2, 1]];
 const AIRS: Record<WorldBodyAir, WorldBodyGameAir> = { nitrogen: 'nitrogen', methane: 'methane', helium: 'helium', oxygen: 'oxygen', carbon: 'co2' };
-const LAVA: Record<WorldBodyCore, string> = { hydrogen: 'hydrogenLava', nickel: 'nickelLava', silicate: 'silicateLava' };
+/** Drawn presets (renderLiquid.config.json): sea<Liquid> for a liquid pooled on the surface or in caves, core<Core> for an exposed molten core (lava). */
+const SEA: Record<WorldBodyLiquid, string> = { water: 'seaWater', methane: 'seaMethane', ammonia: 'seaAmmonia' };
+const CORE: Record<WorldBodyCore, string> = { hydrogen: 'coreHydrogen', nickel: 'coreNickel', silicate: 'coreSilicate' };
 
-/** A liquid's drawn preset (renderLiquid.config.json): lava is its core's lava; none = water. */
+/** A liquid's drawn preset (renderLiquid.config.json): lava is its core's (core<Core>), a sea liquid sea<Liquid>; none = seaWater. */
 export function worldBodyGame_preset(core: WorldBodyCore, liquid: string | null | undefined): string {
-  return liquid === 'lava' ? LAVA[core] : (liquid ?? 'water');
+  return liquid === 'lava' ? CORE[core] : (SEA[liquid as WorldBodyLiquid] ?? SEA.water);
 }
-/** Oxygen pressure (density × height) for levels 2 and 3; below the first, thin air (level 1, not breathable). */
-const OXYGEN_PRESSURE = [450, 900];
-/** Mean temperatures breathable air needs (°C). */
-const BREATHABLE_TEMPERATURE = [-20, 45];
+/** A liquid as an ambient (what surrounds a thing under it). */
+export function worldBodyGame_liquidAmbient(liquid: WorldBodyLiquid | 'lava'): WorldBodyGameAmbient {
+  return liquid === 'lava' ? 'lava' : (SEA[liquid] as WorldBodyGameAmbient);
+}
 
-/** A cave's own oxygen air: sealed in, enough to breathe (Claude's default). */
-const CAVE_OXYGEN = 2;
-
-function worldBodyGame_breathable(oxygen: number, temperature: number): boolean {
-  return oxygen >= 2 && temperature > BREATHABLE_TEMPERATURE[0] && temperature < BREATHABLE_TEMPERATURE[1];
+/** Breathable without a helmet: oxygen ambient at a habitable temperature (worldBody.config.json `habitable`). */
+export function worldBodyGame_breathable(ambient: WorldBodyGameAmbient, temperature: number): boolean {
+  return ambient === 'oxygen' && worldBodyFit_mild(temperature, worldBody_CONFIG);
 }
 
 let cache: { system: WorldSystem | null; bodies: Map<number, WorldBodyGame | null> } = { system: null, bodies: new Map() };
@@ -97,21 +103,20 @@ function worldBodyGame_make(system: WorldSystem, index: number): WorldBodyGame |
   }
   const temperature = Math.trunc(sum / Math.max(1, n));
   const air = values.air ? AIRS[values.air] : 'none';
-  const oxygen = air !== 'oxygen' ? 0 : 1 + OXYGEN_PRESSURE.filter((p) => values.pressure >= p).length;
   const [gravity, gravityEvery] = GRAVITY[Math.max(0, Math.min(GRAVITY.length - 1, values.gravityStep))];
   const liquid: WorldTideLiquid | null = values.lavaWorld ? 'lava' : wet > 0 ? values.ocean : null;
   return {
-    values, map, air, oxygen, gravity, gravityEvery, temperature, liquid,
-    breathable: worldBodyGame_breathable(oxygen, temperature),
+    values, map, air, gravity, gravityEvery, temperature, liquid,
+    breathable: worldBodyGame_breathable(air, temperature),
     liquidPreset: worldBodyGame_preset(values.core, liquid),
     seaPercent: Math.floor((wet * 100) / Math.max(1, n)),
     icePercent: Math.floor((ice * 100) / Math.max(1, n)),
     clouds: worldBody_clouds(values),
     habitable: worldBodyMap_habitable(values, map),
-    caves: map.caves.map((system) => {
-      const caveAir = system.air ? AIRS[system.air] : 'none';
-      const caveOxygen = caveAir === 'oxygen' ? CAVE_OXYGEN : 0;
-      return { air: caveAir, oxygen: caveOxygen, temperature: system.temperature, breathable: worldBodyGame_breathable(caveOxygen, system.temperature) };
+    caves: map.pockets.map((pocket) => {
+      const system = map.caves[pocket.system];
+      const ambient: WorldBodyGameAmbient = system.underwater && system.sea ? worldBodyGame_liquidAmbient(system.sea) : system.air ? AIRS[system.air] : 'none';
+      return { ambient, temperature: pocket.temperature, center: pocket.hot ? -1 : pocket.center, breathable: worldBodyGame_breathable(ambient, pocket.temperature) };
     }),
   };
 }

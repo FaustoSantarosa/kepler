@@ -5,7 +5,7 @@ import { gameCave_LAYER, gameCave_drySurface, gameCave_terrainAt, gameCave_zone 
 import { gameRules_damage } from './gameRules';
 import { thingTypes_get } from './thingTypes';
 import type { WorldBodyGameZone } from './worldBodyGame';
-import { worldBodyGame_of } from './worldBodyGame';
+import { worldBodyGame_liquidAmbient, worldBodyGame_of } from './worldBodyGame';
 import type { WorldTideLiquid } from './worldTide';
 import { worldTide_offset, worldTide_seaLevel } from './worldTide';
 
@@ -32,12 +32,13 @@ function gameLiquid_body(state: GameState, layer: number, cell: number): GameLiq
     return { kind: planet.liquid as WorldTideLiquid, level: worldTide_seaLevel(state, cell) };
   }
   const cave = state.cave;
-  const id = cave ? cave.system[cell] : -1;
-  const system = id >= 0 ? worldBodyGame_of(state.system, planet.bodyIndex)?.map.caves[id] : undefined;
-  if (!cave || !system) return null;
-  if (system.underwater) return planet.hasSea ? { kind: planet.liquid as WorldTideLiquid, level: worldTide_seaLevel(state, cell) } : null;
+  const id = cave ? cave.pocket[cell] : -1;
+  const map = id >= 0 ? worldBodyGame_of(state.system, planet.bodyIndex)?.map : undefined;
+  const pocket = map?.pockets[id];
+  if (!cave || !map || !pocket) return null;
+  if (map.caves[pocket.system].underwater) return planet.hasSea ? { kind: planet.liquid as WorldTideLiquid, level: worldTide_seaLevel(state, cell) } : null;
   const level = cave.seaLevels[id];
-  return level === null || !system.sea ? null : { kind: system.sea, level: level + worldTide_offset(state, cell, system.sea) };
+  return level === null || !pocket.sea ? null : { kind: pocket.sea, level: level + worldTide_offset(state, cell, pocket.sea) };
 }
 
 /** Wholly under a liquid: its top (an astronaut's helmet) is below the surface. */
@@ -47,10 +48,12 @@ export function gameLiquid_submerged(state: GameState, thing: GameStateThing): b
   return !!liquid && liquid.level >= thing.z + thingTypes_get(thing.type).height;
 }
 
-/** The conditions where a thing is (gameCave_zone), without any air while it is under a liquid. */
+/** The conditions where a thing is (gameCave_zone); wholly under a liquid, that liquid is its ambient. */
 export function gameLiquid_zone(state: GameState, thing: GameStateThing): WorldBodyGameZone {
   const zone = gameCave_zone(state, thing);
-  return gameLiquid_submerged(state, thing) ? { ...zone, air: 'none', oxygen: 0, breathable: false } : zone;
+  if (!gameLiquid_submerged(state, thing)) return zone;
+  const liquid = gameLiquid_at(state, thing.layer, thing.cell);
+  return { ...zone, ambient: liquid ? worldBodyGame_liquidAmbient(liquid.kind) : 'none', breathable: false };
 }
 
 /** True where a walker would step into lava. */
@@ -72,5 +75,5 @@ export function gameLiquid_burn(state: GameState): void {
 /** The entered planet has lava anywhere: a lava world's sea, or hot caves. */
 function gameLiquid_hasLava(state: GameState): boolean {
   if (state.planet.liquid === 'lava') return true;
-  return !!state.cave && !!worldBodyGame_of(state.system, state.planet.bodyIndex)?.values.caveHot;
+  return !!state.cave && !!worldBodyGame_of(state.system, state.planet.bodyIndex)?.map.pockets.some((p) => p.hot);
 }

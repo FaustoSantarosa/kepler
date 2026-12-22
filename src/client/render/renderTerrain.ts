@@ -43,7 +43,8 @@ export interface RenderTerrainCave {
   kind: Uint8Array;
   floor: Int16Array;
   ceiling: Int16Array;
-  system: Int16Array;
+  /** Cave (pocket) id per cell, -1 none: the index into `seas`. */
+  pocket: Int16Array;
   /** 1 where the surface lies below the sea's level but stays dry (holes, rims). */
   dry: Uint8Array;
   seas: ({ level: number; preset: string; tideResponse: number } | null)[];
@@ -91,7 +92,7 @@ export function renderTerrain_build(input: RenderTerrainInput): THREE.Group {
       heights[c] = input.radius + input.ground[c] * input.zUnitSize;
     }
     const seaRadius = input.radius + input.seaLevel * input.zUnitSize;
-    const look = renderLiquid_PRESETS[input.liquid ?? 'water'] ?? renderLiquid_PRESETS.water;
+    const look = renderLiquid_PRESETS[input.liquid ?? 'seaWater'] ?? renderLiquid_PRESETS.seaWater;
     const sea = new THREE.Mesh(renderLiquid_seaGeometry(directions, renderCave_seaTriangles(input.triangles, input.cave?.dry), heights, seaRadius, (input.tideReach ?? 0) + 0.1), renderLiquid_seaMaterial(look, SEA_DEPTH_SCALE));
     (sea.material as THREE.ShaderMaterial).uniforms.uTideResponse.value = input.tideResponse ?? 1;
     sea.renderOrder = 2;
@@ -126,7 +127,7 @@ function renderTerrain_caves(input: RenderTerrainInput, cave: RenderTerrainCave)
   const rock = input.palette[ROCK_MATERIAL] ?? input.palette[0];
   const pull = (input.tideReach ?? 0) / (input.tideResponse || 1); // the tide's reach for a liquid answering fully
   const caves = renderCave_build({
-    directions, triangles: input.triangles, kind: cave.kind, floor, ceiling, system: cave.system,
+    directions, triangles: input.triangles, kind: cave.kind, floor, ceiling, pocket: cave.pocket,
     seas: cave.seas.map((sea) => (sea ? { radius: input.radius + sea.level * input.zUnitSize, preset: sea.preset, tideResponse: sea.tideResponse, tideReach: pull * sea.tideResponse } : null)),
     floorColor: rock, ceilingColor: new THREE.Color(rock).multiplyScalar(0.8).getHex(),
     dark: true,

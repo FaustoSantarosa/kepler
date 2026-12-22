@@ -11,6 +11,7 @@ import { gameCave_opening } from './gameCave';
 import { hexGrid_nearestCell, hexGrid_ring } from './hexGrid';
 import { lifePlace_populate } from './lifePlace';
 import { gameColony_populate } from './gameColony';
+import { gameAliens_populate } from './gameAliens';
 import { worldSystem_spin } from './worldSystem';
 import { worldSystemFrame_toBody, worldSystemFrame_toSystem } from './worldSystemFrame';
 
@@ -69,5 +70,6 @@ function gameTravel_switch(state: GameState, ship: GameStateThing, body: number)
     gameWorld_populate(state, gameCrash_scarcity(state.header.difficulty), false);
     lifePlace_populate(state);
     gameColony_populate(state);
+    gameAliens_populate(state);
   }
 }

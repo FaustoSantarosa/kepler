@@ -2,13 +2,16 @@
 import { appActions_note } from './appActions';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { PeerProtocolEvent, PeerProtocolKeyName } from '../../shared/peerProtocol';
+import { gameCrew_is, gameCrew_list, gameCrew_name } from '../game/gameCrew';
 import { gameEvents_KIND } from '../game/gameEvents';
 import type { GameState } from '../game/gameState';
 import { worldSystem_tag } from '../game/worldSystem';
 import type { GameHandsVerb } from '../game/gameHands';
 import { gameHands_ON_TARGET } from '../game/gameHands';
-import type { GameViewFlight, GameViewSuit } from '../game/gameView';
-import { gameView_flight, gameView_suit, gameView_understands } from '../game/gameView';
+import type { GameViewSuit } from '../game/gameView';
+import { gameView_suit, gameView_understands } from '../game/gameView';
+import type { GameViewFlight } from '../game/gameViewFlight';
+import { gameViewFlight_of } from '../game/gameViewFlight';
 import { thingTypes_get } from '../game/thingTypes';
 import type { InputKeysBindings } from '../input/inputKeys';
 import { inputKeys_DEFAULT_BINDINGS, inputKeys_bindings, inputKeys_captureNext, inputKeys_setBindings } from '../input/inputKeys';
@@ -97,8 +100,7 @@ export function appHud_frame(time: number, context: AppHudContext): void {
       invertPitch: appFlight_invertPitch(),
     });
   } else if (state.header.gameOver) {
-    const dead = [...state.players.values()].find((p) => p.thingId === state.header.deadThingId);
-    pauseScreen_showGameOver({ deadName: dead?.name ?? '?', minutes: appHud_minutes(state), isHost: appFlight_isHost() && context.canAbort, canLeave: context.canLeave });
+    pauseScreen_showGameOver({ deadName: gameCrew_name(state, state.header.deadThingId) || '?', minutes: appHud_minutes(state), isHost: appFlight_isHost() && context.canAbort, canLeave: context.canLeave });
   } else if (state.header.paused) {
     pauseScreen_showPause({
       players: [...state.players.values()].map((p) => ({ name: p.name, ready: p.ready === 1, isYou: p.id === me?.id })),
@@ -120,11 +122,12 @@ export function appHud_frame(time: number, context: AppHudContext): void {
     { label: 'oxygen', value: suit.oxygen / suit.oxygenMax, text: `${Math.round((suit.oxygen * 100) / suit.oxygenMax)}%`, broken: (broken & 4) !== 0, danger: suit.oxygen * 5 < suit.oxygenMax },
     { label: 'battery', value: suit.battery / suit.batteryMax, text: `${Math.round((suit.battery * 100) / suit.batteryMax)}%`, broken: (broken & 2) !== 0, danger: suit.battery * 10 < suit.batteryMax },
     { label: 'feeding', value: suit.feeding / suit.feedingMax, text: `${Math.round((suit.feeding * 100) / suit.feedingMax)}%`, broken: false, danger: suit.feeding * 5 < suit.feedingMax },
+    { label: 'sleep', value: suit.sleep, text: `${Math.round(suit.sleep * 100)}%`, broken: false, danger: suit.sleepy },
     { label: 'fuel', value: suit.fuel / suit.fuelMax, text: `${Math.round((suit.fuel * 100) / suit.fuelMax)}%`, broken: false, danger: false },
   ];
   // Outside: one "benign ambient" line on a kind planet, unless an outside instrument is broken (then it cannot tell).
   const outside: HudScreenMeter[] | null = suit.benign && (broken & 9) === 0 ? null : [
-    { label: 'air', value: suit.airOutside / 3, text: `${suit.airOutside}/3`, broken: (broken & 8) !== 0, danger: false },
+    { label: 'air', value: suit.ambientOutside === 'oxygen' ? 1 : 0, text: suit.ambientOutside, broken: (broken & 8) !== 0, danger: false },
     { label: 'temperature', value: (suit.temperatureOutside + 50) / 150, text: `${suit.temperatureOutside}°C`, broken: (broken & 1) !== 0, danger: suit.temperatureOutside < -30 || suit.temperatureOutside > 50 },
     { label: 'radiation', value: suit.radiation / 9, text: `${suit.radiation}/9`, broken: false, danger: suit.radiation >= 5 },
   ];
@@ -133,10 +136,11 @@ export function appHud_frame(time: number, context: AppHudContext): void {
   if (suit.coreWarning) alerts.push({ text: uiText_t('coreWarning', { minutes: suit.coreWarning }), layer: 'helmet' });
   if (!suit.helmetOn) alerts.push({ text: uiText_t('helmetOff'), layer: 'always' });
   if (suit.suitBroken) alerts.push({ text: uiText_t('suitBroken'), layer: 'helmet' });
+  if (suit.asleep || suit.sleepy) alerts.push({ text: uiText_t(suit.asleep ? 'asleep' : 'sleepy'), layer: 'always' });
   if (suit.immobile) alerts.push({ text: uiText_t('noOxygen'), layer: 'always' });
   // Through the helmet: the other crew members' names over their heads (on this planet, not aboard the ship).
   appBubbles_setNames(suit.helmetOn ? appHud_crewNames(state, me.id) : []);
-  const flight = gameView_flight(state, me.thingId);
+  const flight = gameViewFlight_of(state, me.thingId);
   const flightHint = flight ? appHud_flightHint(flight) : null;
   const hands = flightHint === null ? appHud_handHints(suit) : { over: '', self: '' };
   appBubbles_setHint(hands.over ? suit.targetId : 0, hands.over);
@@ -187,11 +191,11 @@ function appHud_handHints(suit: GameViewSuit): { over: string; self: string } {
 /** The other crew members standing in the world here, for name tags. */
 function appHud_crewNames(state: GameState, myId: string): { thingId: number; name: string; playerId: string }[] {
   const list: { thingId: number; name: string; playerId: string }[] = [];
-  for (const p of state.players.values()) {
-    if (p.id === myId) continue;
-    const thing = state.things.get(p.thingId);
-    if (!thing || thing.holder !== 0) continue; // aboard the ship or carried: no tag
-    list.push({ thingId: p.thingId, name: p.name, playerId: p.id });
+  const ids = new Map([...state.players.values()].map((p) => [p.thingId, p.id]));
+  for (const thing of gameCrew_list(state)) {
+    const playerId = ids.get(thing.id) ?? `npc${thing.id}`; // as gameView gives it to the renderer: same color
+    if (playerId === myId || thing.holder !== 0) continue; // aboard the ship or carried: no tag
+    list.push({ thingId: thing.id, name: gameCrew_name(state, thing.id), playerId });
   }
   return list;
 }
@@ -214,7 +218,7 @@ const RADIO: UiTextId[] = ['radioNoColony', 'radioColony', 'radioRuin', 'radioCr
 function appHud_log(state: GameState, event: PeerProtocolEvent): void {
   const K = gameEvents_KIND;
   if (event.kind === K.say) appBubbles_say(event, gameView_understands(state, state.players.get(appFlight_myId())?.thingId ?? 0, event.a));
-  const crew = [...state.players.values()].some((p) => p.thingId === event.a);
+  const crew = gameCrew_is(state.things.get(event.a));
   if (event.kind === K.eat && !crew) return; // animals eat all the time: only the crew's meals are news
   if (event.kind === K.death && !crew && thingTypes_get(event.b).intelligence < 2) return;
   const lines: Partial<Record<number, string>> = {
@@ -246,7 +250,8 @@ function appHud_bodyTag(state: GameState, index: number): string {
 }
 
 function appHud_nameOf(state: GameState, thingId: number): string {
-  for (const p of state.players.values()) if (p.thingId === thingId) return p.name;
+  const name = gameCrew_name(state, thingId);
+  if (name) return name;
   const thing = state.things.get(thingId);
   return thing ? uiText_thing(thingTypes_get(thing.type).key) : '?';
 }

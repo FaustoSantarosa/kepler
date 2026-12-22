@@ -1,4 +1,4 @@
-// @file Jetpack gas: puffs out of firing thrusters (renderLights_firing), a particle system (renderParticles, kind `jetpackGas`): a strong burst when a thruster starts firing, then steady, weaker as the fuel runs out. Drawing only.
+// @file Thruster gas: puffs out of firing thrusters (renderLights_firing), one particle system per kind (renderParticles: `jetpackGas`, or the disc's `userData.gas`, `shipGas` for ships): a strong burst when a thruster starts firing, then steady, weaker as the fuel runs out. Drawing only.
 //
 // Shaded like the clouds (renderClouds_gasMaterial): each puff's normals point away from the middle of its plume (the
 // puffs of one thruster), so a plume reads as one soft mass.
@@ -15,7 +15,12 @@ const STRENGTH_EMPTY = 0.35;
 const BURST = 2;
 const BURST_SECONDS = 0.35;
 
-let system: RenderParticles | null = null;
+/** The kind a disc puffs when it names none (jetpacks). */
+const DEFAULT_KIND = 'jetpackGas';
+
+/** One system per kind, made on first use under `parent`. */
+const systems = new Map<string, RenderParticles>();
+let parent: THREE.Object3D | null = null;
 /** How long each thruster (its disc) has been firing without a break, seconds. */
 let firingFor = new Map<THREE.Object3D, number>();
 const toLocal = new THREE.Quaternion();
@@ -24,21 +29,30 @@ const at = new THREE.Vector3();
 const scale = new THREE.Vector3();
 
 /** Puffs live in `parent`'s frame (the things' frame, which turns with the planet). */
-export function renderGas_init(parent: THREE.Object3D): void {
-  if (system) renderParticles_dispose(system);
-  // Settings: `jetpackGas` in renderParticles.config.json (sizes and speeds for a jetpack drawn at size 1; worn: 0.7).
-  system = renderParticles_create(parent, renderParticles_KINDS.jetpackGas, renderClouds_gasMaterial());
+export function renderGas_init(frame: THREE.Object3D): void {
+  for (const system of systems.values()) renderParticles_dispose(system);
+  systems.clear();
+  parent = frame;
+}
+
+/** Settings: the kind in renderParticles.config.json (sizes and speeds for a disc drawn at size 1; a worn jetpack: 0.7). */
+function renderGas_system(kind: string): RenderParticles | null {
+  let system = systems.get(kind);
+  const settings = renderParticles_KINDS[kind];
+  if (!system && parent && settings) systems.set(kind, (system = renderParticles_create(parent, settings, renderClouds_gasMaterial())));
+  return system ?? null;
 }
 
 /** Each frame: new puffs from every firing thruster, then every puff moves, grows or shrinks. */
 export function renderGas_update(dt: number): void {
-  const parent = system?.mesh.parent;
-  if (!system || !parent || dt <= 0) return;
+  if (!parent || dt <= 0) return;
   parent.updateMatrixWorld();
   parent.getWorldQuaternion(toLocal).invert();
   // Thrusters that stopped drop out of `firingFor`, so firing again starts a new burst.
   const nowFiring = new Map<THREE.Object3D, number>();
   for (const { disc, fuel } of renderLights_firing()) {
+    const system = renderGas_system((disc.userData.gas as string | undefined) ?? DEFAULT_KIND);
+    if (!system) continue;
     const age = firingFor.get(disc) ?? 0;
     nowFiring.set(disc, age + dt);
     disc.updateWorldMatrix(true, false);
@@ -49,5 +63,5 @@ export function renderGas_update(dt: number): void {
     renderParticles_emit(system, disc, at, out, disc.getWorldScale(scale).x, dt, byFuel * burst);
   }
   firingFor = nowFiring;
-  renderParticles_update(system, dt);
+  for (const system of systems.values()) renderParticles_update(system, dt);
 }

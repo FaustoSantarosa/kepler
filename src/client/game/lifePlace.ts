@@ -2,14 +2,16 @@
 //
 // Only the landing planet is simulated, so only its species (and high-intelligence visitors from other planets) get
 // individuals. Visitors from a planet with different air wear suits (thing.species = 1).
-// Each individual starts with its own relation to the crew: species default − difficulty, ± a small spread.
+// Each individual starts with its own temperament toward the crew: species default − difficulty, ± a small spread.
+// Gregarious free species start in packs.
 import { config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_blocked, gameState_remove, gameState_spawn } from './gameState';
 import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRandom';
 import type { LifeSpeciesDef } from './lifeSpecies';
+import { lifeSleep_TUNING } from './lifeSleep';
 import { lifeSpecies_TUNING } from './lifeSpecies';
-import { gameWorld_alwaysUnderSea } from './gameWorld';
+import { gameWorld_alwaysUnderSea, gameWorld_underSea } from './gameWorld';
 import { gameCave_LAYER, gameCave_ceilingAt, gameCave_opening, gameCave_rock, gameCave_terrainAt } from './gameCave';
 import { gameLiquid_at } from './gameLiquid';
 import { worldCave_KIND } from './worldCave';
@@ -40,9 +42,13 @@ export function lifePlace_populate(state: GameState): void {
     const homeAir = worldBodyGame_of(state.system, species.home)?.air;
     const suited = visiting && homeAir !== state.planet.air ? 1 : 0;
     let placed = 0;
+    let pack: { cell: number; left: number } | null = null; // gregarious species start in groups, the tighter the more gregarious
     for (let attempt = 0; attempt < count * 6 && placed < count; attempt++) {
       serial++;
-      const cell = gameRandom_below(state.grid.cellCount, state.header.seed, 0, serial, gameRandom_PURPOSE.spawn);
+      const near: number[] | null = pack && pack.left > 0 ? hexGrid_ring(state.grid, pack.cell, 9 - species.gregarity) : null;
+      const pick = gameRandom_below(near ? near.length : state.grid.cellCount, state.header.seed, 0, serial, gameRandom_PURPOSE.spawn);
+      const cell: number = near ? near[pick] : pick;
+      if (pack && near) pack.left--;
       if (keepClear.has(cell)) continue;
       if (!lifePlace_fits(state, species, cell)) continue;
       if (gameState_blocked(state, 1, cell, 0)) continue;
@@ -50,20 +56,21 @@ export function lifePlace_populate(state: GameState): void {
       if (!thing) continue;
       thing.species = suited;
       placed++;
+      if (!species.tied && species.gregarity >= 2 && !(pack && pack.left > 0) && !near) pack = { cell, left: 1 + species.gregarity };
     }
   }
   lifePlace_caves(state, landing);
 }
 
-/** Home species in the cave systems that hold the planet's own air (what they breathe outside) at a mild temperature. */
+/** Home species in the caves that hold the planet's own air (what they breathe outside) at a mild temperature. */
 function lifePlace_caves(state: GameState, landing: number): void {
   const cave = state.cave;
   if (!cave || state.planet.air === 'none') return;
   let serial = 90000;
   state.planet.caveZones.forEach((zone, id) => {
-    if (zone.air !== state.planet.air || zone.temperature < CAVE_TEMPERATURE[0] || zone.temperature > CAVE_TEMPERATURE[1]) return;
+    if (zone.ambient !== state.planet.air || zone.temperature < CAVE_TEMPERATURE[0] || zone.temperature > CAVE_TEMPERATURE[1]) return;
     const cells: number[] = [];
-    for (let c = 0; c < state.grid.cellCount; c++) if (cave.system[c] === id && cave.kind[c] === worldCave_KIND.open) cells.push(c);
+    for (let c = 0; c < state.grid.cellCount; c++) if (cave.pocket[c] === id && cave.kind[c] === worldCave_KIND.open) cells.push(c);
     for (const species of state.species) {
       if (species.home !== landing) continue;
       const fits = cells.filter((c) => lifePlace_fits(state, species, c, gameCave_LAYER));
@@ -88,6 +95,7 @@ export function lifePlace_fits(state: GameState, species: LifeSpeciesDef, cell: 
     return species.habitat === 'sea' ? !!liquid && liquid.kind === state.planet.liquid && liquid.level - floor >= CAVE_SEA_DEPTH : !liquid;
   }
   if (gameCave_opening(state, cell)) return false;
+  if (state.planet.liquid === 'lava' && gameWorld_underSea(state, cell)) return false; // where lava comes at high tide
   const wet = gameWorld_alwaysUnderSea(state, cell);
   return species.habitat === 'sea' ? wet : !wet;
 }
@@ -109,11 +117,12 @@ export function lifePlace_spawn(state: GameState, species: LifeSpeciesDef, cell:
     gameState_remove(state, thing.id);
     return null;
   }
-  if (species.intelligence >= 2) {
+  if (species.intelligence >= 1) {
     const spread = gameRandom_range(-2, 2, seed, tick, thing.id, gameRandom_PURPOSE.species);
     const harder = Math.floor((state.header.difficulty - 1) / 2);
     thing.relation = Math.max(0, Math.min(14, species.crewRelation - harder + spread));
-    thing.hunger = gameRandom_range(0, 40, seed, tick, thing.id, gameRandom_PURPOSE.behavior);
+    if (species.diet !== 'sun') thing.hunger = gameRandom_range(0, 40, seed, tick, thing.id, gameRandom_PURPOSE.behavior);
+    if (species.intelligence >= 2 && !species.tied) thing.tired = gameRandom_below(lifeSleep_TUNING.slow, seed, tick, thing.id, gameRandom_PURPOSE.opinion); // they do not all sleep at once
   }
   return thing;
 }
