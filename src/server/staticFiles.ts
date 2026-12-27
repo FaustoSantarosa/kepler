@@ -13,6 +13,7 @@ const CONTENT_TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.m4a': 'audio/mp4',
 };
 
 /** Returns an HTTP handler serving files from `folder`. Unknown paths get index.html. */

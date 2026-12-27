@@ -1,0 +1,9 @@
+{
+  "level": 24,
+  "glideMs": 35,
+  "saws": { "volume": 40, "detuneCents": 9 },
+  "square": { "volume": 30, "octaves": 0 },
+  "filter": { "cutoffHz": 220, "followPercent": 60, "resonanceDb": 7, "openOctaves": 3, "attackMs": 4, "decayMs": 320 },
+  "loudness": { "attackMs": 4, "decayMs": 500, "sustainPercent": 65, "ringMs": 4000, "releaseMs": 90 },
+  "drive": 1.8
+}

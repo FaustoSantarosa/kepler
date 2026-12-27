@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { renderActorShape_hexPrism } from './renderActorShape';
 import { renderHalo_create } from './renderHalo';
+import { renderModel_material } from './renderModel';
+import { renderQuality_on } from './renderQuality';
 
 /** The medallion: a regular hexagon this far from its middle to a side point, this thick (front to back). */
 const RADIUS = 0.09;
@@ -22,6 +24,16 @@ const AIM = new THREE.Vector3(0, -1.7, 2.62).normalize();
 /** The glow cone: how far it reaches and how bright it is at full night (added light, fading to nothing at its end). */
 const CONE_LENGTH = 2.6;
 const CONE_OPACITY = 0.12;
+/** Red light looks dimmer: the cone this much stronger while hurt. */
+const CONE_HURT = 2;
+/** The light's color, and while the astronaut is hurt (low on health): lamp, disc, halo, cone and bounce. */
+const COLOR = 0xfff2dc;
+export const renderActorLamp_HURT = 0xff1a10;
+/** Lamps lit since the last renderActorLamp_takeLit (each once; a few at most, so a lab that never takes them stays bounded). */
+const lit: THREE.SpotLight[] = [];
+const MAX_LIT = 8;
+/** A lamp's beam half-angle (radians). */
+export const renderActorLamp_ANGLE = ANGLE;
 
 interface RenderActorLampParts {
   lamp: THREE.SpotLight | null;
@@ -29,6 +41,9 @@ interface RenderActorLampParts {
   halo: THREE.Sprite;
   on: THREE.Material;
   off: THREE.Material;
+  /** The disc and the halo while hurt. */
+  onHurt: THREE.Material;
+  haloHurt: THREE.Sprite;
   cone: THREE.Mesh | null;
 }
 
@@ -53,12 +68,14 @@ export function renderActorLamp_build(
   disc.userData.noShadowCast = true;
   const halo = renderHalo_create(0xffe9b8, DISC_RADIUS);
   halo.visible = false;
-  disc.add(halo);
+  const haloHurt = renderHalo_create(renderActorLamp_HURT, DISC_RADIUS);
+  haloHurt.visible = false;
+  disc.add(halo, haloHurt);
   medallion.add(body, disc);
   let lamp: THREE.SpotLight | null = null;
   let cone: THREE.Mesh | null = null;
   if (withLamp) {
-    lamp = new THREE.SpotLight(0xfff2dc, 0, REACH, ANGLE, PENUMBRA, 1.2);
+    lamp = new THREE.SpotLight(COLOR, 0, REACH, ANGLE, PENUMBRA, 1.2);
     lamp.position.set(0, 0, DEPTH / 2 + LAMP_OUT); // all three: a new spot light starts 1 up
     lamp.target.position.copy(lamp.position).addScaledVector(AIM, 3);
     lamp.castShadow = true;
@@ -72,7 +89,7 @@ export function renderActorLamp_build(
     cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), AIM);
     medallion.add(lamp, lamp.target, cone);
   }
-  medallion.userData.lampParts = { lamp, disc, halo, on, off, cone } satisfies RenderActorLampParts;
+  medallion.userData.lampParts = { lamp, disc, halo, on, off, onHurt: renderModel_material(renderActorLamp_HURT, { emissive: renderActorLamp_HURT }), haloHurt, cone } satisfies RenderActorLampParts;
   return { medallion, lamp };
 }
 
@@ -83,7 +100,7 @@ export function renderActorLamp_build(
 function renderActorLamp_cone(): THREE.Mesh {
   const geometry = new THREE.ConeGeometry(CONE_LENGTH * Math.tan(ANGLE), CONE_LENGTH, 32, 8, true).translate(0, -CONE_LENGTH / 2, 0);
   const material = new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(0xfff2dc) }, uOpacity: { value: 0 }, uLength: { value: CONE_LENGTH } },
+    uniforms: { uColor: { value: new THREE.Color(COLOR) }, uOpacity: { value: 0 }, uLength: { value: CONE_LENGTH } },
     vertexShader: /* glsl */ `
       uniform float uLength;
       varying float vAlong;
@@ -117,19 +134,36 @@ function renderActorLamp_cone(): THREE.Mesh {
   return cone;
 }
 
-/** Each frame: the lamp follows how dark it is (0 day … 1 night); the disc glows and the cone shows while it is on. */
-export function renderActorLamp_update(medallion: THREE.Object3D | undefined, night: number): void {
+/** Each frame: the lamp follows how dark it is (0 day … 1 night); the disc glows and the cone shows while it is on. Hurt: all of it is red. */
+export function renderActorLamp_update(medallion: THREE.Object3D | undefined, night: number, hurt = false): void {
   const parts = medallion?.userData.lampParts as RenderActorLampParts | undefined;
   if (!parts) return;
   const on = !!parts.lamp && night > 0.02; // off by day: no shadow map rendered for it
   if (parts.lamp) {
     parts.lamp.visible = on;
+    parts.lamp.castShadow = renderQuality_on('lampShadows');
     parts.lamp.intensity = night * INTENSITY;
+    parts.lamp.color.setHex(hurt ? renderActorLamp_HURT : COLOR);
+    if (on && !lit.includes(parts.lamp)) {
+      if (lit.length >= MAX_LIT) lit.shift();
+      lit.push(parts.lamp);
+    }
   }
-  parts.disc.material = on ? parts.on : parts.off;
-  parts.halo.visible = on;
+  parts.disc.material = on ? (hurt ? parts.onHurt : parts.on) : parts.off;
+  parts.halo.visible = on && !hurt;
+  parts.haloHurt.visible = on && hurt;
   if (parts.cone) {
     parts.cone.visible = on;
-    (parts.cone.material as THREE.ShaderMaterial).uniforms.uOpacity.value = night * CONE_OPACITY;
+    const { uOpacity, uColor } = (parts.cone.material as THREE.ShaderMaterial).uniforms;
+    uOpacity.value = night * CONE_OPACITY * (hurt ? CONE_HURT : 1);
+    (uColor.value as THREE.Color).setHex(hurt ? renderActorLamp_HURT : COLOR);
   }
+}
+
+/** Once a frame: the chest lamps lit since the last call (for what they light with no real light: rain), then forgotten. */
+export function renderActorLamp_takeLit(out: THREE.SpotLight[]): THREE.SpotLight[] {
+  out.length = 0;
+  out.push(...lit);
+  lit.length = 0;
+  return out;
 }

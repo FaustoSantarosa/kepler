@@ -1,0 +1,7 @@
+/* Speech bubbles (render/renderBubbles places them; the --speech-* values are ui/speechBubble's, from hudScreen.config.json).
+   Under the box, at its middle, a right triangle of 45°: its vertical side at the left, over the speaker, its tilted one at the right. */
+.bubble.speech { max-width: var(--speech-width); padding: var(--speech-pad); border-radius: var(--speech-radius); background: var(--speech-ink); color: var(--speech-paper); font-size: var(--speech-font); line-height: var(--speech-line); font-weight: 700; white-space: normal; width: max-content; }
+.bubble.speech::after { content: ''; position: absolute; left: calc(50% + var(--tip-shift, 0px)); top: calc(100% - 0.5px); width: var(--speech-tip); height: var(--speech-tip); background: inherit; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.night > .bubble.speech { background: var(--speech-paper); color: var(--speech-ink); }
+/* What a translator put into the player's language says so. */
+.bubble.speech > .over { font-size: 0.72em; font-weight: 400; opacity: 0.75; }

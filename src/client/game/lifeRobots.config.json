@@ -1,0 +1,42 @@
+{
+  "musicSteps": 1,
+  "homeRings": 20,
+  "wholeCbAt": 5,
+  "chargeRings": 3,
+  "suitRings": 2,
+  "sightRings": 6,
+  "hurtPerPart": 3,
+  "scores": {
+    "rescue": 99,
+    "mend": 97,
+    "grabUranium": 96,
+    "searchUranium": 95,
+    "fitPart": 90,
+    "mendSuit": 85,
+    "selfCraft": 80,
+    "gather": 70,
+    "cut": 69,
+    "seekPart": 60,
+    "seekMaterial": 50,
+    "home": 40,
+    "seekIron": 30,
+    "idle": 17,
+    "wander": 10
+  },
+  "report": {
+    "uranium": true
+  },
+  "uranium": {
+    "seeRings": 6,
+    "searchSeconds": 180,
+    "otherCavePercent": 25
+  },
+  "rescue": {
+    "seeRings": 10,
+    "searchRings": 4,
+    "leastOxygen": 600
+  },
+  "ship": {
+    "enterRings": 5
+  }
+}

@@ -1,5 +1,7 @@
-// @file The space camera: behind the ship's nose (or in front, facing a body whose gravity holds the ship), the take-off move, the warp's narrowing view.
+// @file The space camera: behind the ship's nose (or out along a body's radial line, looking at its center, once its gravity catches the ship), the take-off move. The warp's view: renderCameraWarp.
 import * as THREE from 'three';
+import type { RenderCameraWarp } from './renderCameraWarp';
+import { renderCameraWarp_apply, renderCameraWarp_leave } from './renderCameraWarp';
 import { renderThingsLift_SECONDS } from './renderThingsLift';
 
 /** A pose in the scene (world space): the ship's. */
@@ -8,23 +10,17 @@ export interface RenderCameraSpacePose {
   quaternion: THREE.Quaternion;
 }
 
-/** A body the camera may turn to face (scene frame, world units). */
+/** A body the camera may turn to face (scene frame, world units); `index` = the game's body index. */
 export interface RenderCameraSpaceBody {
   position: THREE.Vector3;
   radius: number;
+  index: number;
 }
 
 /** Where the camera sits relative to the ship (world units), smoothed. */
 const offset = new THREE.Vector3(0, 4.5, -12);
-/** Warp: ticks of loading (the view narrows to WARP_NARROW of the ground view's angle), then of the jump (eases back); both ease-out cubic. */
-const WARP_LOAD = 60;
-const WARP_JUMP = 60;
-const WARP_NARROW = 0.25;
-/** How fast the camera swings round to face a pulling body or back (share of the half-turn per s). */
+/** How fast the camera moves to the landing view (out along the pulling body's radial line) or back (share per s). */
 const SWING_RATE = 1.5;
-/** The nose pointing this far away from the pulling body (cosine of its angle to "straight away") swings the camera round; back below FACE_BACK. */
-const FACE_AWAY = 0.25;
-const FACE_BACK = 0;
 /** Take-off: seconds the camera takes to move from the ground view to the space view (as long as the drawn ship's rise). */
 const TAKE_OFF = renderThingsLift_SECONDS;
 /** Share of the take-off move before the view starts turning from the ship to the way ahead. */
@@ -35,13 +31,20 @@ const LOOK_LATER = 0.35;
  */
 const from = { offset: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3(), done: 1, entering: true };
 const forward = new THREE.Vector3();
-/** The warp tick drawn now (runs on between game ticks, 20 a second; 0 = none). */
-let warpShown = 0;
-/** 0 behind the ship … 1 in front of it, looking back at the pulling body; whether it is swinging there. */
+/**
+ * 0 behind the ship … 1 the landing view: out from the ship along the pulling body's radial line, looking at its
+ * center. `facing` = moving there (a body's gravity caught the ship in flight); `puller` = the last pulling body seen
+ * (-2 = none seen yet this flight: the planet left behind holds the ship at take-off, which does not count).
+ */
 let swing = 0;
 let facing = false;
-const look = new THREE.Vector3();
-const side = new THREE.Vector3();
+let puller = -2;
+/** The pulling body's center (kept while the camera eases back after it lets go) and the radial line out through the ship. */
+const center = new THREE.Vector3();
+const radial = new THREE.Vector3();
+const landUp = new THREE.Vector3();
+const lookWay = new THREE.Vector3();
+const landWay = new THREE.Vector3();
 
 /** The take-off move's eased share, 0 (ground view) … 1 (space view); 0 before the first space frame. Widens the view with it. */
 export function renderCameraSpace_takeOff(): number {
@@ -54,36 +57,47 @@ export function renderCameraSpace_takeOff(): number {
 export function renderCameraSpace_leave(): void {
   swing = 0;
   facing = false;
+  puller = -2;
   from.entering = true;
+  renderCameraWarp_leave();
 }
 
 /**
  * Places the camera: behind the ship's tail and a little above, looking past its nose; "up" is the ship's back. The ship
- * stays put on screen; turns swing the camera softly round behind it. `camera.fov` comes in as the space view's;
- * `groundFov` = the ground view's (a warp narrows to a quarter of it). `pulling`: once the nose turns away from the
- * nearest body, the camera swings round the ship's top to its front, looking back past it at that body (not in a warp).
+ * stays put on screen; turns swing the camera softly round behind it. `camera.fov` comes in as the space view's; a warp
+ * narrows it and turns the camera to its target (renderCameraWarp). `pulling` = the body whose gravity holds the
+ * ship: as soon as it catches the ship in flight, the camera moves to the same distance from the ship out along that
+ * body's radial line and looks at the body's center (whatever the ship's nose does), and back once it lets go.
  */
 export function renderCameraSpace_place(
-  camera: THREE.PerspectiveCamera, ship: RenderCameraSpacePose, blend: number, dt: number, warp: number,
-  pulling: readonly RenderCameraSpaceBody[] | null, groundFov: number,
+  camera: THREE.PerspectiveCamera, ship: RenderCameraSpacePose, blend: number, dt: number, warp: RenderCameraWarp | null,
+  pulling: RenderCameraSpaceBody | null,
 ): void {
-  warpShown = warp <= 0 ? 0 : Math.min(warp + 1, Math.max(warp, warpShown + dt * 20));
-  const k = Math.max(0, warpShown - 1);
-  if (warpShown > 0) {
-    const narrow = groundFov * WARP_NARROW;
-    const f = 1 - Math.pow(1 - Math.min(1, k < WARP_LOAD ? k / WARP_LOAD : (k - WARP_LOAD) / WARP_JUMP), 3); // ease-out cubic
-    camera.fov = k < WARP_LOAD ? camera.fov + (narrow - camera.fov) * f : narrow + (camera.fov - narrow) * f;
-    camera.updateProjectionMatrix();
-  }
+  renderCameraSpace_move(camera, ship, blend, dt, warp ? null : pulling);
+  renderCameraWarp_apply(camera, ship.position, warp, from.done >= 1, pulling, dt);
+}
+
+/** The camera's place and look without a warp's part; `body` = the pulling body (none in a warp). */
+function renderCameraSpace_move(camera: THREE.PerspectiveCamera, ship: RenderCameraSpacePose, blend: number, dt: number, body: RenderCameraSpaceBody | null): void {
   const nose = new THREE.Vector3(0, 1, 0).applyQuaternion(ship.quaternion);
   const up = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion);
-  renderCameraSpace_swing(ship.position, nose, warp > 0 ? null : pulling, dt);
-  // Turned by the (eased) swing about the ship's top: the direction the camera looks along.
-  const angle = Math.PI * swing * swing * (3 - 2 * swing);
-  side.crossVectors(up, nose).normalize();
-  look.copy(nose).multiplyScalar(Math.cos(angle)).addScaledVector(side, Math.sin(angle));
-  // Smooth only the offset from the ship: a fast ship never leaves the camera behind, turns still swing softly.
-  const desired = new THREE.Vector3().addScaledVector(look, -12).addScaledVector(up, 4.5);
+  renderCameraSpace_swing(body, dt);
+  const e = swing * swing * (3 - 2 * swing); // eased
+  // Behind the ship's tail and a little above; the landing view: as far from the ship, out along the radial line.
+  const behind = new THREE.Vector3().addScaledVector(nose, -12).addScaledVector(up, 4.5);
+  const desired = behind.clone();
+  if (body) center.copy(body.position);
+  radial.subVectors(ship.position, center).normalize();
+  if (e > 0) {
+    // Direction and distance apart, so the camera keeps its distance on the way round (a straight blend cuts closer).
+    landWay.copy(radial).multiplyScalar(behind.length());
+    desired.copy(renderCameraSpace_mixWay(behind, landWay, e, up));
+    // Up for the landing view: the camera's own up laid flat across the radial line (no roll with the ship).
+    landUp.copy(camera.up).addScaledVector(radial, -camera.up.dot(radial));
+    if (landUp.lengthSq() < 0.01) landUp.copy(up).addScaledVector(radial, -up.dot(radial));
+    if (landUp.lengthSq() < 0.01) landUp.copy(nose).addScaledVector(radial, -nose.dot(radial));
+    landUp.normalize();
+  }
   if (from.entering) {
     // Just took off: start from where the ground camera is, relative to the (drawn, still grounded) ship.
     from.entering = false;
@@ -97,8 +111,8 @@ export function renderCameraSpace_place(
     camera.up.copy(up);
   }
   offset.lerp(desired, blend);
-  camera.up.lerp(up, blend).normalize();
-  const lookAt = new THREE.Vector3().addScaledVector(look, 30).addScaledVector(up, 3); // ship in the lower half, the way ahead clear
+  camera.up.lerp(e > 0 ? up.clone().lerp(landUp, e) : up, blend).normalize();
+  const lookAt = new THREE.Vector3().addScaledVector(nose, 30).addScaledVector(up, 3); // ship in the lower half, the way ahead clear
   if (from.done < 1) {
     // Rides with the drawn ship as it rises (renderThingsLift); distance, look point and up glide over on one curve.
     from.done = Math.min(1, from.done + dt / TAKE_OFF);
@@ -115,20 +129,33 @@ export function renderCameraSpace_place(
     return;
   }
   camera.position.copy(ship.position).add(offset);
+  if (e > 0) {
+    // From where the camera is: the way ahead, turning to the pulling body's center.
+    lookWay.copy(lookAt).add(ship.position).sub(camera.position);
+    landWay.subVectors(center, camera.position);
+    camera.lookAt(camera.position.clone().add(renderCameraSpace_mixWay(lookWay.normalize(), landWay.normalize(), e, camera.up)));
+    return;
+  }
   camera.lookAt(ship.position.clone().add(lookAt));
 }
 
-/** Faces the nearest pulling body once the nose points away from it (with a margin both ways), and eases the swing. */
-function renderCameraSpace_swing(at: THREE.Vector3, nose: THREE.Vector3, pulling: readonly RenderCameraSpaceBody[] | null, dt: number): void {
-  let nearest: RenderCameraSpaceBody | null = null;
-  for (const body of pulling ?? []) {
-    if (!nearest || at.distanceTo(body.position) - body.radius < at.distanceTo(nearest.position) - nearest.radius) nearest = body;
+/** Between two offsets by share `s`: direction and length blended apart; `aside` breaks the tie when they point opposite ways. */
+function renderCameraSpace_mixWay(a: THREE.Vector3, b: THREE.Vector3, s: number, aside: THREE.Vector3): THREE.Vector3 {
+  const length = a.length() + (b.length() - a.length()) * s;
+  const way = a.clone().normalize().lerp(b.clone().normalize(), s);
+  if (way.lengthSq() < 1e-4) way.addScaledVector(aside, 0.02);
+  return way.setLength(length);
+}
+
+/** Moves to the landing view as soon as a body's gravity catches the ship in flight (not the one it took off from), and eases the swing. */
+function renderCameraSpace_swing(body: RenderCameraSpaceBody | null, dt: number): void {
+  const index = body ? body.index : -1;
+  if (puller === -2) puller = index; // take-off: the planet left behind already holds the ship
+  else if (index !== puller) {
+    puller = index;
+    facing = index >= 0;
   }
-  if (!nearest) facing = false;
-  else {
-    const away = nose.dot(side.subVectors(at, nearest.position).normalize());
-    facing = facing ? away > FACE_BACK : away > FACE_AWAY;
-  }
+  if (index < 0) facing = false;
   const step = Math.min(1, dt * SWING_RATE);
   swing = facing ? Math.min(1, swing + step) : Math.max(0, swing - step);
 }

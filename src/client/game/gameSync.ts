@@ -12,7 +12,9 @@ import { gameState_reindex } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
 import { gameSetup_base } from './gameSetup';
 import { lifeOpinion_read, lifeOpinion_write } from './lifeOpinion';
+import { gameNatureWrite_bytes, gameNatureWrite_past, gameNatureWrite_read, gameNatureWrite_readPast } from './gameNatureWrite';
 import { gamePlanets_home } from './gamePlanets';
+import { gameMusic_follow, gameMusic_join, gameMusic_place, gameMusic_read, gameMusic_write } from './gameMusic';
 
 /** Host side: when each thing/suit last changed, to send only recent changes. */
 export interface GameSyncTracker {
@@ -36,15 +38,20 @@ export function gameSync_replica(): GameSyncReplica {
   return { removed: new Set(), lastMotionTick: -1 };
 }
 
-export function gameSync_keyframe(state: GameState): PeerProtocolKeyframe {
+/** The whole state. `whole` false: without what came before the flight and the ecosystems, which are big and change slowly (whoever gets it has them). */
+export function gameSync_keyframe(state: GameState, whole = true): PeerProtocolKeyframe {
   return {
     t: 'keyframe',
     header: { ...state.header },
     crewName: state.crewName,
+    robotName: state.robotName,
+    music: gameMusic_write(state.music),
     players: [...state.players.values()].map((p) => ({ ...p })),
     things: [...state.things.values()].map((t) => ({ ...t })),
     suits: [...state.suits.values()].map((s) => ({ ...s })),
     opinions: lifeOpinion_write(state),
+    past: whole ? gameNatureWrite_past(state.past) : '',
+    nature: whole && state.nature ? gameNatureWrite_bytes(state.nature) : new Uint8Array(0),
   };
 }
 
@@ -86,11 +93,14 @@ export function gameSync_motionFor(state: GameState, motion: PeerProtocolMotion,
   return { t: 'motion', header: motion.header, things, suits };
 }
 
-/** Guest: a whole new copy from a keyframe (the world base is rebuilt from the seed). */
-export function gameSync_fromKeyframe(keyframe: PeerProtocolKeyframe): GameState {
-  const state = gameSetup_base(keyframe.header);
+/** Guest: a whole new copy from a keyframe (the world base is rebuilt from the seed). `own`: the copy it had, for what this keyframe leaves out. */
+export function gameSync_fromKeyframe(keyframe: PeerProtocolKeyframe, own: GameState | null = null): GameState {
+  const before = keyframe.nature.length ? { past: gameNatureWrite_readPast(keyframe.past), nature: gameNatureWrite_read(keyframe.nature) } : { past: own?.past ?? null, nature: own?.nature ?? null };
+  const state = gameSetup_base(keyframe.header, before);
   state.header = { ...keyframe.header };
   state.crewName = keyframe.crewName;
+  state.robotName = keyframe.robotName;
+  state.music = gameMusic_read(keyframe.music, keyframe.header.seed, keyframe.header.tick);
   for (const p of keyframe.players) state.players.set(p.id, { ...p });
   const home = gamePlanets_home(state);
   for (const t of keyframe.things) state.things.set(t.id, { ...t, body: t.body || home }); // old saves: 0 = the ship's planet
@@ -98,6 +108,18 @@ export function gameSync_fromKeyframe(keyframe: PeerProtocolKeyframe): GameState
   lifeOpinion_read(state, keyframe.opinions);
   gameState_reindex(state);
   return state;
+}
+
+/** Guest: a keyframe replaces its copy, unless the copy is already newer; the host's music counts either way. */
+export function gameSync_takeKeyframe(own: GameState | null, keyframe: PeerProtocolKeyframe): GameState {
+  if (!own || keyframe.header.seed !== own.header.seed) return gameSync_fromKeyframe(keyframe);
+  if (keyframe.header.tick < own.header.tick) {
+    if (own.music) own.music = gameMusic_join(own.music, gameMusic_read(keyframe.music, keyframe.header.seed, keyframe.header.tick), own.header);
+    return own;
+  }
+  const next = gameSync_fromKeyframe(keyframe, own);
+  if (own.music && next.music) next.music = gameMusic_join(own.music, next.music, next.header);
+  return next;
 }
 
 /** Guest: applies a motion packet (late or out-of-order packets are ignored). */
@@ -109,6 +131,9 @@ export function gameSync_applyMotion(state: GameState, replica: GameSyncReplica,
   for (const t of motion.things) if (!replica.removed.has(t.id)) state.things.set(t.id, { ...t });
   for (const s of motion.suits) if (state.things.has(s.thingId)) state.suits.set(s.thingId, { ...s });
   gameState_reindex(state);
+  if (!state.music) return;
+  gameMusic_place(state.music, state.header);
+  gameMusic_follow(state.music, state.header.tick);
 }
 
 /** Guest: applies one-time events (removals); returns them for effects and the log. */

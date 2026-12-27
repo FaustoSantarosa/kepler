@@ -10,6 +10,7 @@ import { worldBody_CONFIG, worldBody_clouds, worldBody_values } from './worldBod
 import { worldBodyFit_mild } from './worldBodyFit';
 import type { WorldBodyMap, WorldBodyMapHabitable } from './worldBodyMap';
 import { worldBodyMap_SURFACE, worldBodyMap_build, worldBodyMap_habitable } from './worldBodyMap';
+import { worldIce_climate } from './worldIce';
 import type { WorldSystem } from './worldSystem';
 import type { WorldTideLiquid } from './worldTide';
 
@@ -31,7 +32,11 @@ export interface WorldBodyGameZone {
 }
 
 export interface WorldBodyGame {
+  /** Before its air changed (worldBodyGame_setAirs); missing when it never did. */
+  first?: WorldBodyGame;
   values: WorldBodyValues;
+  /** The values with the seasons as strong as the ecology needs them (ecoRules climate, decision 0085): what the temperature right now is worked out from. */
+  climate: WorldBodyValues;
   map: WorldBodyMap;
   air: WorldBodyGameAir;
   /** The outside can be breathed without a helmet on the whole: oxygen air at a habitable mean temperature. */
@@ -43,9 +48,11 @@ export interface WorldBodyGame {
   temperature: number;
   /** The outside liquid (sea cells, or a lava world's exposed core), null when none. */
   liquid: WorldTideLiquid | null;
+  /** What rains and snows here (worldBodyGame_fall): the sea's liquid, else the caves', else carbon (CO₂). */
+  fall: WorldBodyGameFall;
   /** Its preset in renderLiquid.config.json (seaWater, seaMethane, seaAmmonia, coreHydrogen, coreNickel, coreSilicate). */
   liquidPreset: string;
-  /** Percent of cells under liquid (frozen cells not counted) and frozen. */
+  /** Percent of cells under a liquid that is ever open (its moving ice too), and under ice that never melts. */
   seaPercent: number;
   icePercent: number;
   /** The cloud band over the surface (r10, always inside the atmosphere), null without air. */
@@ -53,6 +60,19 @@ export interface WorldBodyGame {
   habitable: WorldBodyMapHabitable;
   /** Each cave's (pocket's) conditions (map.pockets order). */
   caves: WorldBodyGameZone[];
+}
+
+/** What precipitation is made of: a sea liquid, or carbon (CO₂) where the body has none. */
+export type WorldBodyGameFall = WorldBodyLiquid | 'carbon';
+
+/**
+ * A body's precipitation liquid (user 2026-12-23): its sea's liquid (liquid or frozen), else the liquid of its first
+ * cave system that has one (underground seas, worldBodyMap), else carbon (CO₂). Lava is never rain.
+ */
+export function worldBodyGame_fall(values: { ocean: WorldBodyLiquid | null }, map: { caves: readonly { sea: WorldBodyLiquid | null }[] } | null): WorldBodyGameFall {
+  if (values.ocean) return values.ocean;
+  for (const cave of map?.caves ?? []) if (cave.sea) return cave.sea;
+  return 'carbon';
 }
 
 /** Gravity step 0 (very low) … 4 (high) → [z units, every n ticks] (the old table, kept so jumps feel the same). */
@@ -78,13 +98,48 @@ export function worldBodyGame_breathable(ambient: WorldBodyGameAmbient, temperat
 
 let cache: { system: WorldSystem | null; bodies: Map<number, WorldBodyGame | null> } = { system: null, bodies: new Map() };
 
-/** The game's view of a planet or moon (null for a sun). Same seed: same result. */
+/** Least height of an air that came later (r10). */
+const LOW_AIR = 30;
+
+/** Airs that life or the history changed since the beginning, by system and body (worldBodyGame_setAirs). */
+const airs = new WeakMap<WorldSystem, ReadonlyMap<number, WorldBodyGameAir>>();
+
+/** The game's view of a planet or moon (null for a sun). Same seed (and same airs set): same result. */
 export function worldBodyGame_of(system: WorldSystem, index: number): WorldBodyGame | null {
   if (cache.system !== system) cache = { system, bodies: new Map() };
   if (cache.bodies.has(index)) return cache.bodies.get(index) ?? null;
   const made = worldBodyGame_make(system, index);
-  cache.bodies.set(index, made);
-  return made;
+  const air = airs.get(system)?.get(index);
+  const now = made && air && air !== made.air ? worldBodyGame_withAir(made, air) : made;
+  cache.bodies.set(index, now);
+  return now;
+}
+
+/** As the generator made it, before anything changed its air. */
+export function worldBodyGame_first(system: WorldSystem, index: number): WorldBodyGame | null {
+  const now = worldBodyGame_of(system, index);
+  return now?.first ?? now;
+}
+
+/** The airs the bodies have now, by body index (those not listed: their first ones). Read by everything through worldBodyGame_of. */
+export function worldBodyGame_setAirs(system: WorldSystem, next: ReadonlyMap<number, WorldBodyGameAir>): void {
+  airs.set(system, next);
+  if (cache.system !== system) return;
+  for (const [index, made] of cache.bodies) {
+    const first = made?.first ?? made;
+    const air = next.get(index);
+    cache.bodies.set(index, !first || !air || air === first.air ? first : made?.air === air ? made : worldBodyGame_withAir(first, air));
+  }
+}
+
+function worldBodyGame_withAir(first: WorldBodyGame, air: WorldBodyGameAir): WorldBodyGame {
+  const kind = (Object.keys(AIRS) as WorldBodyAir[]).find((k) => AIRS[k] === air) ?? null;
+  // A body that never had an air gets a low one.
+  const values = { ...first.values, air: kind, airHeight: kind ? Math.max(LOW_AIR, first.values.airHeight) : first.values.airHeight };
+  return {
+    ...first, first, values, climate: { ...first.climate, air: kind }, air, breathable: worldBodyGame_breathable(air, first.temperature),
+    clouds: worldBody_clouds(values), habitable: worldBodyMap_habitable(values, first.map),
+  };
 }
 
 function worldBodyGame_make(system: WorldSystem, index: number): WorldBodyGame | null {
@@ -106,7 +161,7 @@ function worldBodyGame_make(system: WorldSystem, index: number): WorldBodyGame |
   const [gravity, gravityEvery] = GRAVITY[Math.max(0, Math.min(GRAVITY.length - 1, values.gravityStep))];
   const liquid: WorldTideLiquid | null = values.lavaWorld ? 'lava' : wet > 0 ? values.ocean : null;
   return {
-    values, map, air, gravity, gravityEvery, temperature, liquid,
+    values, climate: worldIce_climate(values), map, air, gravity, gravityEvery, temperature, liquid, fall: worldBodyGame_fall(values, map),
     breathable: worldBodyGame_breathable(air, temperature),
     liquidPreset: worldBodyGame_preset(values.core, liquid),
     seaPercent: Math.floor((wet * 100) / Math.max(1, n)),

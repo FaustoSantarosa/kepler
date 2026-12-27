@@ -1,0 +1,4 @@
+{
+  "wind": { "from": 50, "place": -5, "volume": [0, 60], "semitones": [0, 0], "glideMs": 1500 },
+  "warp": { "place": -10, "volumes": { "press": 60, "jump": 130, "trailsEnd": 115, "end": 90 }, "semitones": [0, 12], "glideMs": 120 }
+}

@@ -1,0 +1,46 @@
+{
+  "colors": {
+    "oxygen": { "outer": ["#5fb4dc", "#7f9cdc"], "inner": ["#5fdcae", "#7fdcd2"] },
+    "nitrogen": { "outer": ["#7ac0d8", "#9aa8d8"], "inner": ["#8a8ee0", "#aa86d0"] },
+    "methane": { "outer": ["#c8b060", "#b89060"], "inner": ["#d07c38", "#c25440"] },
+    "co2": { "outer": ["#d8a070", "#c88070"], "inner": ["#c0605a", "#b0507a"] },
+    "helium": { "outer": ["#8fd0e8", "#afb8e8"], "inner": ["#b8a8f0", "#daa8e8"] }
+  },
+  "far": {
+    "face": 0.9,
+    "rim": 1
+  },
+  "near": {
+    "face": 0.5,
+    "rim": 0.8
+  },
+  "steps": 5,
+  "opacity": 1,
+  "nearRadii": 1.2,
+  "pullShare": 0.2,
+  "farRadii": 25,
+  "swirls": {
+    "contrast": {
+      "far": 0.15,
+      "near": 0.5
+    },
+    "shade": 0.3,
+    "scale": [5, 2.5],
+    "heights": [5.5, 16],
+    "speed": 1
+  },
+  "inner": {
+    "offset": 0.15,
+    "variance": {
+      "opacity": [-0.2, 0.2],
+      "contrast": [-0.2, 0.2],
+      "shade": [-0.2, 0.2],
+      "scale": [-0.25, 0.25],
+      "morph": [-0.3, 0.3],
+      "speed": [-0.3, 0.3]
+    }
+  },
+  "rimPower": 2.5,
+  "night": 0.25,
+  "nightAlpha": 0.7
+}

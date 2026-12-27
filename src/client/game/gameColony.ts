@@ -10,10 +10,12 @@
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_blocked, gameState_event, gameState_remove, gameState_setHolder, gameState_spawn } from './gameState';
 import { gameColonySite_beside, gameColonySite_clear, gameColonySite_clearSite, gameColonySite_find } from './gameColonySite';
+import { gameDifficulty_dislike } from './gameDifficulty';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRandom';
 import { gameStoryPlan_all, gameStoryPlan_body, gameStoryPlan_num, gameStoryPlan_of, gameStoryPlan_text } from './gameStoryPlan';
 import { gameRobot_PHRASE } from './gameRobot';
+import { gameRobotCharge_NEW } from './gameRobotCharge';
 import { gameShipDevices_start } from './gameShipDevices';
 import { gameWorld_FULL } from './gameWorld';
 import { hexGrid_ring } from './hexGrid';
@@ -37,6 +39,8 @@ export const gameColony_TUNING = {
   /** Starting relation of humans to the player crew (7 neutral) before difficulty; ruin survivors start lower. */
   humanRelation: 9,
   ruinRelationDrop: 3,
+  /** Landing severity (0..3) a ruined colony's ship counts as. */
+  ruinShipDamage: 3,
   /** Desperation (hunger) grows once a group has been here this many minutes, by this much per story minute. */
   settleMinutes: 20,
   desperationPerMinute: 2,
@@ -51,7 +55,10 @@ export interface GameColonyCrew {
   /** Their robot built a dome by their ship (story `crewMissionAssets`: chance = minutes stranded %). */
   dome: boolean;
   size: number;
-  shipHealth: number;
+  /** How bad their landing was, 0..3: what is broken in their ship (gameShipDevices_start). */
+  shipDamage: number;
+  /** Its robot still works (0 = none). */
+  robots: number;
 }
 
 export interface GameColonyPlan {
@@ -62,11 +69,11 @@ export interface GameColonyPlan {
   crews: GameColonyCrew[];
   /** Colonists (living colony) or survivors (ruin). */
   colonyPeople: number;
-  /** Story minute a new crew lands (0 = never), how many, whether it crash-lands (ship health, hurt per person). */
+  /** Story minute a new crew lands (0 = never), how many, whether it crash-lands (how badly, hurt per person). */
   newCrewMinute: number;
   newCrewSize: number;
   newCrewCrash: boolean;
-  newCrewShipHealth: number;
+  newCrewShipDamage: number;
   newCrewHurt: number;
 }
 
@@ -84,7 +91,8 @@ export function gameColony_plan(state: GameState): GameColonyPlan {
     group: gameColony_GROUP.otherCrew + gameStoryPlan_num(crew, 'index'),
     dome: gameStoryPlan_num(crew, 'hasDome') === 1,
     size: gameStoryPlan_num(crew, 'size'),
-    shipHealth: gameStoryPlan_num(crew, 'shipHealth'),
+    shipDamage: gameStoryPlan_num(crew, 'shipDamage'),
+    robots: gameStoryPlan_num(crew, 'robots'),
   }));
   const lands = gameStoryPlan_text(game, 'newCrew') === 'lands';
   return {
@@ -96,7 +104,7 @@ export function gameColony_plan(state: GameState): GameColonyPlan {
     newCrewMinute: lands ? gameColony_num('newCrewMinute') : 0,
     newCrewSize: gameColony_num('newCrewSize'),
     newCrewCrash: gameStoryPlan_text(game, 'newCrewLanding') === 'crash',
-    newCrewShipHealth: gameColony_num('newCrewShipHealth'),
+    newCrewShipDamage: gameColony_num('newCrewShipDamage'),
     newCrewHurt: gameColony_num('newCrewHurt'),
   };
 }
@@ -141,11 +149,10 @@ export function gameColony_populate(state: GameState): void {
       const base = gameState_spawn(state, thingTypes_id('base'), cell, { species: gameColony_GROUP.colony });
       if (ruin) base.health = gameStoryPlan_num(gameStoryPlan_of(state).game, 'ruinHealth') || T.ruinHealth;
       const ship = gameColony_beside(state, base, 'otherShip', gameColony_GROUP.colony, salt + 4); // before the people and supplies around the dome
-      if (ship && ruin) ship.health = base.health;
-      if (ship) gameShipDevices_start(state, ship, state.header.difficulty, gameColony_severity(ship), 3);
-      gameColony_robot(state, ship ?? base, gameColony_GROUP.colony);
+      if (ship) gameShipDevices_start(state, ship, state.header.difficulty, ruin ? T.ruinShipDamage : 0, 3);
+      if (gameStoryPlan_num(gameStoryPlan_of(state).game, 'colonyRobot')) gameColony_robot(state, ship ?? base, gameColony_GROUP.colony);
       gameColony_people(state, base, gameColony_GROUP.colony, plan.colonyPeople, ruin ? plan.colonyAgo : 0, ruin ? -T.ruinRelationDrop : 0); // a living colony is not desperate
-      const supplies = ruin ? ['beam', 'beam', 'copper', 'dust', 'dust', 'tank'] : ['tank', 'tank', 'tank', 'battery', 'battery', 'fruit', 'fruit', 'fruit', 'ductTape'];
+      const supplies = ruin ? ['beam', 'beam', 'copper', 'tank'] : ['tank', 'tank', 'tank', 'battery', 'battery', 'fruit', 'fruit', 'fruit'];
       gameColony_scatter(state, base, supplies, ruin ? 0 : gameWorld_FULL.oxygen, salt + 3);
     }
   }
@@ -155,10 +162,9 @@ export function gameColony_populate(state: GameState): void {
     if (cell < 0) continue;
     gameColonySite_clearSite(state, cell);
     const ship = gameState_spawn(state, thingTypes_id('otherShip'), cell, { species: crew.group });
-    ship.health = Math.max(1, crew.shipHealth);
-    gameShipDevices_start(state, ship, state.header.difficulty, gameColony_severity(ship), 3); // same landing rules as the crew's ship
+    gameShipDevices_start(state, ship, state.header.difficulty, crew.shipDamage, 3); // same landing rules as the crew's ship
     if (crew.dome) gameColony_beside(state, ship, 'base', crew.group, salt + 13 * crew.group); // their home, so their people gather there
-    gameColony_robot(state, ship, crew.group);
+    if (crew.robots) gameColony_robot(state, ship, crew.group);
     gameColony_people(state, ship, crew.group, crew.size, crew.ago, 0);
   }
 }
@@ -167,12 +173,7 @@ export function gameColony_populate(state: GameState): void {
 export function gameColony_robot(state: GameState, home: GameStateThing, group: number): GameStateThing | null {
   const near = new Set(hexGrid_ring(state.grid, home.cell, 2));
   const cell = hexGrid_ring(state.grid, home.cell, 3).find((c) => !near.has(c) && !gameState_blocked(state, 1, c, 0) && !gameCave_opening(state, c));
-  return cell === undefined ? null : gameState_spawn(state, thingTypes_id('otherRobot'), cell, { species: group, facing: 0 });
-}
-
-/** Landing severity 0..3 read from a ship's hull (the crew ship loses 4 health per severity level, gameCrash). */
-function gameColony_severity(ship: GameStateThing): number {
-  return Math.min(3, Math.floor((thingTypes_get(ship.type).maxHealth - ship.health + 3) / 4));
+  return cell === undefined ? null : gameState_spawn(state, thingTypes_id('otherRobot'), cell, { species: group, facing: 0, charge: gameRobotCharge_NEW });
 }
 
 /** The radio at the start: what the crew hears about the colony and other crews. */
@@ -198,8 +199,7 @@ export function gameColony_newCrew(state: GameState, minute: number, near: GameS
     const crashed = plan.newCrewCrash;
     gameColonySite_clearSite(state, cell);
     const ship = gameState_spawn(state, thingTypes_id('otherShip'), cell, { species: gameColony_GROUP.newCrew });
-    if (crashed) ship.health = Math.max(1, plan.newCrewShipHealth);
-    gameShipDevices_start(state, ship, state.header.difficulty, gameColony_severity(ship), 4);
+    gameShipDevices_start(state, ship, state.header.difficulty, crashed ? plan.newCrewShipDamage : 0, 4);
     gameColony_robot(state, ship, gameColony_GROUP.newCrew);
     state.header.newCrew = minute;
     for (const npc of gameColony_people(state, ship, gameColony_GROUP.newCrew, Math.max(1, plan.newCrewSize), 0, 0)) {
@@ -211,11 +211,11 @@ export function gameColony_newCrew(state: GameState, minute: number, near: GameS
   return false;
 }
 
-/** A player gives an NPC astronaut what they hold: food is eaten, oxygen tanks, batteries and tape are kept. */
+/** A player gives an NPC astronaut what they hold: food is eaten, oxygen tanks and batteries are kept. */
 export function gameColony_receive(state: GameState, giver: GameStateThing, npc: GameStateThing, item: GameStateThing): void {
   const type = thingTypes_get(item.type);
   const food = type.feeding > 0 && type.healing >= 0;
-  if (!food && !['tank', 'battery', 'ductTape'].includes(type.key)) {
+  if (!gameColony_takes(item)) {
     gameState_event(state, gameEvents_KIND.say, npc.id, gameRobot_PHRASE.cannotUse, item.type);
     return;
   }
@@ -232,6 +232,12 @@ export function gameColony_receive(state: GameState, giver: GameStateThing, npc:
   lifeOpinion_change(state, npc, 0, food ? 2 : 1);
 }
 
+/** What other humans take as a gift: wholesome food, tanks, batteries. */
+export function gameColony_takes(item: GameStateThing): boolean {
+  const type = thingTypes_get(item.type);
+  return (type.feeding > 0 && type.healing >= 0) || ['tank', 'battery'].includes(type.key);
+}
+
 /** NPC astronauts around a base or ship, with tank, helmet and backpack (no suit record: they do not run the survival meters). */
 function gameColony_people(state: GameState, home: GameStateThing, group: number, count: number, ago: number, relationBonus: number): GameStateThing[] {
   const T = gameColony_TUNING;
@@ -243,7 +249,7 @@ function gameColony_people(state: GameState, home: GameStateThing, group: number
     if (gameState_blocked(state, 1, cell, 0) || gameCave_opening(state, cell)) continue;
     const npc = gameState_spawn(state, thingTypes_id('astronaut'), cell, { species: group, facing: (i * 4) % 24 });
     const spread = gameRandom_range(-1, 1, seed, 0, npc.id, gameRandom_PURPOSE.colony);
-    npc.relation = Math.max(0, Math.min(14, T.humanRelation - Math.floor((state.header.difficulty - 1) / 2) + relationBonus + spread));
+    npc.relation = Math.max(0, Math.min(14, T.humanRelation - gameDifficulty_dislike(state) + relationBonus + spread));
     npc.hunger = Math.max(0, Math.min(90, (ago - T.settleMinutes) * T.desperationPerMinute));
     const gameColony_held = (key: string, slot: number, value = 0) => gameState_spawn(state, thingTypes_id(key), cell, { holder: npc.id, slot, value });
     gameColony_held('tank', gameState_SLOT.tank, gameWorld_FULL.oxygen);

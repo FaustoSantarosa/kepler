@@ -11,6 +11,7 @@ import { gameTrig_ONE, gameTrig_cos, gameTrig_sin } from './gameTrig';
 import type { WorldSystem } from './worldSystem';
 import { worldSystem_position, worldSystem_spin } from './worldSystem';
 import { worldSystemFrame_toBody } from './worldSystemFrame';
+import type { HexGrid } from './hexGrid';
 
 export type WorldWeatherVec = [number, number, number];
 
@@ -24,16 +25,23 @@ export interface WorldWeatherConfig {
   strengthPerDegree: number;
   /** Wind % of a tide-locked body (it has no tilt). */
   lockedStrength: number;
-  /** Randomness: how much the wind's axis and strength wander (0..100 %), drawn per body. */
-  wobble: number[];
-  /** Axis lean at a full wobble (degrees). */
+  /** Randomness: how much the wind's direction wanders (0..100 % of wobbleDegrees), drawn per body. */
+  directionWobble: number[];
+  /** Randomness: how much the wind's strength wanders (± % of its base strength), drawn per body. */
+  strengthWobble: number[];
+  /** Axis lean at a full direction wobble (degrees). */
   wobbleDegrees: number;
   /** Randomness: steps between two wobble targets (low = fast changes), drawn per body. */
   periodSteps: number[];
-  /** Evaporation: new clouds per 100 steps, drawn per body (× dryPercent / 100 with no sea). */
+  /** Evaporation: new clouds per 100 steps over open sea at 0 °C, drawn per body (each place's chance: worldWeather_birthWeight). */
   evaporation: number[];
+  /** A place over land, ice or lava forms clouds at this % of the chance over open sea. */
   dryPercent: number;
-  maxClouds: number;
+  /** Extra chance (%) per degree of the ground's temperature right now (only above 0 °C), up to heatCeiling degrees. */
+  heatPercentPerDegree: number;
+  heatCeiling: number;
+  /** Most clouds a body has at once, drawn per body [min, max]: no new cloud forms while it has this many. */
+  maxClouds: number[];
   /** A cloud's target size (world units × 100). */
   size: number[];
   formSteps: number;
@@ -48,6 +56,24 @@ export interface WorldWeatherConfig {
   densityReach: number;
   /** Density at which a cloud starts raining. */
   rainDensity: number;
+  /** Density at which a raining cloud is a storm (denser rain, lightning). */
+  stormDensity: number;
+  /** Chance (%) per weather step that a storm cloud throws a lightning strike. */
+  strikePercent: number;
+  /** Ground cells a strike ends on, diced per strike [min, max]; n ends = n − 1 bifurcations. */
+  strikeEnds: number[];
+  /** How far from the cloud's foot the ends land, % of the cloud's size. */
+  strikeSpreadPercent: number;
+  /** Clouds whose drawn radii overlap (× this %) belong to one cluster: it rains, and storms, as a whole. */
+  clusterLink: number;
+  /** Each extra cloud in a raining cloud's cluster makes its rain run out this % faster (negative: slower). */
+  clusterRainDrain: number;
+  /** The slowest a rain timer may run out, % of normal (a floor for negative drains). */
+  rainDrainMin: number;
+  /** Whether blizzards (storms over freezing ground) throw lightning too. */
+  blizzardLightning: boolean;
+  /** A storm or blizzard within this distance of a crew member (world units × 100, on the cloud shell) jams the radio. */
+  interferenceReach: number;
 }
 
 export const worldWeather_CONFIG = config as WorldWeatherConfig;
@@ -59,16 +85,32 @@ export interface WorldWeatherParams {
   locked: boolean;
   /** Base wind % (0 = still air). */
   strength: number;
-  /** Randomness: wobble 0..100 % and its period in steps. */
-  wobble: number;
+  /** Randomness: direction wobble 0..100 %, strength wobble ± %, and their period in steps. */
+  directionWobble: number;
+  strengthWobble: number;
   periodSteps: number;
-  /** New clouds per 100 steps. */
+  /** New clouds per 100 steps over open sea at 0 °C (other places: worldWeather_birthWeight). */
   evaporation: number;
+  /** What lies under a point (any length) at a tick: open sea or not, and its temperature right now (set by
+   * gameWeather; absent = open sea at 0 °C everywhere). */
+  ground?: (at: WorldWeatherVec, tick: number) => WorldWeatherGround;
+  /** Most clouds at once on this body. */
+  maxClouds: number;
   /** Radius of the cloud shell (world units × 100), for distances between clouds. */
   radius: number;
   /** The season at a tick: −ONE (southern summer) … ONE (northern summer). */
   season: (tick: number) => number;
+  /** Whether the ground under a point (any length) is at or under its liquid's freezing point at a tick: snow instead of
+   * rain (set by gameWeather from the body's temperatures; absent = never). */
+  cold?: (at: WorldWeatherVec, tick: number) => boolean;
   settings: WorldWeatherConfig;
+}
+
+/** The ground under a point for cloud birth. */
+export interface WorldWeatherGround {
+  sea: boolean;
+  /** Degrees C right now (day and season swing included). */
+  temperature: number;
 }
 
 /** The wind's axis, season and strength at a tick (the same for every point). */
@@ -80,19 +122,63 @@ export interface WorldWeatherNow {
 
 const ONE = gameTrig_ONE;
 
-/** A body's weather from the solar system; `air` false = none, `sea` = it has open liquid to evaporate. */
-export function worldWeather_params(system: WorldSystem, index: number, air: boolean, sea: boolean, radius: number, settings = worldWeather_CONFIG): WorldWeatherParams {
+/** A body's weather from the solar system; `air` false = none (where clouds form: `ground`, added by gameWeather). */
+export function worldWeather_params(system: WorldSystem, index: number, air: boolean, radius: number, settings = worldWeather_CONFIG): WorldWeatherParams {
   const body = system.bodies[index];
   const worldWeather_pick = (range: number[], k: number) => gameRandom_range(range[0], range[1], system.seed, 70 + k, index, gameRandom_PURPOSE.weather);
   const degrees = Math.floor((Math.abs(body.axisTilt) * 360) / 4096);
-  const evaporation = Math.floor((worldWeather_pick(settings.evaporation, 2) * (sea ? 100 : settings.dryPercent)) / 100);
   return {
     seed: system.seed, body: index, locked: body.tideLocked,
     strength: !air ? 0 : body.tideLocked ? settings.lockedStrength : Math.floor((degrees * settings.strengthPerDegree) / 10),
-    wobble: worldWeather_pick(settings.wobble, 0), periodSteps: Math.max(1, worldWeather_pick(settings.periodSteps, 1)),
-    evaporation: air ? evaporation : 0, radius,
+    directionWobble: worldWeather_pick(settings.directionWobble, 0), strengthWobble: worldWeather_pick(settings.strengthWobble, 4), periodSteps: Math.max(1, worldWeather_pick(settings.periodSteps, 1)),
+    evaporation: air ? worldWeather_pick(settings.evaporation, 2) : 0, maxClouds: worldWeather_pick(settings.maxClouds, 3), radius,
     season: (tick) => worldWeather_season(system, index, tick), settings,
   };
+}
+
+/** A place's cloud birth weight (100 = open sea at 0 °C or colder): × dryPercent off the sea, + heatPercentPerDegree per degree above 0. */
+export function worldWeather_birthWeight(settings: WorldWeatherConfig, ground: WorldWeatherGround): number {
+  const heat = Math.min(Math.max(0, Math.floor(ground.temperature)), settings.heatCeiling);
+  return Math.floor(((ground.sea ? 100 : settings.dryPercent) * (100 + heat * settings.heatPercentPerDegree)) / 100);
+}
+
+/** The highest birth weight (open sea at heatCeiling or hotter). */
+export function worldWeather_maxBirthWeight(settings: WorldWeatherConfig): number {
+  return 100 + Math.max(0, settings.heatCeiling) * settings.heatPercentPerDegree;
+}
+
+/**
+ * The ground under points for cloud birth: the cell nearest each point (walking from the last one found), whether it
+ * is open sea, and its temperature at the tick.
+ */
+export function worldWeather_ground(grid: HexGrid, sea: (cell: number, tick: number) => boolean, temperature: (cell: number, tick: number) => number): (at: WorldWeatherVec, tick: number) => WorldWeatherGround {
+  let cell = 0;
+  return (at, tick) => {
+    cell = worldWeather_cellUnder(grid, at, cell);
+    return { sea: sea(cell, tick), temperature: temperature(cell, tick) };
+  };
+}
+
+/** The cell nearest a direction: from `from`, step to the neighbor closest to it until none is closer (the grid is convex). */
+export function worldWeather_cellUnder(grid: HexGrid, at: WorldWeatherVec, from: number): number {
+  const p = grid.positions;
+  const worldWeather_dot = (c: number) => p[c * 3] * at[0] + p[c * 3 + 1] * at[1] + p[c * 3 + 2] * at[2];
+  let cell = from < grid.cellCount ? from : 0;
+  let best = worldWeather_dot(cell);
+  for (let moved = true; moved;) {
+    moved = false;
+    const here = cell;
+    for (let k = 0; k < grid.neighborCount[here]; k++) {
+      const n = grid.neighbors[here * 6 + k];
+      const d = worldWeather_dot(n);
+      if (d > best) {
+        best = d;
+        cell = n;
+        moved = true;
+      }
+    }
+  }
+  return cell;
 }
 
 /** The season at a tick from where the sun stands: the sub-solar latitude over the axial tilt (−ONE … ONE). */
@@ -109,14 +195,14 @@ export function worldWeather_season(system: WorldSystem, index: number, tick: nu
 
 let nowCache: { params: WorldWeatherParams | null; tick: number; now: WorldWeatherNow } = { params: null, tick: 0, now: { axis: [0, ONE, 0], season: 0, strength: 0 } };
 
-/** The wind's axis (leaning by the wobble), season and strength at a tick. */
+/** The wind's axis (leaning by the direction wobble), season and strength (by the strength wobble) at a tick. */
 export function worldWeather_now(p: WorldWeatherParams, tick: number): WorldWeatherNow {
   if (nowCache.params === p && nowCache.tick === tick) return nowCache.now;
   const s = p.settings;
   const span = p.periodSteps * s.stepTicks;
   const lean = Math.floor((s.wobbleDegrees * 4096) / 360);
-  const a = Math.trunc((worldWeather_noise(p, tick, span, 0) * lean * p.wobble) / (100 * ONE));
-  const b = Math.trunc((worldWeather_noise(p, tick, span, 1) * lean * p.wobble) / (100 * ONE));
+  const a = Math.trunc((worldWeather_noise(p, tick, span, 0) * lean * p.directionWobble) / (100 * ONE));
+  const b = Math.trunc((worldWeather_noise(p, tick, span, 1) * lean * p.directionWobble) / (100 * ONE));
   const ca = gameTrig_cos(a);
   const sa = gameTrig_sin(a);
   const cb = gameTrig_cos(b);
@@ -125,7 +211,7 @@ export function worldWeather_now(p: WorldWeatherParams, tick: number): WorldWeat
   const axis: WorldWeatherVec = p.locked
     ? [Math.trunc((ca * cb) / ONE), Math.trunc((sa * cb) / ONE), sb]
     : [Math.trunc((sa * cb) / ONE), Math.trunc((ca * cb) / ONE), sb];
-  const gust = 100 * ONE + worldWeather_noise(p, tick, span, 2) * p.wobble;
+  const gust = 100 * ONE + worldWeather_noise(p, tick, span, 2) * p.strengthWobble;
   const strength = Math.max(0, Math.trunc((p.strength * gust) / (100 * ONE)));
   const now = { axis, season: p.locked ? 0 : p.season(tick), strength };
   nowCache = { params: p, tick, now };

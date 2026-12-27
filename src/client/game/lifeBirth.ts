@@ -93,7 +93,7 @@ export function lifeBirth_hatch(state: GameState, egg: GameStateThing): void {
 }
 
 function lifeBirth_speciesOf(state: GameState, egg: GameStateThing): LifeSpeciesDef | undefined {
-  return state.species.find((s) => s.index === egg.species % 100);
+  return state.species.find((s) => s.index === egg.species - 100);
 }
 
 /** One young of a species near its parent (or egg), with the parent's opinions. Undefined when the cell it fell on is no good. */

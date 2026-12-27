@@ -1,0 +1,20 @@
+{
+  "sound": {
+    "chordChance": 50,
+    "instruments": { "piano": 40, "strings": 30, "synth": 30 },
+    "roots": [30, 10, 10, 20, 15, 15, 0],
+    "chordNotes": [3, 4],
+    "octavesDown": [1, 2],
+    "percussion": { "kick": 40, "crash": 40, "rim": 20, "hat": 0 },
+    "hits": [1, 2],
+    "pitch": [48, 60]
+  },
+  "thunder": { "volume": 95, "lengthMs": 2500, "nearCells": 3, "farCells": 16, "least": 0, "restMs": 2500 },
+  "touchdown": { "volume": 90, "lengthMs": 1500, "nearCells": 5, "farCells": 20, "least": 0, "restMs": 0 },
+  "takeOff": { "volume": 85, "lengthMs": 2000, "nearCells": 5, "farCells": 25, "least": 0, "restMs": 0 },
+  "eruption": { "volume": 100, "lengthMs": 3000, "nearCells": 10, "farCells": 30, "least": 40, "restMs": 0 },
+  "explosion": { "volume": 100, "lengthMs": 5000, "nearCells": 1, "farCells": 2, "least": 100, "restMs": 0 },
+  "landing": { "volume": 75, "lengthMs": 900, "nearCells": 4, "farCells": 16, "least": 0, "restMs": 0, "chance": 0 },
+  "warp": { "volume": 90, "lengthMs": 3000, "nearCells": 1, "farCells": 2, "least": 0, "restMs": 0, "chance": 70 },
+  "warpEnd": { "volume": 90, "lengthMs": 3000, "nearCells": 1, "farCells": 2, "least": 0, "restMs": 0, "chance": 70, "offsetMs": 0 }
+}

@@ -1,0 +1,20 @@
+{
+  "color": [235, 228, 255],
+  "growSeconds": 0.07,
+  "holdSeconds": 0.14,
+  "segmentLength": 0.45,
+  "jitter": 0.55,
+  "width": 0.018,
+  "branchWidth": 0.7,
+  "splitAt": [0.25, 0.6],
+  "haloEvery": 2,
+  "haloSize": 2.2,
+  "haloEndSize": 5,
+  "haloCloudSize": 3.5,
+  "haloOpacity": 1,
+  "brightness": 1.1,
+  "rainFadeSeconds": 0.35,
+  "rainFlicker": 0.4,
+  "coreColor": [0, 0, 0],
+  "coreOnTop": true
+}

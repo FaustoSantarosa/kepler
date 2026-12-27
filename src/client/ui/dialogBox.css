@@ -1,0 +1,77 @@
+/* Fixed rules of every dialog box. Colors, sizes, sides and order come from dialogBox.config.json (dialogBox.ts writes the --dialog-* values). */
+.dialog { box-sizing: border-box; max-width: calc(100vw - 2 * var(--dialog-margin)); max-height: calc(100vh - 2 * var(--dialog-margin)); overflow: auto; padding: var(--dialog-pad); border: var(--dialog-border); border-radius: var(--dialog-radius); background: var(--dialog-back); color: var(--dialog-text); font-size: var(--dialog-font); display: flex; flex-direction: column; gap: var(--dialog-gap); }
+.dialog > * { flex-shrink: 0; }
+.dialog h1, .dialog h2 { margin: 0; font-size: var(--dialog-title); font-weight: 800; line-height: 1.2; }
+.dialog p { margin: 0; opacity: var(--dialog-soft); }
+.dialog p.check, .dialog p.needed { opacity: 1; color: var(--dialog-needed); }
+.dialog .small { font-size: 0.86em; }
+.dialog .row { display: flex; gap: var(--dialog-gap); }
+.dialog .row > * { flex: 1; min-width: 0; }
+/* The seed and, a third of the row, the button that draws another. */
+.dialog .seed-row > .field { flex: 2; }
+.dialog .seed-row > button { padding-left: 4px; padding-right: 4px; }
+
+.dialog input, .dialog select, .dialog button { box-sizing: border-box; min-height: var(--dialog-button-height); padding: 0 12px; border: 0; border-radius: var(--dialog-button-radius); font: inherit; color: inherit; }
+.dialog input, .dialog select { background: var(--dialog-row); outline: 1px solid transparent; }
+.dialog input::placeholder { color: inherit; opacity: var(--dialog-soft); }
+.dialog input:focus-visible, .dialog select:focus-visible, .dialog button:focus-visible { outline: 2px solid var(--dialog-text); outline-offset: 1px; }
+.dialog input.needed { outline: 2px solid var(--dialog-needed); }
+.dialog select option { color: #000; }
+/* The main buttons look like the HUD's key caps: a flat face with a darker edge below, squashed when pressed. */
+.dialog button { cursor: pointer; font-weight: 700; background: var(--dialog-button); color: var(--dialog-button-text); box-shadow: inset 0 calc(-1 * var(--dialog-button-edge)) var(--dialog-button-edge-color); padding-bottom: var(--dialog-button-edge); }
+.dialog button:active:not(:disabled) { box-shadow: none; padding-bottom: 0; }
+.dialog button.secondary { background: var(--dialog-button-soft); color: inherit; box-shadow: none; padding-bottom: 0; }
+.dialog button.secondary:hover:not(:disabled) { outline: 1px solid var(--dialog-text); }
+.dialog button.small { min-height: 0; padding: 4px 9px; font-weight: 400; }
+.dialog button:disabled { opacity: var(--dialog-button-off); cursor: default; }
+
+.dialog .crew-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.dialog .crew-list li { display: flex; align-items: center; gap: 8px; min-height: var(--dialog-row-height); padding: 4px 10px; border-radius: var(--dialog-button-radius); background: var(--dialog-row); }
+.dialog .crew-list li.offline { opacity: 0.5; }
+.dialog .crew-list .dot { flex: none; width: 11px; height: 11px; border-radius: 50%; }
+.dialog .crew-list .robot .dot { border-radius: 2px; }
+.dialog .crew-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.dialog .crew-list .tags { font-size: 0.86em; opacity: var(--dialog-soft); }
+.dialog .crew-list li.ready .tags { color: var(--dialog-ready); opacity: 1; }
+
+/* A row with one text (waiting room); .edge: the color of whom it is about on its left. As a button it looks the same. */
+.dialog .stack { display: flex; flex-direction: column; gap: var(--dialog-gap); }
+.dialog .crew-list li:has(> .line) { padding: 0; background: none; }
+.dialog .line, .dialog button.line { flex: 1; min-width: 0; box-sizing: border-box; min-height: var(--dialog-button-height); padding: 0 12px; display: flex; align-items: center; border-radius: var(--dialog-button-radius); background: var(--dialog-row); color: inherit; font-weight: 700; text-align: left; overflow-wrap: anywhere; opacity: 1; box-shadow: none; }
+.dialog .edge, .dialog button.edge { padding-left: 16px; box-shadow: inset 5px 0 var(--edge, transparent); }
+.dialog button.line:active:not(:disabled) { box-shadow: inset 5px 0 var(--edge, transparent); }
+.dialog button.line:hover { outline: 1px solid var(--dialog-text); }
+.dialog .line.needed { color: var(--dialog-needed); }
+.dialog .line.offline { opacity: 0.5; }
+
+/* A number with its name before it, in one row. */
+.dialog .field { display: flex; align-items: center; gap: 8px; padding-left: 12px; border-radius: var(--dialog-button-radius); background: var(--dialog-row); }
+.dialog .field[hidden] { display: none; }
+.dialog .field input { flex: 1; min-width: 0; background: none; font-weight: 700; text-align: right; }
+
+.dialog .binds { display: flex; flex-direction: column; gap: 4px; }
+.dialog .bind-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dialog .bind-row > input[type="range"] { flex: 0 0 52%; min-height: 0; height: 22px; padding: 0; background: none; accent-color: var(--dialog-button); cursor: pointer; }
+.dialog .fame { padding: 8px 10px; border-radius: var(--dialog-button-radius); background: var(--dialog-row); text-align: center; }
+
+/* Behind the dialogs shown in flight. */
+.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--dialog-veil); }
+
+/* Same width as NARROW in dialogBox.ts: no side is left free, so dialogs sit at the bottom and the picture shows above. */
+@media (max-width: 760px) {
+  .dialog[data-dialog] { width: auto; margin: auto var(--dialog-margin) var(--dialog-margin); flex: 1; }
+  .dialog[data-dialog="waiting"] { max-height: 62vh; }
+  .dialog[data-dialog="intro"] { margin: auto var(--dialog-margin); }
+  .intro { --intro-gap: 24px; --intro-bottom: 20px; }
+}
+
+/* The robot's introduction (introScreen.ts): its text over the black (.curtain, 1400), one key per player along the bottom edge. The padding below the text stands where the keys were, so the text keeps its place. */
+.intro { position: fixed; inset: 0; z-index: 1410; display: flex; align-items: center; justify-content: center; }
+.intro .dialog { background: none; border-color: transparent; padding-bottom: calc(var(--dialog-pad) + var(--dialog-gap) + var(--dialog-button-height)); max-height: calc(100vh - 2 * (var(--intro-bottom) + var(--intro-key) + var(--intro-name-gap) + var(--tag-height))); }
+.dialog p.intro-text { opacity: 1; font-size: 1.3em; line-height: 1.55; min-height: 6.2em; }
+.intro-keys { position: absolute; left: var(--dialog-margin); right: var(--dialog-margin); bottom: var(--intro-bottom); display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 16px var(--intro-gap); }
+.intro-key { display: flex; flex-direction: column; align-items: center; gap: var(--intro-name-gap); transition: opacity 0.2s; }
+.intro-key.done { opacity: var(--intro-done); }
+.intro-key canvas { display: block; }
+.intro-name { font-size: var(--tag-font); line-height: var(--tag-height); font-weight: 700; white-space: nowrap; }
+.intro-creatures { position: absolute; top: 12px; right: 12px; bottom: 12px; width: min(300px, calc(50vw - 300px)); overflow: auto; color: #ff3b3b; font-size: 9px; line-height: 1.35; text-align: right; white-space: pre-line; }

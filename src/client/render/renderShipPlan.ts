@@ -9,6 +9,9 @@ import type { RenderShipFinsNumbers, RenderShipFinsWing } from './renderShipFins
 import { renderShipFins_count, renderShipFins_slope, renderShipFins_wings } from './renderShipFins';
 import type { RenderShipManeuverDevice, RenderShipManeuverNumbers, RenderShipManeuverVector } from './renderShipManeuver';
 import { renderShipManeuver_fit, renderShipManeuver_vectors } from './renderShipManeuver';
+import type { RenderShipTanksLights, RenderShipTanksNumbers, RenderShipTanksRing } from './renderShipTanks';
+import { renderShipTanks_ring } from './renderShipTanks';
+import { renderShipTanksCount_fit } from './renderShipTanksCount';
 
 const MIN_SEGMENTS = 3;
 const MAX_SEGMENTS = 8;
@@ -18,8 +21,8 @@ const MAX_MANEUVER_RINGS = 3;
 const DEVICE_COMPONENTS = 2;
 /** Most of the segment length a device may cover, so face fins always keep the rest. */
 const DEVICE_SIDE = 0.6;
-/** Most of a vertical face's height a device may fill. */
-const DEVICE_FACE = 0.9;
+/** Most of a vertical face's height a device may fill: the reactor's light stands over one (renderShipReactor). */
+const DEVICE_FACE = 0.55;
 
 /** The five numbers every link has (the column's base, its variance, or one link's offsets). */
 export interface RenderShipPlanColumn {
@@ -37,11 +40,17 @@ export interface RenderShipPlanLinkNumbers {
   finSet: number;
   finsOnEdges: boolean;
   fin: RenderShipFinsNumbers;
+  tanks: RenderShipTanksNumbers;
 }
 
 export interface RenderShipPlanNumbers {
-  /** Most solids (cones, plate, links, tip, device parts, wings) before fins stop being added. */
+  /** Most solids (cones, plate, links, tip, device parts, wings, tanks) before fins and then tanks stop being added. */
   maxComponents: number;
+  /** Chance of oxygen tanks on a link, %. */
+  tankChance: number;
+  /** All its tanks' lights: how they are, and the fewest and most the whole ship has. */
+  tankLights: RenderShipTanksLights;
+  totalLights: readonly number[];
   coneTopRadius: number;
   /** Base radius / top radius. */
   coneBaseToTop: number;
@@ -87,6 +96,8 @@ export interface RenderShipPlanFins extends RenderShipPlanRing {
   slope: number;
 }
 
+export type RenderShipPlanTanks = RenderShipPlanRing & RenderShipTanksRing;
+
 export interface RenderShipPlanLink extends RenderShipPlanColumn {
   y: number;
   /** Height of the vertical part of its faces, between the chamfers. */
@@ -95,6 +106,7 @@ export interface RenderShipPlanLink extends RenderShipPlanColumn {
   fins: RenderShipPlanFins | null;
   /** It should have fins, but the ship reached its component limit. */
   finsOverLimit: boolean;
+  tanks: RenderShipPlanTanks | null;
 }
 
 export interface RenderShipPlanShip {
@@ -201,6 +213,7 @@ export function renderShipPlan_make(n: RenderShipPlanNumbers): RenderShipPlanShi
     link.fins = fins;
     components += added;
   });
+  components = renderShipPlan_addTanks(n, links, device.width, components);
 
   return {
     components, cones, plate, links, maneuverLinks, device, maneuverVectors,
@@ -218,7 +231,7 @@ function renderShipPlan_link(n: RenderShipPlanNumbers, own: RenderShipPlanColumn
   const most = Math.min(height * 0.3, radius * Math.cos(Math.PI / segments) * 0.4);
   const chamferTop = Math.min(most, renderShipPlan_vary('chamferTop', own.chamferTop));
   const chamferBottom = Math.min(most, renderShipPlan_vary('chamferBottom', own.chamferBottom));
-  return { y, radius, height, segments, chamferTop, chamferBottom, faceHeight: height - chamferTop - chamferBottom, maneuver: null, fins: null, finsOverLimit: false };
+  return { y, radius, height, segments, chamferTop, chamferBottom, faceHeight: height - chamferTop - chamferBottom, maneuver: null, fins: null, finsOverLimit: false, tanks: null };
 }
 
 function renderShipPlan_ring(link: RenderShipPlanLink, places: number[], onEdges: boolean): RenderShipPlanRing {
@@ -237,6 +250,32 @@ function renderShipPlan_fins(link: RenderShipPlanLink, n: RenderShipPlanLinkNumb
   const onEdges = link.maneuver ? !maneuverOnEdges : n.finsOnEdges;
   const place = { segments: link.segments, side: renderShipPlan_side(link), faceHeight: link.faceHeight, onEdges, maneuverWidth: link.maneuver ? deviceWidth : 0 };
   return { ...renderShipPlan_ring(link, set, onEdges), set, wings: renderShipFins_wings(place, n.fin), slope: renderShipFins_slope(place) };
+}
+
+/** Every ship has oxygen tanks: a first ring always, more by chance up to the component limit. They keep to what fins and devices leave; only a ship with no such place gives up one ring of fins. Returns the ship's solids. */
+function renderShipPlan_addTanks(n: RenderShipPlanNumbers, links: RenderShipPlanLink[], deviceWidth: number, solids: number): number {
+  let components = solids;
+  const order = links.map((_, i) => i).sort((a, b) => n.links[a].tanks.roll - n.links[b].tanks.roll || a - b);
+  let first = true;
+  const renderShipPlan_add = (i: number) => {
+    const made = renderShipTanks_ring(links[i], n.links[i].tanks, deviceWidth, renderShipPlan_side(links[i]), renderShipPlan_ringSets(links[i].segments));
+    if (!made) return;
+    const ring = { ...renderShipPlan_ring(links[i], made.set, made.onEdges), ...made };
+    const added = ring.set.length * ring.tanks.length;
+    if (!first && components + added > n.maxComponents) return;
+    links[i].tanks = ring;
+    components += added;
+    first = false;
+  };
+  for (const i of order) if (first || n.links[i].tanks.roll < n.tankChance) renderShipPlan_add(i);
+  for (const i of order) {
+    const { fins } = links[i];
+    if (!first || !fins) continue;
+    links[i].fins = null;
+    components -= fins.set.length * renderShipFins_count(fins.wings);
+    renderShipPlan_add(i);
+  }
+  return components - renderShipTanksCount_fit(links, n.tankLights, n.totalLights);
 }
 
 /** Length of one side of a link's polygon. */

@@ -2,11 +2,13 @@
 //
 // A cell's top is its ground, or the top of the tallest thing lying in it or reaching over it (a wide thing such as
 // the ship or a tree counts in every cell its footprint covers). Astronauts do not count: they move about. The camera
-// (renderCamera) stands on top of the cell it is in, so it never goes into the ground or a thing.
+// (renderCamera) rides on the ground alone (renderCells_ground, renderCells_groundBlocks); tops are for lightning.
 // In a cave (renderCells_setLayer(0)) a cell's top is the cave floor, its ceiling the cave's, and rock blocks the view.
 import * as THREE from 'three';
 import { renderCave_KIND } from './renderCave';
+import { renderIce_frozen } from './renderIce';
 import type { RenderShapesLook } from './renderShapes';
+import { renderKinds_size } from './renderKinds';
 import { renderShapes_build } from './renderShapes';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_cellDirection } from './renderTerrain';
@@ -35,6 +37,7 @@ let ground = new Float32Array(0);
 /** Top of each cell (ground, or the tallest thing over it). */
 let tops = new Float32Array(0);
 const buckets = new Map<string, number[]>();
+const surfacePoint = new THREE.Vector3();
 /** The caves: what lies under each cell (renderCave_KIND), floor and ceiling radii; empty when none. */
 let caveKind: Uint8Array = new Uint8Array(0);
 let caveFloor = new Float32Array(0);
@@ -47,12 +50,14 @@ let looks = new Map<string, RenderShapesLook>();
 /** The last list seen and what its lying things were (type, cell, height): tops are worked out again only when it changes. */
 let lastList: readonly RenderCellsThing[] | null = null;
 let lastKey = '';
+/** The season the ground's ice was last worked out for. */
+let season = NaN;
 
 /** A new planet (and its species' looks): cell directions, ground heights and the lookup grid. */
 export function renderCells_setWorld(input: RenderTerrainInput, shapeLooks: Map<string, RenderShapesLook>): void {
   world = input;
+  if (looks !== shapeLooks) typeSizes.clear(); // the same run: the same shapes
   looks = shapeLooks;
-  typeSizes.clear();
   lastList = null;
   lastKey = '';
   const count = input.ground.length;
@@ -79,6 +84,7 @@ export function renderCells_setWorld(input: RenderTerrainInput, shapeLooks: Map<
     }
   }
   layer = 1;
+  season = NaN;
   tops = ground.slice();
 }
 
@@ -103,7 +109,9 @@ export function renderCells_inCaveLayer(): boolean {
 
 /** Each frame: the drawn things. When the things lying in the world changed, works out every cell's top again. */
 export function renderCells_setThings(things: readonly RenderCellsThing[]): void {
-  if (!world || things === lastList) return;
+  if (!world) return;
+  renderCells_freeze(world);
+  if (things === lastList) return;
   lastList = things;
   const lying = things.filter((t) => t.holder === 0 && !t.spaceSystem && t.typeKey !== 'astronaut' && !(t.maxHealth > 0 && t.health === 0) && (t.layer === 0) === (layer === 0));
   const key = `${layer}:` + lying.map((t) => `${t.typeKey}@${t.cell},${t.z}`).join(';');
@@ -125,9 +133,24 @@ export function renderCells_setThings(things: readonly RenderCellsThing[]): void
   }
 }
 
+/** The season moved: where the sea is frozen its ice is the ground. */
+function renderCells_freeze(input: RenderTerrainInput): void {
+  const { ice } = input;
+  if (!ice || ice.season.value === season) return;
+  season = ice.season.value;
+  for (let c = 0; c < ground.length; c++) {
+    if (!ice.moving[c]) continue;
+    const now = input.radius + (renderIce_frozen(ice, c) ? ice.top : input.ground[c]) * input.zUnitSize;
+    if (Math.abs(ground[c] - now) < 1e-4) continue;
+    ground[c] = now;
+    lastKey = '';
+    lastList = null;
+  }
+}
+
 /** A type's shape measured once: top above its base and farthest reach sideways (world units). */
-function renderCells_typeSize(typeKey: string): { height: number; footprint: number } {
-  let size = typeSizes.get(typeKey);
+export function renderCells_typeSize(typeKey: string): { height: number; footprint: number } {
+  let size = renderKinds_size(typeKey) ?? typeSizes.get(typeKey);
   if (size) return size;
   const shape = renderShapes_build(typeKey, looks.get(typeKey));
   shape.updateMatrixWorld(true);
@@ -166,10 +189,30 @@ export function renderCells_ceiling(cell: number): number {
   return caveCeiling[cell];
 }
 
-/** True when cell `cell` hides a line of sight passing over it at `height` (± slack): above its top, under its ceiling, not in rock. */
-export function renderCells_blocks(cell: number, height: number, slack: number): boolean {
-  if (layer === 0 && cell >= 0 && !renderCells_inCave(cell)) return true;
-  return renderCells_top(cell) > height + slack || renderCells_ceiling(cell) < height - slack;
+/**
+ * The ground alone (no things) under a point, as one smooth surface through the cells around it: distance from the
+ * planet's center, or null with no ground near (rock, in a cave). Moving the point moves it without steps.
+ */
+export function renderCells_ground(point: THREE.Vector3): number | null {
+  if (!world) return null;
+  const heights = layer === 0 ? caveFloor : ground;
+  surfacePoint.copy(point).setLength(world.radius);
+  let sum = 0;
+  let total = 0;
+  renderCells_near(surfacePoint, BUCKET, (c, distance2) => {
+    if (layer === 0 && !renderCells_inCave(c)) return;
+    const share = 1 - distance2 / (BUCKET * BUCKET);
+    sum += share * share * heights[c];
+    total += share * share;
+  });
+  return total > 1e-6 ? sum / total : null;
+}
+
+/** True when the ground at `cell` hides a line of sight passing over it at `height` (± slack): a cliff, or a cave's floor, ceiling and rock. */
+export function renderCells_groundBlocks(cell: number, height: number, slack: number): boolean {
+  if (cell < 0) return false;
+  if (layer === 0 && !renderCells_inCave(cell)) return true;
+  return (layer === 0 ? caveFloor : ground)[cell] > height + slack || renderCells_ceiling(cell) < height - slack;
 }
 
 /** Open cave or a hole (the camera may be there when in a cave). */
@@ -179,7 +222,7 @@ function renderCells_inCave(cell: number): boolean {
 }
 
 /** Calls `visit` for each cell within `reach` (world units, along the surface roughly) of `center`. */
-function renderCells_near(center: THREE.Vector3, reach: number, visit: (cell: number) => void): void {
+function renderCells_near(center: THREE.Vector3, reach: number, visit: (cell: number, distance2: number) => void): void {
   if (!world) return;
   const r = world.radius;
   const span = Math.ceil(reach / BUCKET);
@@ -196,7 +239,8 @@ function renderCells_near(center: THREE.Vector3, reach: number, visit: (cell: nu
           const dx = directions[c * 3] * r - center.x;
           const dy = directions[c * 3 + 1] * r - center.y;
           const dz = directions[c * 3 + 2] * r - center.z;
-          if (dx * dx + dy * dy + dz * dz <= reach2) visit(c);
+          const distance2 = dx * dx + dy * dy + dz * dz;
+          if (distance2 <= reach2) visit(c, distance2);
         }
       }
     }

@@ -1,0 +1,52 @@
+{
+  "tempo": { "bpm": [55, 95], "glide": 4, "swingPercent": 33 },
+  "melody": { "octave": 4, "octaves": 2, "runChance": 37, "sameWay": 85, "chordPull": 60, "offbeatPush": 25, "up": 50, "steps": [100, 100, 100, 100, 100, 100, 100, 100] },
+  "chords": { "octave": 2, "upperOctave": 1, "third": 80, "fifth": 80, "early": 80, "every": 1, "calmRoots": [5, 1, 2, 3, 3, 3, 1], "tenseRoots": [1, 3, 2, 3, 3, 2, 4] },
+  "bass": { "octave": 2, "steps": [0, 10, 25, 55, 70, 25, 40, 55], "root": 40, "third": 15, "fifth": 30, "eighth": 15, "rootVolume": 90, "lineVolume": 70 },
+  "ostinato": { "sixteenths": 60, "beats": [2, 4], "octave": 4, "volume": 60, "lengthMs": 140, "root": 40, "third": 20, "fifth": 25, "eighth": 15 },
+  "phrase": { "bars": [2, 4, 4], "maxBars": 8, "tiredPercent": 60, "keySteps": [2, 5, 7] },
+  "memory": { "minNotes": 4, "ordinary": 15, "recentMax": 3, "momentMax": 8, "fade": 1, "fadeEvery": 4, "momentFloor": 40, "again": 10, "homeKey": 60 },
+  "moments": { "landing": 70, "discovery": 60, "danger": 50, "reunion": 80, "death": 100 },
+  "variations": { "shift": 30, "ornament": 20, "thin": 15, "invert": 10, "backwards": 5, "slow": 10, "reharmonize": 10 },
+  "modes": {
+    "phrygian": { "scale": [0, 1, 3, 5, 7, 8, 10], "tune": [0, 3, 5, 7, 10] },
+    "minor": { "scale": [0, 2, 3, 5, 7, 8, 10], "tune": [0, 3, 5, 7, 10] },
+    "dorian": { "scale": [0, 2, 3, 5, 7, 9, 10], "tune": [0, 3, 5, 7, 10] },
+    "mixolydian": { "scale": [0, 2, 4, 5, 7, 9, 10], "tune": [0, 2, 4, 7, 9] },
+    "major": { "scale": [0, 2, 4, 5, 7, 9, 11], "tune": [0, 2, 4, 7, 9] },
+    "lydian": { "scale": [0, 2, 4, 6, 7, 9, 11], "tune": [0, 2, 4, 7, 9] }
+  },
+  "instruments": {
+    "strings": { "melodyOctave": 0, "chordOctave": 0, "chordNotes": 4, "melodyVolume": 80, "chordVolume": 55, "bassVolume": 65, "rings": false },
+    "piano": { "melodyOctave": 0, "chordOctave": 0, "chordNotes": 4, "melodyVolume": 100, "chordVolume": 75, "bassVolume": 85, "rings": true },
+    "synth": { "melodyOctave": -1, "chordOctave": 0, "chordNotes": 1, "melodyVolume": 70, "chordVolume": 75, "bassVolume": 75, "rings": false }
+  },
+  "drums": { "beat": [], "hatFrom": 10, "kickFrom": 25, "rimFrom": 40, "crashFrom": 60, "extraKick": 33, "crashChance": 35, "hatVolume": [10, 35], "kickVolume": 90, "rimVolume": 60, "crashVolume": 20 },
+  "scenes": {
+    "hurt": {
+      "keyShift": 6,
+      "params": { "tempo": 95, "swing": 0, "syncopation": 50, "density": 100, "smoothness": 100, "novelty": 100, "repetition": 0, "recall": 0, "brightness": 0, "tension": 0, "modulation": 0, "drums": 70, "bass": 100, "ostinato": 100 },
+      "rules": {
+        "melody": { "octaves": 1, "up": 0, "steps": [0, 0, 0, 0, 120, 120, 0, 0] },
+        "chords": { "calmRoots": [1, 4, 0, 0, 0, 0, 1] },
+        "bass": { "steps": [100, 100, 100, 100, 100, 100, 100, 100], "root": 100, "third": 0, "fifth": 0, "eighth": 0 },
+        "ostinato": { "sixteenths": 100, "beats": [4, 4] },
+        "drums": { "beat": [100, 80, 0, 0, 100, 80, 0, 0] },
+        "phrase": { "bars": [2] }
+      }
+    },
+    "over": {
+      "keyShift": 5,
+      "params": { "tempo": 0, "swing": 0, "syncopation": 50, "volume": 65, "density": 100, "smoothness": 60, "novelty": 10, "repetition": 0, "recall": 100, "variation": 100, "brightness": 20, "tension": 0, "modulation": 0, "drums": 0, "bass": 0, "ostinato": 0 },
+      "rules": {
+        "melody": { "up": 15, "steps": [100, 0, 0, 0, 60, 0, 0, 0] },
+        "chords": { "every": 2, "upperOctave": 2, "third": 0, "fifth": 100, "calmRoots": [2, 0, 0, 4, 0, 4, 0] },
+        "variations": { "shift": 0, "ornament": 0, "thin": 0, "invert": 0, "backwards": 0, "slow": 100, "reharmonize": 0 },
+        "phrase": { "bars": [4] }
+      }
+    }
+  },
+  "change": { "from": 40, "downSteps": 8, "upSteps": 8 },
+  "reverb": { "amount": 70, "lengthMs": 1200, "takeOffMs": 4000, "landingMs": 3000, "caveMs": 1500, "sends": { "melody": 100, "chord": 100, "ostinato": 40, "bass": 0, "drum": 40, "kick": 0 } },
+  "duck": { "voiceFrom": 6, "most": 80, "downMs": 120, "holdMs": 700, "upMs": 900 }
+}

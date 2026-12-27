@@ -47,12 +47,6 @@ export function gameCave_drySurface(state: GameState, cell: number): boolean {
   return !!state.cave && state.cave.dry[cell] === 1;
 }
 
-/** Radiation where a thing is: the rock over a cave stops it; under the open sky (a hole too) it is the planet's. */
-export function gameCave_radiation(state: GameState, thing: GameStateThing): number {
-  const layer = thing.holder === 0 ? thing.layer : gameCave_carrierLayer(state, thing);
-  return layer === gameCave_LAYER && state.cave?.kind[thing.cell] === worldCave_KIND.open ? 0 : state.planet.radiation;
-}
-
 /** The layer a held thing lands on when put down: its holder's (or whatever carries the holder): the surface or a cave. */
 export function gameCave_carrierLayer(state: GameState, thing: GameStateThing): number {
   let carrier = state.things.get(thing.holder);
@@ -75,10 +69,10 @@ export function gameCave_zone(state: GameState, thing: GameStateThing): WorldBod
   const size = state.system.bodies[planet.bodyIndex]?.size ?? 0;
   if (own) {
     const center = own.center ?? -1;
-    const temperature = own.temperature + (game && sky && center >= 0 ? worldBodyClimate_caveDelta(game.values, size, center, sky) : 0);
+    const temperature = own.temperature + (game && sky && center >= 0 ? worldBodyClimate_caveDelta(game.climate, size, center, sky) : 0);
     return { ...own, temperature, breathable: worldBodyGame_breathable(own.ambient, temperature) };
   }
   const ambient = planet.air as WorldBodyGameAmbient;
-  const temperature = (planet.temperatures[thing.cell] ?? planet.temperature) + (game && sky ? worldBodyClimate_delta(game.values, size, thing.cell, sky) : 0);
+  const temperature = (planet.temperatures[thing.cell] ?? planet.temperature) + (game && sky ? worldBodyClimate_delta(game.climate, size, thing.cell, sky) : 0);
   return { ambient, breathable: worldBodyGame_breathable(ambient, temperature), temperature };
 }

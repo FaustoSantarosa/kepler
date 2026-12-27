@@ -1,0 +1,39 @@
+{
+  "time": { "stepTicks": 40, "minutes": 1000, "frames": 1000, "temperatureEvery": 5 },
+  "climate": { "yearly": 800, "most": 40 },
+  "ice": { "out": 4, "drown": 30 },
+  "scores": { "air": 255, "sea": 255, "cave": 63, "margin": 55 },
+  "airs": { "harms": 30, "good": 30, "borne": 60 },
+  "web": {
+    "animals": [2, 3],
+    "webs": [1, 3],
+    "species": 8,
+    "leastCells": 200,
+    "gasWaste": 60,
+    "liquidWaste": 50,
+    "solidWaste": 60,
+    "twinPlant": 65,
+    "twinAnimal": 12,
+    "loop": 20
+  },
+  "start": { "rootedPercent": 15, "rootedMost": 700, "animalPercent": 14, "least": 35, "rocks": 100 },
+  "body": { "rooted": [1, 2], "animal": [3, 4], "growth": 180, "waste": [1, 2], "digest": [4, 10] },
+  "habitat": { "plant": [18, 30], "cold": 30, "apart": 4, "span": 75, "wider": [0, 8], "steady": 50 },
+  "vary": { "degrees": 10, "rare": 10, "cost": 25, "least": 10 },
+  "rooted": { "gap": 1, "every": 4, "reach": 2, "runner": 1, "spread": 3, "far": 20, "tries": 5, "pull": 20, "energy": 100, "hardy": 200, "choke": 1, "life": [250, 500] },
+  "animal": { "energy": 900, "perUnit": 240, "hungry": 70, "crowd": 6, "life": [600, 1200], "older": 40, "sight": [3, 4, 5], "catch": 25, "young": 20, "digestion": 20, "passing": [5, 22], "dig": 20, "hide": 80, "refuge": 60, "drowsy": 50, "hibernate": [60, 900], "slow": 3, "choke": 3 },
+  "breed": { "energy": 65, "adult": 15, "ease": 25, "hatch": 30, "late": 65, "partner": 50, "alone": 40, "belly": 16, "few": [1, 2], "many": [2, 4], "care": 45, "gift": 10, "born": 60, "eggCost": 35, "birthCost": 40, "egg": [15, 60], "fruit": [10, 40], "fruiting": 60, "eggLife": 3600, "sleepers": [20, 60], "eggSeen": 15 },
+  "folk": {
+    "hunt": [0, 5, 15], "clothes": [0, 3, 8], "dome": 200, "fields": [0, 35, 60], "domeEvery": 60, "domeMost": 40, "digest": 12, "bears": 20, "room": 40,
+    "human": { "units": 3, "stomach": 1500, "life": [4000, 6000], "middle": 18 },
+    "alien": { "units": 4, "stomach": 1500, "life": [1500, 2500] },
+    "robot": { "units": 8, "stomach": 900, "life": [5000, 20000] }
+  },
+  "strike": { "chill": 25, "years": 3 },
+  "pack": { "size": 5, "far": 10, "help": 30, "herd": 12, "herdMost": 60, "stand": 2, "brave": 40, "hit": 20 },
+  "mind": { "flee": 70, "comfort": 40, "eat": 45, "breed": 60, "pack": 25, "wander": 10, "ashore": 30, "nest": 24, "near": 18, "fear": -3, "friend": 3, "dare": 50, "gregarity": [0, 7] },
+  "allow": {
+    "flee": [1, 1, 1], "stand": [1, 1, 1], "comfort": [1, 1, 1], "eat": [1, 1, 1], "hunt": [1, 1, 1], "join": [1, 1, 1], "breed": [1, 1, 1], "court": [1, 1, 1], "answer": [1, 1, 1],
+    "ashore": [1, 1, 1], "nest": [1, 1, 1], "friend": [1, 1, 1], "pack": [1, 1, 1], "kin": [1, 1, 1], "feed": [1, 1, 1], "hibernate": [1, 1, 1], "outsiders": [1, 1, 0], "tools": [0, 0, 1]
+  }
+}

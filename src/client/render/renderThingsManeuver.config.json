@@ -1,0 +1,22 @@
+{
+  "kind": "shipManeuverGas",
+  "roll": {
+    "coneDegrees": 6,
+    "strength": 1
+  },
+  "back": {
+    "coneDegrees": 18,
+    "tiltOutDegrees": 15,
+    "strength": 1
+  },
+  "forward": {
+    "coneDegrees": 18,
+    "tiltOutDegrees": 15,
+    "strength": 1
+  },
+  "turn": {
+    "coneDegrees": 6,
+    "singleRingTiltDegrees": 35,
+    "strength": 1
+  }
+}

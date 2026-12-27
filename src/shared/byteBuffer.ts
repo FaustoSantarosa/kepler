@@ -64,6 +64,20 @@ export function byteBuffer_readString(r: ByteBufferReader): string {
   return new TextDecoder().decode(slice);
 }
 
+export function byteBuffer_writeBytes(w: ByteBufferWriter, bytes: Uint8Array): void {
+  byteBuffer_writeUint(w, bytes.length);
+  for (const byte of bytes) byteBuffer_push(w, byte);
+}
+
+/** A copy, free of the message it came in. */
+export function byteBuffer_readBytes(r: ByteBufferReader): Uint8Array {
+  const length = byteBuffer_readUint(r);
+  if (r.offset + length > r.bytes.length) throw new Error('byteBuffer: read past the end');
+  const bytes = r.bytes.slice(r.offset, r.offset + length);
+  r.offset += length;
+  return bytes;
+}
+
 /** The written bytes (a copy-free view). */
 export function byteBuffer_done(w: ByteBufferWriter): Uint8Array {
   return w.bytes.subarray(0, w.length);

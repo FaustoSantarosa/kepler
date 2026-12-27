@@ -1,8 +1,10 @@
 // @file The planet's ground drawn from the grid: one vertex per cell, the icosphere's triangles (holes cut out), colors
 // per material and height; the caves under it (renderCave); its sea (renderLiquid's shader over the whole sphere) and cloud shell.
 import * as THREE from 'three';
-import { renderCaveMask_build, renderCaveMask_clear } from './renderCaveMask';
+import { renderCaveMask_build } from './renderCaveMask';
 import { renderCave_build, renderCave_seaTriangles, renderCave_surfaceTriangles } from './renderCave';
+import { renderRelief_apply } from './renderRelief';
+import { type RenderIceInput, renderIce_onSea, renderIce_sheet } from './renderIce';
 import { renderLiquid_PRESETS, renderLiquid_seaGeometry, renderLiquid_seaMaterial } from './renderLiquid';
 
 /**
@@ -29,14 +31,18 @@ export interface RenderTerrainInput {
   tideReach?: number;
   /** How strongly the sea's liquid answers the tide (worldTide_response / 100; default 1). */
   tideResponse?: number;
+  /** The ice that comes and goes over the sea; missing = none. */
+  ice?: RenderIceInput;
   /** Ceiling layers above (cloud tops), drawn as a faint shell; null = none. */
   cloudLevel: number | null;
   /** Optional per cell [r, g, b, amount 0..1]: a color mixed into the ground (grass over it). */
   tint?: Float32Array;
   /** The caves under the ground (z units; renderCave_KIND per cell); missing = none. */
   cave?: RenderTerrainCave;
-  /** Seen from space only (another planet or moon, renderBodies): no rock mask, which belongs to the planet stood on. */
+  /** Seen from space only (another planet or moon, renderBodies): no rock mask and no relief, which belong to the planet stood on. */
   far?: boolean;
+  /** The caves come later (renderTerrain_addCaves, on approach): until then the ground is drawn without holes. */
+  cavesLater?: boolean;
 }
 
 export interface RenderTerrainCave {
@@ -75,11 +81,12 @@ export function renderTerrain_build(input: RenderTerrainInput): THREE.Group {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geometry.setIndex(new THREE.BufferAttribute(renderCave_surfaceTriangles(input.triangles, input.cave?.kind), 1));
+  geometry.setIndex(new THREE.BufferAttribute(input.cavesLater ? input.triangles : renderCave_surfaceTriangles(input.triangles, input.cave?.kind), 1));
   geometry.computeVertexNormals();
   const ground = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
   ground.castShadow = true; // hills shade valleys, and the planet itself makes night
   ground.receiveShadow = true;
+  if (!input.far) renderRelief_apply(ground);
   group.add(ground);
 
   if (input.seaLevel !== null) {
@@ -97,9 +104,12 @@ export function renderTerrain_build(input: RenderTerrainInput): THREE.Group {
     (sea.material as THREE.ShaderMaterial).uniforms.uTideResponse.value = input.tideResponse ?? 1;
     sea.renderOrder = 2;
     group.add(sea);
+    if (input.ice) {
+      renderIce_onSea(sea, input.ice);
+      group.add(renderIce_sheet(input, input.ice, directions));
+    }
   }
-  if (!input.far) renderCaveMask_clear();
-  if (input.cave) group.add(renderTerrain_caves(input, input.cave));
+  if (input.cave && !input.cavesLater) group.add(renderTerrain_caves(input, input.cave));
   if (input.cloudLevel !== null) {
     const clouds = new THREE.Mesh(
       new THREE.IcosahedronGeometry(input.radius + input.cloudLevel * input.zUnitSize, 3),
@@ -110,8 +120,18 @@ export function renderTerrain_build(input: RenderTerrainInput): THREE.Group {
   return group;
 }
 
+/** The caves of a planet built with `cavesLater`: its ground's holes cut, floors, ceilings and liquids under it. */
+export function renderTerrain_addCaves(group: THREE.Group, input: RenderTerrainInput): void {
+  if (!input.cave) return;
+  const ground = (group.children[0] as THREE.Mesh).geometry; // renderTerrain_build adds it first
+  ground.dispose(); // sent to the graphics card again with the holes
+  ground.setIndex(new THREE.BufferAttribute(renderCave_surfaceTriangles(input.triangles, input.cave.kind), 1));
+  ground.computeVertexNormals();
+  group.add(renderTerrain_caves(input, input.cave));
+}
+
 /** The caves under the ground, in the surface's frame (renderCave), colored as the planet's rock. */
-function renderTerrain_caves(input: RenderTerrainInput, cave: RenderTerrainCave): THREE.Group {
+export function renderTerrain_caves(input: RenderTerrainInput, cave: RenderTerrainCave): THREE.Group {
   const n = input.ground.length;
   const directions = new Float32Array(n * 3);
   const floor = new Float32Array(n);
@@ -132,7 +152,9 @@ function renderTerrain_caves(input: RenderTerrainInput, cave: RenderTerrainCave)
     floorColor: rock, ceilingColor: new THREE.Color(rock).multiplyScalar(0.8).getHex(),
     dark: true,
   });
-  if (!input.far) caves.add(renderCaveMask_build(directions, input.triangles, cave.kind, surface, floor, ceiling));
+  if (input.far) return caves;
+  for (const name of ['caveFloor', 'caveCeiling']) renderRelief_apply(caves.getObjectByName(name) as THREE.Mesh);
+  caves.add(renderCaveMask_build(directions, input.triangles, cave.kind, surface, floor, ceiling));
   return caves;
 }
 

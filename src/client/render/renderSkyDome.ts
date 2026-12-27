@@ -9,6 +9,15 @@ import * as THREE from 'three';
 const RADIUS = 1000;
 /** Far bodies (moons, planets) blend into the sky color by up to this share where the sky is bright: a day moon looks faint. */
 const BODY_WASH = 0.55;
+/** GLSL after renderSkyDome_GLSL: a far thing's own color washed into the bright sky behind it (`dir`: unit, from the eye). */
+export const renderSkyDome_WASH_GLSL = /* glsl */ `
+vec3 renderSkyDome_wash(vec3 color, vec3 dir) {
+  return mix(color, renderSkyDome_color(dir), ${BODY_WASH.toFixed(3)} * smoothstep(0.1, 0.5, renderSkyDome_brightness(dir)) * uSkyOn);
+}
+`;
+
+/** Space behind the stars: the background color there, and what the dome fades to on the way up. */
+export const renderSkyDome_SPACE = new THREE.Color(0x02030a);
 
 /** Shared by the dome and the stars (same objects, so one update reaches both). */
 export const renderSkyDome_uniforms = {
@@ -93,15 +102,17 @@ const VERTEX = /* glsl */ `
 varying vec3 vDir;
 void main() {
   vDir = position;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // At the far end of the depth range: behind everything drawn, however far.
+  gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww;
 }
 `;
 
 const FRAGMENT = /* glsl */ `
 ${renderSkyDome_GLSL}
+uniform vec3 uSkySpace;
 varying vec3 vDir;
 void main() {
-  gl_FragColor = vec4(renderSkyDome_color(normalize(vDir)) * uSkyOn, 1.0);
+  gl_FragColor = vec4(mix(uSkySpace, renderSkyDome_color(normalize(vDir)), uSkyOn), 1.0);
   #include <colorspace_fragment>
 }
 `;
@@ -110,18 +121,17 @@ export function renderSkyDome_create(): THREE.Mesh {
   const material = new THREE.ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
-    uniforms: renderSkyDome_uniforms,
+    uniforms: { ...renderSkyDome_uniforms, uSkySpace: { value: renderSkyDome_SPACE } },
     side: THREE.BackSide,
-    depthTest: false,
     depthWrite: false,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 48, 24), material);
-  dome.renderOrder = -1000;
+  dome.renderOrder = 1000; // after every solid thing: only the sky really seen is shaded (see-through things come later still)
   dome.frustumCulled = false;
   return dome;
 }
 
-/** Each frame: follow the eye, set the sky's light. `space` 0 on the ground … 1 in space: the sky fades to black, then hides (every star). */
+/** Each frame: follow the eye, set the sky's light. `space` 0 on the ground … 1 in space: the sky fades to the space color, then hides (every star). */
 export function renderSkyDome_update(
   dome: THREE.Mesh, eye: THREE.Vector3, up: THREE.Vector3, sunDir: THREE.Vector3, daylight: number,
   dayColor: THREE.Color, middleColor: THREE.Color, nightColor: THREE.Color, sunColor: THREE.Color, space: number,
@@ -143,6 +153,43 @@ export function renderSkyDome_update(
 export function renderSkyDome_setHaze(haze: number): void {
   renderSkyDome_uniforms.uSkyHaze.value = haze;
 }
+
+/**
+ * A far body drawn as it is (renderBodies on the ground: ground, sea, air, clouds, each its own material) blends into a
+ * bright sky through one see-through ball round it, the sky's own color at that spot on top by the same share as
+ * renderSkyDome_fadeBody. `radius`: past its air and clouds.
+ */
+export function renderSkyDome_veil(radius: number): THREE.Mesh {
+  const material = new THREE.ShaderMaterial({
+    vertexShader: VEIL_VERTEX,
+    fragmentShader: VEIL_FRAGMENT,
+    uniforms: renderSkyDome_uniforms,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+  });
+  const veil = new THREE.Mesh(new THREE.IcosahedronGeometry(radius, 3), material);
+  veil.renderOrder = 990; // after the body's sea, air and clouds
+  return veil;
+}
+
+const VEIL_VERTEX = /* glsl */ `
+varying vec3 vSkyDir;
+void main() {
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vSkyDir = world.xyz - cameraPosition;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`;
+
+const VEIL_FRAGMENT = /* glsl */ `
+${renderSkyDome_GLSL}
+varying vec3 vSkyDir;
+void main() {
+  vec3 skyDir = normalize(vSkyDir);
+  float wash = ${BODY_WASH.toFixed(3)} * smoothstep(0.1, 0.5, renderSkyDome_brightness(skyDir)) * uSkyOn;
+  gl_FragColor = vec4(renderSkyDome_color(skyDir), wash);
+  #include <colorspace_fragment>
+}`;
 
 /**
  * Makes a far body's material (moon, planet; not the star) fade into the sky where the sky is bright, as air in

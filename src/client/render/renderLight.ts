@@ -42,6 +42,30 @@ export function renderLight_solidCaster(materials: THREE.Material | THREE.Materi
   for (const m of Array.isArray(materials) ? materials : [materials]) if (m.side === THREE.FrontSide) m.shadowSide = THREE.FrontSide;
 }
 
+/** At night the sun's shadows are redrawn this often only (seconds). */
+const NIGHT_SHADOW_SECONDS = 0.15;
+let sinceShadow = Infinity;
+
+/**
+ * Each frame: the sun's shadow map: 2048² or, not `fine`, 1024²; redrawn every frame by day, a few times a second at
+ * `night` (the sun is all but off there: no one sees the difference, and its shadows cost as much as by day).
+ */
+export function renderLight_sunShadow(sun: THREE.DirectionalLight, fine: boolean, night: boolean, dt: number): void {
+  const shadow = sun.shadow;
+  const size = fine ? 2048 : 1024;
+  sinceShadow += dt;
+  if (shadow.mapSize.x !== size) {
+    shadow.mapSize.set(size, size);
+    shadow.map?.dispose();
+    shadow.map = null; // made again at the new size
+    sinceShadow = Infinity;
+  }
+  shadow.autoUpdate = !night;
+  if (!night || sinceShadow < NIGHT_SHADOW_SECONDS) return;
+  shadow.needsUpdate = true;
+  sinceShadow = 0;
+}
+
 /** Places the sun far up its direction from `focus` and sizes its shadow box. */
 export function renderLight_aim(rig: RenderLightRig, sunDir: THREE.Vector3, focus: THREE.Vector3, halfSize: number): void {
   const shadowCamera = rig.sun.shadow.camera;

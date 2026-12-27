@@ -1,46 +1,60 @@
 // @file The renderer's whole contract: set up, set the planet scene, draw a frame (things, follow camera, sky). Plain data in.
 //
 // Nothing outside this folder sees Three.js (decision 0006), so a different renderer only has to replace this folder.
+import { renderViewport_watch } from './renderViewport';
 import * as THREE from 'three';
-import type { RenderActorAction } from './renderActor';
-import { renderLight_aim, renderLight_create } from './renderLight';
+import { renderLight_aim, renderLight_create, renderLight_sunShadow } from './renderLight';
+import { renderLiquidPlain_set } from './renderLiquidPlain';
 import { renderSkyLight_NIGHT, renderSkyLight_update } from './renderSkyLight';
-import type { RenderSwarmsSwarm } from './renderSwarms';
-import { renderSwarms_init, renderSwarms_update } from './renderSwarms';
-import type { RenderBubblesBubble } from './renderBubbles';
-import { renderBubbles_init, renderBubbles_update } from './renderBubbles';
+import { type RenderSwarmsNow, renderSwarms_init, renderSwarms_update } from './renderSwarms';
+import { type RenderBubblesBubble, renderBubbles_init, renderBubbles_update } from './renderBubbles';
 import { type RenderCloudsLook, renderClouds_setLight } from './renderClouds';
 import { type RenderWeatherFrame, renderWeather_build, renderWeather_update } from './renderWeather';
+import { renderWeatherWind_update } from './renderWeatherWind';
+import { renderWorldFallLight_set } from './renderWorldFallLight';
 import { renderGlare_update } from './renderGlare';
+import { renderLog_attach } from './renderLog';
+import { type RenderFlareNow, renderFlare_init, renderFlare_update } from './renderFlare';
 import { renderGas_init, renderGas_update } from './renderGas';
-import { renderResolution_adapt, renderResolution_pixelRatio, renderResolution_scale } from './renderResolution';
-import { renderStarTrails_strength, renderStarTrails_update } from './renderStarTrails';
+import { renderQuality_antialias, renderQuality_frame, renderQuality_on } from './renderQuality';
+import { renderStarTrails_update } from './renderStarTrails';
 import { type RenderAssetsCast, renderAssets_set } from './renderAssets';
 import { renderStars_create, renderStars_setSeed, renderStars_update } from './renderStars';
+import { renderWaitingRoom_init } from './renderWaitingRoom';
+import { type RenderKindsKind, renderKinds_set } from './renderKinds';
+import { renderRobotCraft_update } from './renderRobotCraft';
 import { renderSkyDome_create, renderSkyDome_setHaze } from './renderSkyDome';
-import type { RenderGrassField } from './renderGrass';
-import { renderGrass_field, renderGrass_groundTint, renderGrass_shadows } from './renderGrass';
+import { type RenderGrassField, renderGrass_shadows } from './renderGrass';
+import { renderPlanet_enter, renderPlanet_free } from './renderPlanet';
+import { renderStock_holder, renderStock_run } from './renderStock';
+import { renderWarm_isPlacing, renderWarm_start } from './renderWarm';
+import { renderBiotaView_frame, renderBiotaView_setWorld } from './renderBiotaView';
 import { renderGrassWind_set, renderGrassWind_tick } from './renderGrassWind';
 import type { RenderShapesLook } from './renderShapes';
-import { renderTerrain_build } from './renderTerrain';
 import { renderLiquid_setTide, renderLiquid_tick } from './renderLiquid';
+import type { RenderLitterPile } from './renderLitter';
+import { renderContour_draw } from './renderContour';
 import { renderCells_setThings, renderCells_setWorld } from './renderCells';
 import { type RenderCaveViewWorld, renderCaveView_mask, renderCaveView_open, renderCaveView_setWorld, renderCaveView_viewer } from './renderCaveView';
-import { renderCamera_follow, renderCamera_setSpace, renderCamera_spaceShare, renderCamera_space, renderCamera_worldPose } from './renderCamera';
+import { renderCamera_setSpace, renderCamera_spaceShare, renderCamera_worldPose } from './renderCamera';
+import { renderWorldCamera_init, renderWorldCamera_place, renderWorldCamera_speaker, renderWorldCamera_top } from './renderWorldCamera';
 import { type RenderMarkersAim, type RenderMarkersBody, renderMarkers_init, renderMarkers_update } from './renderMarkers';
-import { type RenderBodiesAir, type RenderBodiesScene, type RenderBodiesThing, renderBodies_begin, renderBodies_place, renderBodies_set, renderBodies_setPlanetAir, renderBodies_spheres, renderBodies_withoutBiota } from './renderBodies';
-import { type RenderOrbitsInput, renderOrbits_center, renderOrbits_ship, renderOrbits_sky, renderOrbits_skyTurn, renderOrbits_tick, renderOrbits_turn } from './renderOrbits';
-import type { RenderThingsThing } from './renderThings';
-import { renderThings_get, renderThings_init, renderThings_play, renderThings_setFirstNeighbors, renderThings_setLooks, renderThings_update } from './renderThings';
+import { type RenderBodiesScene, type RenderBodiesThing, renderBodies_begin, renderBodies_setPlanetAir, renderBodies_place, renderBodies_placeSky, renderBodies_set, renderBodies_spheres, renderBodies_withoutBiota } from './renderBodies';
+import { type RenderOrbitsInput, type RenderOrbitsWarp, renderOrbits_center, renderOrbits_ship, renderOrbits_sky, renderOrbits_skyTurn, renderOrbits_tick, renderOrbits_turn, renderOrbits_warp } from './renderOrbits';
+import { type RenderThingsAction, type RenderThingsThing, renderThings_get, renderThings_init, renderThings_pack, renderThings_play, renderThings_setLooks, renderThings_update } from './renderThings';
+import { renderThingsPlace_setFirstNeighbors } from './renderThingsPlace';
 
 /** [x, y, z] */
 export type RenderWorldVec3 = [number, number, number];
 
 /** The planet: given when a flight starts (or the crew lands somewhere else). */
 export interface RenderWorldScene extends RenderCaveViewWorld {
+  /** "run/body": what is built for this CB is kept for the run (renderStock); missing (labs) = nothing kept. */
+  key?: string;
   firstNeighbor: Int32Array;
   /** The planet's grass kinds and tufts per cell; missing = no grass. */
   grass?: RenderGrassField;
+  kinds?: RenderKindsKind[]; // what the CB's rocks, trees, fruit… look like (renderKinds)
   /** Sky color at full day (from the atmosphere). */
   skyColor: number;
   /** The sky's middle band at full day (per atmosphere); default the sky color. */
@@ -56,15 +70,14 @@ export interface RenderWorldScene extends RenderCaveViewWorld {
   starSeed?: number;
   cast?: RenderAssetsCast; // the run's models from the story: the crew's, other missions' variations, aliens' (decisions 0025, 0026)
   /** The planet's atmosphere sphere (seen from space); null or missing = no air. */
-  air?: RenderBodiesAir | null;
+  air?: RenderBodiesScene['air'];
 }
 
 export type RenderWorldBodyScene = RenderBodiesScene;
-
 /** An action that just happened: plays its animation once on that thing. */
 export interface RenderWorldAction {
   thingId: number;
-  action: RenderActorAction;
+  action: RenderThingsAction;
   /** Direction of the action from the facing (radians, + = left); used by bump. */
   angle?: number;
 }
@@ -77,19 +90,20 @@ export interface RenderWorldSky {
 }
 
 export interface RenderWorldFrame {
-  things: readonly RenderBodiesThing[];
+  things: readonly RenderBodiesThing[]; litter?: readonly RenderLitterPile[]; // litter: matter, seeds, spores on the ground (the same list until it changes)
   /** Thing id the camera follows (0 = show the whole planet). */
-  followId: number;
+  followId: number; talkId?: number; // talkId: whom it is in a conversation with (renderCameraTalk)
+  shipId?: number; boarding?: boolean; // boarding: the player is climbing into it (renderCameraDoor); shipId: the ship whose open door shines, and the start's camera stands in front of (gameViewDoor_lit)
+  start?: boolean; // the flight just began: the camera stands in front of the ship until this ends
   /** The game tick the things are from; the sky and the flying ship are drawn between it and the next. */
   tick?: number;
+  gameTick?: number; // the game's own (`tick` is the sky's, still in part of a warp): the flying ship's glide; default `tick`
   /** The solar system (sun, bodies, the planet's spin); null = a fixed sun, no bodies. */
   orbits?: RenderOrbitsInput | null;
   /** With no followed thing: where the camera looks from (radians, world units). Default: front, 4 radii away. */
   overview?: { yaw: number; pitch: number; distance: number };
-  /** NPC speech shown above things. */
-  bubbles?: readonly RenderBubblesBubble[];
-  /** Actions since the last frame (each plays its animation once). */
-  actions?: readonly RenderWorldAction[];
+  bubbles?: readonly RenderBubblesBubble[]; // NPC speech shown above things
+  actions?: readonly RenderWorldAction[]; // since the last frame (each plays its animation once)
   /**
    * Space view (flying aboard the ship): black sky, far bodies at true scale with warp aim contours, the ship's heading line,
    * camera behind the ship's nose. Everything is drawn in the planet's frame at `frameTick` (take-off), which does not
@@ -99,57 +113,47 @@ export interface RenderWorldFrame {
   frameTick?: number;
   /** Tide pullers (worldTide, up to 4): direction to each in the planet's frame, bulge height in world units. */
   tide?: readonly { dir: [number, number, number]; height: number }[];
-  /** Insect swarms now (their middles; the renderer makes them dance). */
-  swarms?: readonly RenderSwarmsSwarm[];
+  swarms?: RenderSwarmsNow | null; // the planet's insect swarms now (their middles; the graphics card makes them dance)
+  marked?: readonly number[]; // things J and K would act on: a white contour, depth tested (renderContour)
+  flares?: readonly RenderFlareNow[] | null; // the emergency flares in the air (renderFlare)
   /** The weather now (clouds between two steps, the wind at the viewer); missing = no clouds, grass turns round. */
   weather?: RenderWeatherFrame | null;
-  /** Space view: ticks into a warp (1 = just pressed … 120; 0 = none): the camera's field of view narrows, then eases back. */
-  warp?: number;
-  /** Space view: the body whose gravity holds the ship (-1/missing none): the camera faces it, its biota show (renderBodies). */
+  /** Space view: the warp under way (null/missing = none): the view narrows by its distance and looks at its body (renderCameraWarp). */
+  warp?: RenderOrbitsWarp | null;
+  /** Space view: the body whose gravity holds the ship (-1/missing none): the camera faces it. */
   pullBody?: number;
-  /** Space view: star trails in a warp (renderStarTrails). */
-  starTrails?: boolean;
+  starTrails?: boolean; // space view: star trails in a warp (renderStarTrails)
   /** Space view, not warping: the warp's aim (renderMarkers): tangent of the disc's angle, targeted body index (-1 none), J would warp. */
   aim?: RenderMarkersAim | null;
-  /** Space view: each other planet's and moon's clouds now (by system index; missing = clear). */
+  /** Each other planet's and moon's clouds now (by system index; missing = clear), in space and in the sky seen from the ground. */
   bodyWeather?: ReadonlyMap<number, RenderWeatherFrame | null>;
 }
 
 export type RenderWorldThing = RenderThingsThing;
-
-let renderer: THREE.WebGLRenderer;
-let scene: THREE.Scene;
-let camera: THREE.PerspectiveCamera;
-let sun: THREE.DirectionalLight;
-let ambient: THREE.HemisphereLight;
+let renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera;
+let sun: THREE.DirectionalLight, ambient: THREE.HemisphereLight;
 let planetGroup: THREE.Group | null = null;
 /** The planet's grass (hidden in space: no biota from there). */
 let planetGrass: THREE.Object3D | null = null;
 /** Other planets and moons drawn from space (renderBodies), kept in the scene frame like bodiesGroup. */
 let celestialGroup: THREE.Group;
 /** Holds the planet, its things and clouds: turned by frame.turn in the space view. */
-let frameGroup: THREE.Group;
-let thingsGroup: THREE.Group;
-let bodiesGroup: THREE.Group;
+let frameGroup: THREE.Group, thingsGroup: THREE.Group, bodiesGroup: THREE.Group;
 let stars: THREE.Points;
-/** The star field's turn this frame (reused). */
-const SKY_TURN = new THREE.Quaternion();
+const SKY_TURN = new THREE.Quaternion(); // the star field's turn this frame (reused)
 let skyDome: THREE.Mesh;
-/** How much air lights this planet's sky (RenderWorldScene.haze). */
-let haze = 1;
+let haze = 1; // how much air lights this planet's sky (RenderWorldScene.haze)
 /** Half the width of the square the sun's shadows cover, around the viewer (world units). */
 const SHADOW_HALF_SIZE = 11;
 let radius = 10;
-let skyColor = new THREE.Color(0x6fa8dc);
-let skyMiddleColor = new THREE.Color(0x6fa8dc);
-/** Daylight at the viewer (0 night … 1 day), as last lit. */
-let daylight = 1;
+let [skyColor, skyMiddleColor] = [new THREE.Color(0x6fa8dc), new THREE.Color(0x6fa8dc)];
+let daylight = 1; // at the viewer (0 night … 1 day), as last lit
 /** The scene's background color (the star trails' picture takes its place while shown). */
 const background = new THREE.Color(0x0b1026);
 
 export function renderWorld_create(container: HTMLElement): void {
-  renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
-  renderer.setPixelRatio(renderResolution_pixelRatio());
+  renderer = renderLog_attach(new THREE.WebGLRenderer({ antialias: renderQuality_antialias(), stencil: true }));
+  renderQuality_frame(renderer);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was removed from three.js (it fell back to this)
   container.appendChild(renderer.domElement);
@@ -165,6 +169,7 @@ export function renderWorld_create(container: HTMLElement): void {
   frameGroup.add(thingsGroup);
   renderGas_init(thingsGroup);
   renderSwarms_init(thingsGroup);
+  renderFlare_init(thingsGroup);
   bodiesGroup = new THREE.Group();
   celestialGroup = new THREE.Group();
   scene.add(celestialGroup);
@@ -172,37 +177,41 @@ export function renderWorld_create(container: HTMLElement): void {
   skyDome = renderSkyDome_create();
   scene.add(skyDome, frameGroup, bodiesGroup, stars);
   renderMarkers_init(container, scene);
-  renderWorld_resize();
-  window.addEventListener('resize', renderWorld_resize);
+  scene.add(renderStock_holder());
+  renderWarm_start(renderer, scene, camera);
+  renderWorldCamera_init(scene);
+  renderWaitingRoom_init(renderer);
+  renderViewport_watch(renderer, camera);
 }
 
 /** Replaces the planet being shown. */
 export function renderWorld_setScene(world: RenderWorldScene): void {
-  if (planetGroup) frameGroup.remove(planetGroup);
+  renderStock_run(world.key ?? '');
+  if (planetGroup) renderPlanet_free(planetGroup, planetGrass);
   radius = world.radius;
   skyColor = new THREE.Color(world.skyColor);
   skyMiddleColor = new THREE.Color(world.skyMiddleColor ?? world.skyColor);
   haze = world.haze ?? 1;
   renderSkyDome_setHaze(haze);
-  planetGroup = renderTerrain_build({ ...world, tint: world.grass ? renderGrass_groundTint(world.grass, world.ground.length) : undefined });
-  const grass = renderGrass_field(world, world.grass);
-  if (grass) planetGroup.add(grass);
-  planetGrass = grass;
-  renderBodies_setPlanetAir(planetGroup, world.radius, world.air ?? null);
+  renderBiotaView_setWorld(world);
+  ({ group: planetGroup, grass: planetGrass } = renderPlanet_enter(world));
+  renderBodies_setPlanetAir(planetGroup, world.radius, world.air ?? null, world.clouds ?? null);
   frameGroup.add(planetGroup);
   renderWeather_build(frameGroup, radius, world.clouds ?? null);
   renderGrassWind_set(world.wind ?? 1);
   renderStars_setSeed(stars, world.starSeed ?? 12345);
   renderAssets_set(world.cast);
-  renderThings_init(thingsGroup, world);
-  renderThings_setFirstNeighbors(world.firstNeighbor);
+  renderKinds_set(world.kinds);
+  renderThings_init(thingsGroup, world, world.key);
+  renderThingsPlace_setFirstNeighbors(world.firstNeighbor);
   renderThings_setLooks(world.looks);
   renderCells_setWorld(world, world.looks);
   renderCaveView_setWorld(world, thingsGroup);
 }
 
 export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
-  renderResolution_adapt(renderer, dt);
+  renderQuality_frame(renderer);
+  renderLiquidPlain_set(!renderQuality_on('richSea'));
   renderCamera_setSpace(camera, !!frame.space);
   const t = renderOrbits_tick(frame.tick ?? 0, dt);
   const orbits = frame.orbits ?? null;
@@ -211,12 +220,14 @@ export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   frameGroup.updateMatrixWorld(true);
   renderCaveView_viewer(frame.things.find((thing) => thing.id === frame.followId), dt);
   renderCells_setThings(frame.things);
-  // From space no biota (grass, rocks, life, robots), once the take-off rise is over, unless this planet's gravity holds the ship.
+  // Biota (grass, rocks, life, robots) only on the CB landed on: gone once the take-off rise is over, back at touch-down.
   const spaceShare = renderCamera_spaceShare(!!frame.space);
-  const biota = !frame.space || spaceShare < 1 || (frame.pullBody ?? -1) === (orbits?.here ?? -1);
+  const biota = !frame.space || spaceShare < 1;
   if (planetGrass) planetGrass.visible = biota;
-  renderThings_update(biota ? frame.things : renderBodies_withoutBiota(frame.things), dt, orbits ? (system, turn) => renderOrbits_ship(orbits, t, system, turn) : null);
+  renderThings_update(biota ? frame.things : renderBodies_withoutBiota(frame.things), dt, orbits ? (system, turn) => renderOrbits_ship(orbits, t, system, turn) : null, frame.gameTick ?? frame.tick, biota);
+  renderRobotCraft_update(thingsGroup, frame.things, renderThings_get, dt); // robots' wheels, helices and sensors, and their crafting, after their glide
   for (const a of frame.actions ?? []) renderThings_play(a.thingId, a.action, a.angle);
+  renderFlare_update(frame.flares ?? null, renderThings_pack, dt);
   renderLiquid_setTide(frame.tide ?? []);
   renderLiquid_tick(dt);
   renderGas_update(dt);
@@ -224,32 +235,38 @@ export function renderWorld_draw(frame: RenderWorldFrame, dt: number): void {
   renderGrassWind_tick(dt);
   const followed = frame.followId ? renderThings_get(frame.followId) : undefined;
   const view = followed ? renderCamera_worldPose(followed, thingsGroup) : undefined;
-  const blend = 1 - Math.exp(-8 * dt);
-  if (frame.space && view && followed?.userData.flying) {
-    renderCamera_space(camera, view, blend, dt, frame.warp ?? 0, (frame.pullBody ?? -1) >= 0 ? spaceBodies : null);
-  }
-  else renderCamera_follow(camera, followed, view, blend, dt, frame.overview ?? null, radius, thingsGroup);
+  const pull = frame.pullBody ?? -1;
+  const warp = frame.warp && orbits && frameTick !== null ? renderOrbits_warp(orbits, frame.warp, t, frameTick) : null;
+  renderWorldCamera_place(camera, {
+    target: followed, pose: view, overview: frame.overview ?? null, radius, frame: thingsGroup, ship: frame.shipId ? renderThings_get(frame.shipId) : undefined, start: !!frame.start, boarding: !!frame.boarding, speaker: frame.talkId ? renderWorldCamera_speaker(frame.talkId) : null,
+    space: frame.space && followed?.userData.flying ? { warp, pulling: spaceBodies.find((b) => pull >= 0 && b.index === pull) ?? null } : null,
+  }, dt);
   const sky = orbits ? renderOrbits_sky(orbits, t, frameTick) : null;
   // In space the light comes from the star toward the eye, so whatever is near (the ship, a body warped to) is lit on its true side.
   if (sky && orbits && frameTick !== null) sky.sunDirection = renderOrbits_center(orbits, t, frameTick).sub(camera.position).normalize().toArray() as RenderWorldVec3;
   renderWorld_updateSky(sky, view?.position, !!frame.space, orbits?.here ?? -1, dt);
-  renderBodies_begin(sun.position.clone().sub(sun.target.position), spaceShare); // other planets and moons as they are
-  if (frame.space && orbits && frameTick !== null) renderBodies_place(orbits, spaceBodies, frameTick, frame.bodyWeather ?? null, t, dt, frame.pullBody ?? -1);
+  renderBodies_begin(sun.position.clone().sub(sun.target.position), sun.color, frame.overview ? 1 : spaceShare, t); // other planets and moons; the planet's air fades with the landing
+  if (frame.space && orbits && frameTick !== null) renderBodies_place(orbits, spaceBodies, frameTick, frame.bodyWeather ?? null, t, dt);
+  else if (orbits) renderBodies_placeSky(orbits, frame.bodyWeather ?? null, t, dt);
   renderStars_update(stars, camera.position, dt, spaceShare, renderer.getPixelRatio(), orbits ? renderOrbits_skyTurn(orbits, t, frameTick, SKY_TURN) : SKY_TURN.identity());
-  renderSwarms_update(frame.swarms ?? [], followed && !frame.space && renderCaveView_open() > 0.5 ? followed.position : null, daylight, dt);
-  const trails = renderStarTrails_update(renderer, stars, camera, !!frame.starTrails, dt);
+  const outside = followed && !frame.space && renderCaveView_open() > 0.5 ? followed.position : null;
+  renderSwarms_update(frame.swarms ?? null, outside, daylight, dt);
+  renderWeatherWind_update(frame.weather?.wind ?? null, outside, dt);
+  scene.background = renderStarTrails_update(renderer, stars, camera, !!frame.starTrails, dt, background) ?? background;
   stars.visible = !frame.starTrails;
-  scene.background = trails ?? background;
-  scene.backgroundIntensity = trails ? renderStarTrails_strength() : 1;
   renderMarkers_update(
     frame.space ? spaceBodies : [],
     frame.space ? (frame.aim ?? null) : null,
     frame.space && view && followed?.userData.flying ? view : null,
     camera, renderer.domElement.clientWidth, renderer.domElement.clientHeight,
   );
+  renderWorldFallLight_set(camera, sun, skyColor, daylight, spaceShare, dt);
   renderCaveView_mask(!frame.space, thingsGroup, camera.position);
+  renderBiotaView_frame(camera, biota ? (frame.litter ?? null) : null, dt);
+  if (renderWarm_isPlacing()) return; // behind the loading screen
   renderer.render(scene, camera);
-  renderBubbles_update(frame.bubbles ?? [], renderThings_get, thingsGroup, camera, renderer.domElement.clientWidth, renderer.domElement.clientHeight);
+  renderContour_draw(renderer, camera, thingsGroup, frame.marked ?? []);
+  renderBubbles_update(frame.bubbles ?? [], renderThings_get, thingsGroup, camera, renderer.domElement.clientWidth, renderer.domElement.clientHeight, radius, frame.talkId ?? 0, renderWorldCamera_top);
 }
 
 /** Bodies this frame (space view), the planet left behind at the center included: aim contours, the camera's pulling body. */
@@ -265,28 +282,18 @@ function renderWorld_updateSky(sky: RenderWorldSky | null, viewer: THREE.Vector3
   const share = renderCamera_spaceShare(space);
   const up = (viewer ?? camera.position).clone().normalize();
   daylight = renderSkyLight_update({ sun, ambient }, skyDome, background, { sky: skyColor, middle: skyMiddleColor }, camera.position, up, sunDir, share);
+  renderLight_sunShadow(sun, renderQuality_on('fineShadows'), daylight <= 0 && share <= 0, dt);
   // Near grass casts sun shadows while the sun is up (at night the sun's shadows are too faint to see).
   renderGrass_shadows(viewer && !space && daylight > 0 ? viewer : null);
   renderClouds_setLight(sunDir, sun.color, skyColor, renderSkyLight_NIGHT, share, haze, skyMiddleColor);
   const bodies = sky?.bodies ?? [];
-  renderGlare_update(renderer, scene, camera, bodies.filter((b) => b.isStar), dt);
+  renderGlare_update(renderer, scene, camera, renderQuality_on('glare') ? bodies.filter((b) => b.isStar) : [], dt);
   spaceBodies = space ? [{ position: new THREE.Vector3(), radius, index: here }, ...bodies.map((b) => ({ position: new THREE.Vector3(...b.position), radius: b.radius, index: b.index ?? -1 }))] : [];
-  renderBodies_spheres(bodiesGroup, bodies, space);
+  renderBodies_spheres(bodiesGroup, bodies, space, renderer.domElement.clientHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
 }
 
 /** Space view: the other planets and moons drawn as they are (surface, sea, atmosphere sphere, clouds); the same scene
  * objects given again are kept, bodies left out are freed and drawn as plain spheres until given. */
 export function renderWorld_setBodies(scenes: readonly RenderWorldBodyScene[]): void {
   renderBodies_set(celestialGroup, scenes);
-}
-
-/** The renderer's resolution scale now (1 = full; lower when the computer is slow). */
-export function renderWorld_scale(): number {
-  return renderResolution_scale();
-}
-
-function renderWorld_resize(): void {
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
 }

@@ -1,0 +1,103 @@
+{
+  "levels": {
+    "rock": 1,
+    "boulder": 2,
+    "menhir": 3
+  },
+  "perCb": [3, 6],
+  "systemLeast": {
+    "iron": 25,
+    "other": 10
+  },
+  "rocks": {
+    "silicon": {
+      "place": "surface",
+      "levels": [1, 3],
+      "frequency": 100
+    },
+    "iron": {
+      "place": "surface",
+      "levels": [1, 3],
+      "frequency": 90,
+      "hue": [4, 14],
+      "sat": [38, 52],
+      "light": [26, 34]
+    },
+    "sulfur": {
+      "place": "surface",
+      "levels": [1, 3],
+      "frequency": 60,
+      "hue": [48, 56],
+      "sat": [70, 85],
+      "light": [52, 62]
+    },
+    "carbon": {
+      "place": "surface",
+      "levels": [1, 3],
+      "frequency": 55,
+      "hue": [200, 240],
+      "sat": [3, 8],
+      "light": [9, 15]
+    },
+    "sodium": {
+      "place": "surface",
+      "levels": [1, 3],
+      "frequency": 45,
+      "hue": [30, 50],
+      "sat": [8, 18],
+      "light": [82, 90]
+    },
+    "copper": {
+      "place": "surface",
+      "levels": [1, 3],
+      "frequency": 40,
+      "hue": [22, 30],
+      "sat": [68, 82],
+      "light": [48, 56]
+    },
+    "nickel": {
+      "place": "surface",
+      "levels": [1, 3],
+      "frequency": 30,
+      "hue": [190, 210],
+      "sat": [16, 28],
+      "light": [56, 66]
+    },
+    "lithium": {
+      "place": "cave",
+      "levels": [1, 2],
+      "frequency": 22,
+      "share": 50,
+      "hue": [52, 58],
+      "sat": [92, 100],
+      "light": [54, 62],
+      "glow": 55
+    },
+    "uranium": {
+      "place": "cave",
+      "levels": [1, 2],
+      "frequency": 12,
+      "share": 30,
+      "hue": [104, 126],
+      "sat": [82, 96],
+      "light": [38, 48],
+      "glow": 70
+    }
+  },
+  "biotaGlow": {
+    "cave": 300,
+    "extent": { "one": 850, "some": 120, "limbs": 25, "body": 5 },
+    "parts": { "tips": 45, "feelers": 70, "eyes": 15, "nose": 5 },
+    "materials": {
+      "silicon": { "chance": 22, "hue": 280, "sat": 90, "light": 56, "strength": 100 },
+      "iron": { "chance": 22, "hue": 358, "sat": 92, "light": 50, "strength": 100 },
+      "sulfur": { "chance": 22, "hue": 230, "sat": 95, "light": 50, "strength": 90 },
+      "carbon": { "chance": 22, "hue": 0, "sat": 0, "light": 90, "strength": 80 },
+      "sodium": { "chance": 22, "hue": 336, "sat": 95, "light": 62, "strength": 90 },
+      "copper": { "chance": 22, "hue": 250, "sat": 95, "light": 66, "strength": 100 },
+      "nickel": { "chance": 22, "hue": 308, "sat": 90, "light": 55, "strength": 100 },
+      "lithium": { "chance": 150, "hue": 56, "sat": 95, "light": 55, "strength": 100 },
+      "uranium": { "chance": 190, "hue": 115, "sat": 90, "light": 46, "strength": 110 }
+    }
+  }
+}

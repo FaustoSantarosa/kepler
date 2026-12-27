@@ -23,6 +23,9 @@ export interface RenderActorPoseChannel {
   cycles?: number;
   /** Times this in the second half (t ≥ 0.5). */
   late?: number;
+  /** Actions: the part of its time (0..1) the curve runs through; before it the curve is at its start, after it at its end. */
+  from?: number;
+  to?: number;
   /** Direction factors (renderActorPose_FACTORS): what the action points at. */
   by?: string[];
   /** Replaces what the walk and crouch did to this property (rest + channels); else adds. */
@@ -44,7 +47,12 @@ export interface RenderActorPoseAnimation {
 
 export interface RenderActorPoseMotion {
   walk: RenderActorPoseAnimation;
+  /** Turning on the spot (renderActorTurn): the walk's curves; rate per radian, fullSpeed in radians/s. */
+  turn: RenderActorPoseAnimation;
   crouch: RenderActorPoseAnimation;
+  /** Standing still, and with nothing to breathe (renderActorIdle); rate = phase per second. */
+  idle: RenderActorPoseAnimation;
+  dizzy: RenderActorPoseAnimation;
   actions: Record<string, RenderActorPoseAnimation>;
 }
 
@@ -78,6 +86,8 @@ export interface RenderActorPoseRig {
   actionTime: number;
   /** Direction of the action from the facing (radians, + = left; local +z forward, +x left). */
   actionAngle: number;
+  /** How long this one lasts (seconds); undefined = as its data says. */
+  actionSeconds?: number;
   walkPhase: number;
   walkAmount: number;
   /** Drawn crouch 0..1, eased toward the game's. */
@@ -95,11 +105,13 @@ export const renderActorPose_CURVES: Record<string, RenderActorPoseCurve> = {
   rise: { label: 'rise 0→1', use: 'action', f: (x) => x.t },
   ease: { label: 'ease 0→1 (soft)', use: 'action', f: (x) => x.t * x.t * (3 - 2 * x.t) },
   fall: { label: 'fall 1→0', use: 'action', f: (x) => 1 - x.t },
-  hold: { label: 'hold 1', use: 'action', f: () => 1 },
+  hold: { label: 'hold 1 (eased in and out)', use: 'action', f: (x) => Math.min(1, x.t * 8, (1 - x.t) * 8) },
   swing: { label: 'swing (step to step)', use: 'walk', f: (x) => Math.sin(x.phase) * x.amount },
   sway: { label: 'sway (side to side)', use: 'walk', f: (x) => Math.cos(x.phase) * x.amount },
   pass: { label: 'pass (up as legs pass)', use: 'walk', f: (x) => Math.abs(Math.cos(x.phase)) * x.amount },
   walk: { label: 'walking amount', use: 'walk', f: (x) => x.amount },
+  drift: { label: 'drift (slow wave, any length)', use: 'walk', f: (x, n) => Math.sin(x.phase * n) * x.amount },
+  glance: { label: 'glance (now and then to a side)', use: 'walk', f: (x, n) => Math.sin(x.phase * n) ** 5 * x.amount },
   crouch: { label: 'crouch amount', use: 'crouch', f: (x) => x.crouch },
 };
 
@@ -111,6 +123,8 @@ export const renderActorPose_FACTORS: Record<string, (angle: number) => number> 
   behind: (a) => Math.max(0, -Math.cos(a)),
   left: (a) => Math.max(0, Math.sin(a)),
   right: (a) => Math.max(0, -Math.sin(a)),
+  /** The direction itself, in radians. */
+  turn: (a) => a,
   /** Behind is shorter: the camera may sit close behind (renderCamera). */
   shortBack: (a) => 1 - 0.35 * Math.max(0, -Math.cos(a)),
 };
@@ -126,7 +140,9 @@ export function renderActorPose_motion(): RenderActorPoseMotion {
 }
 
 /** A channel's value (degrees for rotations) at an input. */
-export function renderActorPose_value(channel: RenderActorPoseChannel, x: RenderActorPoseInput): number {
+export function renderActorPose_value(channel: RenderActorPoseChannel, input: RenderActorPoseInput): number {
+  const [from, to] = [channel.from ?? 0, channel.to ?? 1];
+  const x = from === 0 && to === 1 ? input : { ...input, t: Math.min(1, Math.max(0, (input.t - from) / Math.max(1e-3, to - from))) };
   const curve = renderActorPose_CURVES[channel.curve];
   if (!curve) return 0;
   let v = channel.amount * curve.f(x, channel.cycles ?? 1);

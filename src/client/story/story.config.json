@@ -310,7 +310,7 @@
       "enabled": true,
       "status": "agreed",
       "source": "user 2026-12-21; #76, #100",
-      "note": "Eruptions throw 5 rocks 3–9 cells out of the vent that can hit and damage the ship (hull and devices). Eruptions follow the death clock: percent per minute = eruptionBase, ×restlessFactor in the last restlessMinutes, ×doomFactor in the last warnMinutes (suits show CORE WILL EXPLODE IN N MIN). Bodies with a core erupt; a dying body erupts even without one. Restless stage is new (Claude).",
+      "note": "Eruptions throw 5 rocks 3–9 cells out of the vent that can hit and damage the ship (its systems). Eruptions follow the death clock: percent per minute = eruptionBase, ×restlessFactor in the last restlessMinutes, ×doomFactor in the last warnMinutes (suits show CORE WILL EXPLODE IN N MIN). Bodies with a core erupt; a dying body erupts even without one. Restless stage is new (Claude).",
       "sets": {
         "deathMinute": "=if(self == game.doomBody, game.doomMinute, 0)",
         "eruptionBase": "=if(layers >= 2 || deathMinute > 0, 8, 0)",
@@ -764,15 +764,14 @@
       "enabled": true,
       "status": "built",
       "source": "gameCrash.ts, #107",
-      "note": "Percent of the normal loose supplies; percent chance each crew member's translator is broken; percent chance each ship device starts broken (gameShipDevices_START, also after a clean landing; other crews' ships roll the same with severity from their hull). Chassis = ship health (15, crash −4 per severity); devices need chassis ≥ maneuver 50 %, propulsion 50 %, life support 10 %, warp 75 %, reactor any.",
+      "note": "Percent of the normal loose supplies; percent chance each crew member's translator is broken; percent chance each ship system starts broken (gameShipDevices_START, also after a clean landing; other crews' ships roll the same with their own landing's severity, shipDamage). A ship has no health: each system works or is broken.",
       "sets": {
         "scarcity": "=max(30, 120 - difficulty * 10)",
         "translatorBroken": "=20 + 15 * crashSeverity",
-        "maneuverBroken": "=4 * difficulty + 15 * crashSeverity",
-        "propulsionBroken": "=4 * difficulty + 15 * crashSeverity",
+        "thrustersBroken": "=4 * difficulty + 15 * crashSeverity",
         "lifeSupportBroken": "=2 * difficulty + 10 * crashSeverity",
         "reactorBroken": "=50 + 5 * difficulty",
-        "warpBroken": "=5 + 4 * difficulty + 15 * crashSeverity"
+        "negativeEnergyBroken": "=5 + 4 * difficulty + 15 * crashSeverity"
       }
     },
     {
@@ -807,8 +806,7 @@
         ],
         "colonyTanks": 3,
         "colonyBatteries": 2,
-        "colonyFruit": 3,
-        "colonyTape": 1
+        "colonyFruit": 3
       }
     },
     {
@@ -893,7 +891,7 @@
       "count": 2,
       "chance": 35,
       "source": "gameColony.ts, #92",
-      "note": "Up to 2 other crews already stranded, 35 % each, with their own ship (health 5–15)."
+      "note": "Up to 2 other crews already stranded, 35 % each, with their own ship (shipDamage: how badly it landed, 0–3)."
     },
     {
       "key": "crewFacts",
@@ -914,9 +912,9 @@
           2,
           3
         ],
-        "shipHealth": [
-          5,
-          15
+        "shipDamage": [
+          0,
+          3
         ]
       }
     },
@@ -1047,9 +1045,9 @@
           "key": "crash",
           "weight": "=10 * difficulty",
           "sets": {
-            "newCrewShipHealth": [
-              3,
-              7
+            "newCrewShipDamage": [
+              2,
+              3
             ],
             "newCrewHurt": [
               2,

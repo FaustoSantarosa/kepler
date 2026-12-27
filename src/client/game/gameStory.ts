@@ -1,4 +1,4 @@
-// @file Story systems over time (VISION.md, ROADMAP phase 10): desperation, storms, eruptions, a planet exploding, a new crew landing.
+// @file Story systems over time (VISION.md, ROADMAP phase 10): desperation, eruptions, a planet exploding, a new crew landing; the end of a storm over the crew (gameWeather starts it).
 //
 // Checked once a minute of active time (gameStory_TUNING.everyTicks), from the seed and the tick: same in every browser.
 // Other humans (colony, other crews, the new crew) are placed by gameColony.ts; the radio at the start tells where.
@@ -18,9 +18,6 @@ import { thingTypes_get, thingTypes_id } from './thingTypes';
 
 export const gameStory_TUNING = {
   everyTicks: 1200,
-  /** Interference storms: percent chance per minute (× planet interference + 1), length in ticks. */
-  stormChance: 6,
-  stormTicks: 1800,
   /**
    * Eruptions on planets with a core (layers ≥ 2): percent chance per minute, damage within rings (not the crew's ship),
    * rocks thrown out of the vent in random directions, flying rockHops cells (min, max) like thrown things: whatever
@@ -43,7 +40,7 @@ export const gameStory_TUNING = {
 
 export function gameStory_tick(state: GameState): void {
   const h = state.header;
-  if (h.storm > 0 && --h.storm === 0) gameState_event(state, gameEvents_KIND.storm, 0);
+  if (h.storm > 0 && --h.storm === 0) gameState_event(state, gameEvents_KIND.storm, 0); // the storm over the crew passed (gameWeather)
   if (h.activeTicks === gameStory_TUNING.radioTick) gameColony_radio(state);
   if (h.activeTicks === 0 || h.activeTicks % gameStory_TUNING.everyTicks !== 0) return;
   const minute = Math.floor(h.activeTicks / gameStory_TUNING.everyTicks);
@@ -51,14 +48,13 @@ export function gameStory_tick(state: GameState): void {
   gameStory_desperation(state, minute, planets);
   for (const body of planets) {
     gamePlanets_enter(state, body);
-    if (body === planets[0]) gameStory_storm(state, minute); // one storm counter for the whole system
     gameStory_eruption(state, minute);
   }
   gameStory_arrival(state, minute, planets);
   gameStory_explosion(state, minute);
 }
 
-/** Interference now (0..4): the planet's own level, +1 during a storm. For the voice effects. */
+/** Interference now (0..4): the planet's own level, +1 while a weather storm or blizzard is over a crew member (gameWeather keeps `header.storm` up). For the voice effects. */
 export function gameStory_interference(state: GameState): number {
   return state.planet.interference + (state.header.storm > 0 ? 1 : 0);
 }
@@ -94,13 +90,6 @@ function gameStory_arrival(state: GameState, minute: number, planets: number[]):
   }
 }
 
-function gameStory_storm(state: GameState, minute: number): void {
-  if (state.header.storm > 0) return;
-  if (gameStory_roll(state, minute, 1) >= gameStory_TUNING.stormChance * (state.planet.interference + 1)) return;
-  state.header.storm = gameStory_TUNING.stormTicks;
-  gameState_event(state, gameEvents_KIND.storm, 1);
-}
-
 function gameStory_eruption(state: GameState, minute: number): void {
   const salt = state.here * 64; // each simulated planet rolls its own
   const doomed = state.header.doomBody === state.here;
@@ -110,7 +99,7 @@ function gameStory_eruption(state: GameState, minute: number): void {
   const grid = state.grid;
   const cell = gameRandom_below(grid.cellCount, state.header.seed, minute, 3 + salt, gameRandom_PURPOSE.story);
   const area = hexGrid_ring(grid, cell, gameStory_TUNING.eruptionRings);
-  gameState_event(state, gameEvents_KIND.eruption, cell);
+  gameState_event(state, gameEvents_KIND.eruption, cell, state.here);
   const hit: GameStateThing[] = [];
   for (const c of area) for (const id of gameState_at(state, 1, c)) {
     const thing = state.things.get(id);
@@ -159,7 +148,9 @@ function gameStory_explode(state: GameState, index: number): void {
   h.doomTick = 0;
   const ship = [...state.things.values()].find((t) => thingTypes_get(t.type).key === 'ship');
   const flying = h.shipMode === 1 && ship ? gameStory_carried(state, ship.id) : new Set<number>();
-  for (const thing of [...state.things.values()]) {
+  const all = [...state.things.values()];
+  // The crew first: a ship that goes takes whoever is in it along, and their death must count.
+  for (const thing of [...all.filter((t) => lifeRelations_isCrew(state, t.id)), ...all]) {
     if (thing.body !== body || flying.has(thing.id) || !state.things.has(thing.id)) continue;
     if (lifeRelations_isCrew(state, thing.id)) {
       if (thing.health > 0) gameRules_kill(state, thing);

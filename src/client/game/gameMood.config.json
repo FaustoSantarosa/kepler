@@ -1,0 +1,22 @@
+{
+  "averageSeconds": 30,
+  "full": { "actionsPerMinute": 60, "movingPercent": 80, "turningPercent": 40, "distancePercent": 100, "minutesOnPlanet": 20 },
+  "danger": { "hurt": 70, "eruption": 60, "noOxygen": 100, "storm": 35, "lowOxygenPercent": 30, "lowHealthPercent": 50, "doomMinutes": 5, "fadePerSecond": 4 },
+  "discovery": { "planet": 100, "arrival": 80, "radio": 60, "craft": 40, "fadePerMinute": 40 },
+  "moments": { "dangerFrom": 60, "apartFrom": 60, "togetherFrom": 15 },
+  "lowHealth": { "fromPercent": 34, "untilPercent": 50 },
+  "instrument": { "synthPercent": 35 },
+  "ties": {
+    "averageActions": { "density": { "at0": -20, "at100": 35 }, "syncopation": { "at0": -10, "at100": 15 } },
+    "averageMovement": { "tempo": { "at0": -15, "at100": 20 }, "drums": { "at0": -30, "at100": 25 }, "bass": { "at0": -20, "at100": 20 } },
+    "averageTurning": { "swing": { "at0": 0, "at100": 30 } },
+    "averageHealth": { "brightness": { "at0": -25, "at100": 5 } },
+    "averageTiredness": { "tempo": { "at0": 0, "at100": -20 }, "smoothness": { "at0": 0, "at100": 20 }, "drums": { "at0": 0, "at100": -25 } },
+    "currentDanger": { "tension": { "at0": 0, "at100": 40 }, "syncopation": { "at0": 0, "at100": 30 }, "tempo": { "at0": 0, "at100": 15 }, "voiceDuck": { "at0": 0, "at100": 15 }, "ostinato": { "at0": 0, "at100": 80 } },
+    "crewDistance": { "melodyTimbre": { "at0": 0, "at100": 35 }, "volume": { "at0": 0, "at100": -15 } },
+    "recentDiscovery": { "novelty": { "at0": 0, "at100": 40 }, "modulation": { "at0": 0, "at100": 45 }, "brightness": { "at0": 0, "at100": 35 } },
+    "timeOnPlanet": { "repetition": { "at0": -10, "at100": 15 }, "recall": { "at0": -15, "at100": 20 }, "variation": { "at0": -10, "at100": 25 } },
+    "shipInSpace": { "drums": { "at0": 0, "at100": -20 } },
+    "synthPlace": { "melodyTimbre": { "at0": 0, "at100": 50 }, "chordTimbre": { "at0": 0, "at100": 50 }, "bassTimbre": { "at0": 0, "at100": 50 } }
+  }
+}

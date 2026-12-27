@@ -5,15 +5,13 @@ import type { PeerProtocolEvent } from '../../shared/peerProtocol';
 export const gameEvents_KIND = {
   removed: 1, // a = thing id
   damage: 2, // a = thing id, b = amount, c = by thing id
-  death: 3, // a = thing id, b = type
+  death: 3, // a = thing id, b = type, c = height of the ground there (z units)
   fusion: 4, // a = result type, b = cell
   craft: 5, // a = result type, b = by thing id
   grab: 6, // a = thing id, b = by
   drop: 7, // a = thing id, b = by
   throw: 8, // a = thing id, b = by, c = distance
   eat: 9, // a = by, b = type
-  suitBroken: 10, // a = astronaut
-  suitRepaired: 11, // a = astronaut, b = by
   helmetOff: 12, // a = astronaut
   helmetOn: 13, // a = astronaut
   pause: 14,
@@ -34,7 +32,7 @@ export const gameEvents_KIND = {
   born: 29, // a = new thing, b = parent
   board: 30, // a = astronaut, b = ship
   leave: 31, // a = astronaut, b = ship
-  eruption: 32, // a = cell
+  eruption: 32, // a = cell, b = its planet (as a thing's `body`)
   storm: 33, // a = 1 start / 0 end
   explosion: 34, // a = body index
   arrival: 35, // a = the new crew's ship, b = 1 crash-landed
@@ -42,6 +40,18 @@ export const gameEvents_KIND = {
   doom: 37, // a = body index whose core will explode, b = minutes left
   bump: 38, // a = thing that walked into something, b = blocked direction offset + 12 (24 steps, + = left of facing)
   pushed: 39, // a = thing pushed one cell (gamePush)
+  lightning: 40, // a = cell a lightning strike ended on, b = highest thing standing there (0 none); no damage yet (gameWeather)
+  load: 41, // a = thing thrown into a robot's storage, b = by, c = robot (gameRobotLoad)
+  assemble: 42, // a = robot part, b = by, c = robot it was fitted to
+  swing: 43, // a = by, b = 1 left hand / 2 right, c = the thing swung
+  exchange: 44, // a = by, b = with (someone, or a loose tank): oxygen starts to flow (gameOxygen)
+  tell: 46, // a = speaker thing, b = teller of the history (gameTales), c = which line (0 = its greeting)
+  deed: 47, // a = thing of an ecosystem, b = what came of its step (ecoDeed_DONE bits)
+  body: 48, // a = thing of an ecosystem that died and was not eaten, b = of what (ecoState_CAUSES), c = height of the ground its body falls to (z units)
+  hit: 49, // a = thing hit (by a hand, what it holds or throws, or a creature's bite), b = by, c = a random number (0–999): which note it sounds, the same for everyone (lifeSound_hit)
+  flare: 50, // a = astronaut whose emergency flare just left its backpack (gameFlare)
+  comm: 51, // a = speaker, b = phrase id: only written in its comm bar, no bubble (an NPC mate unasked)
+  stock: 45, // a = by, b = dome, c = material (its place in gameMaterials_LIST) stored
 } as const;
 
 const NAMES = Object.fromEntries(Object.entries(gameEvents_KIND).map(([name, kind]) => [kind, name]));

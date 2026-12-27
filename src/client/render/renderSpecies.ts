@@ -5,7 +5,9 @@
 // `parts` how many solids (LIFE.md §13: level 1 1–3, level 2 3–8, level 3 8–16). Local +Y up, +Z facing, feet at 0.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { RenderBiotaSpinePlan } from './renderBiotaSpine';
 import { renderModel_material, renderModel_smooth } from './renderModel';
+import { renderSpeciesPlan_build } from './renderSpeciesPlan';
 
 export type RenderSpeciesKind = 'tied' | 'walker' | 'flyer' | 'swimmer';
 
@@ -21,6 +23,8 @@ export interface RenderSpeciesLook {
   parts?: number;
   seed?: number;
   kind?: RenderSpeciesKind;
+  /** Its parametric body, for those of an ecosystem: then only hue and size of the rest count. */
+  plan?: RenderBiotaSpinePlan;
 }
 
 /** Material groups: skin, a second color, eyes. The labs show these names on hover. */
@@ -32,6 +36,7 @@ interface RenderSpeciesBuild {
 }
 
 export function renderSpecies_build(look: RenderSpeciesLook): THREE.Object3D {
+  if (look.plan) return renderSpeciesPlan_build(look.plan, look.hue, look.size);
   const kind = look.kind ?? 'walker';
   const parts = Math.max(1, look.parts ?? 1);
   const rand = renderSpecies_random(look.seed ?? 1);

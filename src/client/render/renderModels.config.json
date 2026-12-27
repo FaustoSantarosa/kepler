@@ -170,137 +170,6 @@
       ]
     }
   },
-  "rock": {
-    "colors": {
-      "rock": {
-        "color": "#8a8378"
-      }
-    },
-    "parts": [
-      {
-        "name": "rock",
-        "shape": {
-          "type": "dodecahedron",
-          "radius": 0.17,
-          "detail": 0
-        },
-        "color": "rock",
-        "position": [0, 0.12, 0],
-        "rotation": [0, 0, 0],
-        "scale": [1, 1, 1]
-      }
-    ],
-    "faces": {}
-  },
-  "boulder": {
-    "colors": {
-      "boulder": {
-        "color": "#7a746b"
-      }
-    },
-    "parts": [
-      {
-        "name": "boulder",
-        "shape": {
-          "type": "dodecahedron",
-          "radius": 0.45,
-          "detail": 0
-        },
-        "color": "boulder",
-        "position": [0, 0.35, 0],
-        "rotation": [0, 0, 0],
-        "scale": [1, 1, 1]
-      }
-    ],
-    "faces": {}
-  },
-  "tree": {
-    "colors": {
-      "bark": {
-        "color": "#6b4a2e"
-      },
-      "leaves": {
-        "color": "#2e6b3a"
-      }
-    },
-    "parts": [
-      {
-        "name": "trunk",
-        "shape": {
-          "type": "cylinder",
-          "radiusTop": 0.08,
-          "radiusBottom": 0.12,
-          "height": 0.9,
-          "radialSegments": 6
-        },
-        "color": "bark",
-        "position": [0, 0.45, 0],
-        "rotation": [0, 0, 0],
-        "scale": [1, 1, 1]
-      },
-      {
-        "name": "crown",
-        "shape": {
-          "type": "cone",
-          "radius": 0.55,
-          "height": 1.8,
-          "radialSegments": 6
-        },
-        "color": "leaves",
-        "position": [0, 1.6, 0],
-        "rotation": [0, 0, 0],
-        "scale": [1, 1, 1]
-      }
-    ],
-    "faces": {}
-  },
-  "menhir": {
-    "colors": {
-      "menhir": {
-        "color": "#9c9a92"
-      }
-    },
-    "parts": [
-      {
-        "name": "menhir",
-        "shape": {
-          "type": "box",
-          "width": 0.4,
-          "height": 2.2,
-          "depth": 0.3
-        },
-        "color": "menhir",
-        "position": [0, 1.1, 0],
-        "rotation": [0, 0, 0],
-        "scale": [1, 1, 1]
-      }
-    ],
-    "faces": {}
-  },
-  "dust": {
-    "colors": {
-      "dust": {
-        "color": "#b59b6a"
-      }
-    },
-    "parts": [
-      {
-        "name": "dust",
-        "shape": {
-          "type": "cylinder",
-          "radiusTop": 0.28,
-          "radiusBottom": 0.32,
-          "height": 0.12,
-          "radialSegments": 6
-        },
-        "color": "dust",
-        "position": [0, 0.06, 0],
-        "rotation": [0, 0, 0],
-        "scale": [1, 1, 1]
-      }
-    ],
-    "faces": {}
-  },
   "tank": {
     "colors": {
       "tank": {
@@ -405,18 +274,33 @@
     },
     "parts": [
       {
-        "name": "ductTape",
+        "name": "roll",
         "shape": {
-          "type": "torus",
-          "radius": 0.08,
-          "tube": 0.035,
-          "radialSegments": 4,
-          "tubularSegments": 10
+          "type": "crown",
+          "radius": 0.1725,
+          "inner": 0.1,
+          "depth": 0.105,
+          "segments": 12
         },
         "color": "ductTape",
-        "position": [0, 0.05, 0],
+        "position": [0, 0.1725, 0],
         "rotation": [0, 0, 0],
         "scale": [1, 1, 1]
+      },
+      {
+        "name": "tail",
+        "shape": {
+          "type": "box",
+          "width": 0.03,
+          "height": 0.1275,
+          "depth": 0.1,
+          "sharp": 1
+        },
+        "color": "ductTape",
+        "position": [-0.1575, 0.23625, 0],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1],
+        "stretch": 8
       }
     ],
     "faces": {}
@@ -570,6 +454,12 @@
       },
       "lightOff": {
         "color": "#15171a"
+      },
+      "packFront": {
+        "color": "#7a8594"
+      },
+      "packBack": {
+        "color": "#55606e"
       }
     },
     "parts": [
@@ -639,6 +529,36 @@
         "position": [-0.1, -0.002, -0.0503],
         "rotation": [90, 0, 0],
         "scale": [1, 1, 1]
+      },
+      {
+        "name": "packFront",
+        "shape": {
+          "type": "chamferedBox",
+          "width": 0.38,
+          "height": 0.4,
+          "depth": 0.2,
+          "chamfer": 0.07,
+          "half": 1
+        },
+        "color": "packFront",
+        "position": [-0.1071, 0.3671, -0.07],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "packBack",
+        "shape": {
+          "type": "chamferedBox",
+          "width": 0.38,
+          "height": 0.4,
+          "depth": 0.2,
+          "chamfer": 0.07,
+          "half": -1
+        },
+        "color": "packBack",
+        "position": [-0.1071, 0.3671, -0.07],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
       }
     ],
     "faces": {}
@@ -661,73 +581,6 @@
         },
         "color": "battery",
         "position": [0, 0.1, 0],
-        "rotation": [0, 0, 0],
-        "scale": [1, 1, 1]
-      }
-    ],
-    "faces": {}
-  },
-  "fruit": {
-    "colors": {
-      "fruit": {
-        "color": "#f08a24"
-      }
-    },
-    "parts": [
-      {
-        "name": "fruit",
-        "shape": {
-          "type": "icosahedron",
-          "radius": 0.1,
-          "detail": 0
-        },
-        "color": "fruit",
-        "position": [0, 0.1, 0],
-        "rotation": [0, 0, 0],
-        "scale": [1, 1, 1]
-      }
-    ],
-    "faces": {}
-  },
-  "redBerry": {
-    "colors": {
-      "redBerry": {
-        "color": "#c0182a"
-      }
-    },
-    "parts": [
-      {
-        "name": "redBerry",
-        "shape": {
-          "type": "icosahedron",
-          "radius": 0.07,
-          "detail": 0
-        },
-        "color": "redBerry",
-        "position": [0, 0.07, 0],
-        "rotation": [0, 0, 0],
-        "scale": [1, 1, 1]
-      }
-    ],
-    "faces": {}
-  },
-  "healRoot": {
-    "colors": {
-      "healRoot": {
-        "color": "#c8a0e8"
-      }
-    },
-    "parts": [
-      {
-        "name": "healRoot",
-        "shape": {
-          "type": "cone",
-          "radius": 0.06,
-          "height": 0.3,
-          "radialSegments": 5
-        },
-        "color": "healRoot",
-        "position": [0, 0.15, 0],
         "rotation": [0, 0, 0],
         "scale": [1, 1, 1]
       }
@@ -1017,30 +870,6 @@
         "color": "door",
         "position": [0, 0.35, 1.5],
         "rotation": [0, 0, 0],
-        "scale": [1, 1, 1]
-      }
-    ],
-    "faces": {}
-  },
-  "wood": {
-    "colors": {
-      "wood": {
-        "color": "#8b5a2b"
-      }
-    },
-    "parts": [
-      {
-        "name": "wood",
-        "shape": {
-          "type": "cylinder",
-          "radiusTop": 0.06,
-          "radiusBottom": 0.06,
-          "height": 0.5,
-          "radialSegments": 5
-        },
-        "color": "wood",
-        "position": [0, 0.06, 0],
-        "rotation": [0, 0, 90],
         "scale": [1, 1, 1]
       }
     ],

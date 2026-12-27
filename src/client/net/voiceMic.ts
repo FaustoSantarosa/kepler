@@ -21,6 +21,11 @@ export function voiceMic_isMuted(): boolean {
   return muted;
 }
 
+/** The microphone in use (null before asking, when refused or absent). */
+export function voiceMic_track(): MediaStreamTrack | null {
+  return track;
+}
+
 /** True once a microphone is in use (false before asking, when refused or absent). */
 export function voiceMic_available(): boolean {
   return track !== null && track.readyState === 'live';

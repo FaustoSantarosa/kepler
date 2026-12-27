@@ -1,8 +1,8 @@
 // @file Movement rules on the grid: turning in steps, hopping cell to cell, jumping and falling. Integers only.
 //
 // W hops to the neighbor closest to the walk direction; when it lies exactly between two, `parity` alternates
-// them (a straight zig-zag). The renderer smooths every hop and rotation step. Walking into something bumps
-// (a bump event for the renderer, and a one-step turn to the side of the last turn).
+// them (a straight zig-zag). The renderer smooths every hop and rotation step. What is in the way
+// is pushed, climbed over, passed at a side or bumped into (gameStride).
 //
 // Players (with a suit): the view heading (suit.view, fine angle from the facing) is where the camera looks, and the
 // body faces it. W/A/S/D walk from the view, as they show on screen. Keys held keep walking the same way in the
@@ -10,15 +10,15 @@
 // mean the screen's directions again. The view turns toward the drift (recent walk directions averaged): a short step
 // back does nothing, a short step aside bends it a little, walking one way for a while turns it fully (config_FOLLOW).
 // All angles are kept relative to the facing, so hopping to a cell with another frame changes nothing.
-import { config_BUMP_TICKS, config_FOLLOW, config_TICK_RATE_HZ, config_GROUND_SNAP, config_HOP_TICKS, config_JUMP_SPEED, config_STEP_UP, config_TURN_TICKS, config_Z_UNITS_PER_LAYER } from '../../shared/config';
+import { config_FOLLOW, config_TICK_RATE_HZ, config_GROUND_SNAP, config_HOP_TICKS, config_JUMP_SPEED, config_STEP_UP, config_TURN_TICKS, config_Z_UNITS_PER_LAYER } from '../../shared/config';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
 import type { GameState, GameStateSuit, GameStateThing } from './gameState';
-import { gameEvents_KIND } from './gameEvents';
-import { gameState_blocked, gameState_event, gameState_groundAt, gameState_moveTo } from './gameState';
-import { gameCave_LAYER, gameCave_ceilingAt, gameCave_terrainAt } from './gameCave';
+import { gameState_blocked, gameState_groundAt, gameState_moveTo } from './gameState';
+import { gameCave_LAYER } from './gameCave';
+import { gameIce_ceiling, gameIce_floor, gameIce_lift } from './gameIce';
 import { worldCave_KIND } from './worldCave';
 import { gameLiquid_at } from './gameLiquid';
-import { gamePush_collide } from './gamePush';
+import { gameStride_step } from './gameStride';
 import { hexGrid_carryFacing, hexGrid_closestSlot, hexGrid_wrap } from './hexGrid';
 import { lifeSleep_hopTicks } from './lifeSleep';
 import { thingTypes_get } from './thingTypes';
@@ -64,7 +64,7 @@ export function gameMove_walk(state: GameState, thing: GameStateThing, heldKeys:
 
   const keyOffset = gameMove_offset(keys);
   if (!suit) {
-    if (keyOffset !== null && thing.cooldown === 0) gameMove_step(state, thing, keyOffset, config_HOP_TICKS.ahead[0]);
+    if (keyOffset !== null && thing.cooldown === 0) gameStride_step(state, thing, keyOffset, config_HOP_TICKS.ahead[0]);
     return;
   }
   // Fine walk direction from the facing: latched when the keys change (or the player turns by hand), then kept.
@@ -81,19 +81,7 @@ export function gameMove_walk(state: GameState, thing: GameStateThing, heldKeys:
   // Hop toward the walk; forward speed when it is within 45° of where the body faces.
   const offset = gameMove_wrapOffset(Math.round(suit.walkOffset / gameMove_FINE));
   const ticks = Math.abs(offset) <= 3 ? config_HOP_TICKS.ahead : config_HOP_TICKS.slow;
-  if (gameMove_step(state, thing, offset, lifeSleep_hopTicks(thing, ticks[suit.hops % ticks.length] ?? 5))) suit.hops = (suit.hops + 1) % 12;
-}
-
-/** Hops toward `offset` (24 steps from the facing), or pushes / bumps what is there. True when it hopped. */
-function gameMove_step(state: GameState, thing: GameStateThing, offset: number, ticks: number): boolean {
-  const dir = hexGrid_wrap(thing.facing + offset);
-  if (gameMove_hop(state, thing, dir)) {
-    thing.cooldown = ticks;
-    return true;
-  }
-  if (gamePush_collide(state, thing, hexGrid_closestSlot(state.grid, thing.cell, dir, thing.parity), dir)) gameMove_push(state, thing, offset);
-  else gameMove_bump(state, thing, offset);
-  return false;
+  if (gameStride_step(state, thing, offset, lifeSleep_hopTicks(thing, ticks[suit.hops % ticks.length] ?? 5))) suit.hops = (suit.hops + 1) % 12;
 }
 
 /** sin/cos of a fine angle (gameMove_FINE per 15°, + = left), scaled by gameTrig_ONE. */
@@ -152,7 +140,7 @@ function gameMove_follow(thing: GameStateThing, suit: GameStateSuit, turnSteps: 
 }
 
 /** A walk offset in 24 steps back into -11..12. */
-function gameMove_wrapOffset(offset: number): number {
+export function gameMove_wrapOffset(offset: number): number {
   const o = ((offset % 24) + 24) % 24;
   return o > 12 ? o - 24 : o;
 }
@@ -163,22 +151,14 @@ function gameMove_wrapFine(fine: number): number {
   return o > TURN / 2 ? o - TURN : o;
 }
 
-/**
- * Walked into something: the body lunges a step toward it and back (renderer, from the bump event), and the walker
- * turns one step to the side of its last turn (gameMove_turnSide), so holding the key keeps turning the same way until
- * a step is free: never back and forth, so it cannot get trapped. Takes as long as two slow hops.
- */
-function gameMove_bump(state: GameState, thing: GameStateThing, offset: number): void {
-  gameState_event(state, gameEvents_KIND.bump, thing.id, offset + 12);
-  const step = thingTypes_get(thing.type).turnSteps === 24 ? 1 : 2;
-  thing.facing = hexGrid_wrap(thing.facing + gameMove_turnSide(thing) * step);
-  thing.cooldown = config_BUMP_TICKS;
-}
-
-/** Pushed (or broke) what was in the way: the same lunge as a bump, but no turn, so holding the key keeps pushing. */
-function gameMove_push(state: GameState, thing: GameStateThing, offset: number): void {
-  gameState_event(state, gameEvents_KIND.bump, thing.id, offset + 12);
-  thing.cooldown = config_BUMP_TICKS;
+/** Turns a body to `facing` (24 steps) for an action: what is latched from the facing turns back, so keys held keep walking the same way in the world. */
+export function gameMove_face(thing: GameStateThing, facing: number, suit?: GameStateSuit): void {
+  const by = gameMove_wrapOffset(facing - thing.facing);
+  if (by === 0) return;
+  thing.facing = hexGrid_wrap(facing);
+  if (!suit) return;
+  suit.walkOffset = gameMove_wrapFine(suit.walkOffset - by * gameMove_FINE);
+  gameMove_setDrift(suit, suit.view);
 }
 
 /** The side a blocked walker turns to: its last turn's (1 left, -1 right); left when it never turned. */
@@ -188,14 +168,18 @@ export function gameMove_turnSide(thing: GameStateThing): number {
 
 /** Tries to hop toward direction `dir` (24 steps, cell frame). Returns false when blocked or too high. */
 export function gameMove_hop(state: GameState, thing: GameStateThing, dir: number): boolean {
+  return gameMove_enter(state, thing, hexGrid_closestSlot(state.grid, thing.cell, hexGrid_wrap(dir), thing.parity));
+}
+
+/** Tries to hop through neighbor `slot`, keeping its heading, onto things that rise up to `up`. */
+export function gameMove_enter(state: GameState, thing: GameStateThing, slot: number, up = config_STEP_UP): boolean {
   const grid = state.grid;
-  const slot = hexGrid_closestSlot(grid, thing.cell, hexGrid_wrap(dir), thing.parity);
   const next = grid.neighbors[thing.cell * 6 + slot];
   if (next < 0 || gameState_blocked(state, thing.layer, next, thing.id)) return false;
-  if (gameMove_tooHigh(state, thing, next)) return false;
+  if (gameMove_tooHigh(state, thing, next, up)) return false;
   const nextGround = gameState_groundAt(state, thing.layer, next, thing.id);
   // In a cave: no squeezing under a ceiling lower than the thing, nor hopping into one higher up than it reaches.
-  if (gameCave_ceilingAt(state, thing.layer, next) - Math.max(thing.z, nextGround) < thingTypes_get(thing.type).height) return false;
+  if (gameIce_ceiling(state, thing, next) - Math.max(thing.z, nextGround) < thingTypes_get(thing.type).height) return false;
   const facing = hexGrid_carryFacing(grid, thing.cell, slot, thing.facing);
   gameState_moveTo(state, thing, next);
   thing.facing = thingTypes_get(thing.type).turnSteps === 24 ? facing : facing & ~1;
@@ -205,12 +189,12 @@ export function gameMove_hop(state: GameState, thing: GameStateThing, dir: numbe
 }
 
 /**
- * True when stepping onto `next` needs a jump: something lying there (a boulder, a crate) rises more than
- * config_STEP_UP above both the walker and the terrain. Terrain alone never blocks: any slope or cliff is climbable.
+ * True when stepping onto `next` needs a jump: something lying there (a boulder, a pile) rises more than
+ * `up` above both the walker and the terrain. Terrain alone never blocks: any slope or cliff is climbable.
  */
-export function gameMove_tooHigh(state: GameState, thing: GameStateThing, next: number): boolean {
-  const terrain = gameCave_terrainAt(state, thing.layer, next);
-  return gameState_groundAt(state, thing.layer, next, thing.id) - Math.max(thing.z, terrain) > config_STEP_UP;
+export function gameMove_tooHigh(state: GameState, thing: GameStateThing, next: number, up = config_STEP_UP): boolean {
+  const terrain = gameIce_floor(state, thing.layer, next, thing.id);
+  return gameState_groundAt(state, thing.layer, next, thing.id) - Math.max(thing.z, terrain) > up;
 }
 
 /** Starts a jump when standing. Returns true if it jumped. */
@@ -231,10 +215,11 @@ export function gameMove_grounded(state: GameState, thing: GameStateThing): bool
  */
 export function gameMove_fall(state: GameState, thing: GameStateThing, gravity: number): number {
   gameMove_layer(state, thing);
+  gameIce_lift(state, thing);
   let below = gameState_groundAt(state, thing.layer, thing.cell, thing.id, thing.z + 1);
   // Light things float on the sea or a cave's liquid (up to its roof), with the tide; heavy ones walk on the bottom.
   if (thingTypes_get(thing.type).floats) {
-    const roof = gameCave_ceilingAt(state, thing.layer, thing.cell) - thingTypes_get(thing.type).height;
+    const roof = gameIce_ceiling(state, thing, thing.cell) - thingTypes_get(thing.type).height;
     below = Math.max(below, Math.min(gameLiquid_at(state, thing.layer, thing.cell)?.level ?? below, roof));
   }
   if (thing.vz === 0 && thing.z <= below) {
@@ -248,10 +233,10 @@ export function gameMove_fall(state: GameState, thing: GameStateThing, gravity: 
     thing.vz = 0;
     return impact;
   }
+  // A cave's ceiling, or the ice it is under, stops what rises (a jump, the jetpack).
+  const ceiling = gameIce_ceiling(state, thing, thing.cell) - thingTypes_get(thing.type).height;
   thing.vz -= gravity;
   thing.z = Math.min(thing.z + thing.vz, config_Z_UNITS_PER_LAYER - 1);
-  // A cave's ceiling stops what rises (a jump, the jetpack).
-  const ceiling = gameCave_ceilingAt(state, thing.layer, thing.cell) - thingTypes_get(thing.type).height;
   if (thing.z > ceiling) {
     thing.z = Math.max(below, ceiling);
     if (thing.vz > 0) thing.vz = 0;

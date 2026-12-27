@@ -1,0 +1,77 @@
+{
+  "camera": {
+    "height": 0.65,
+    "lookHeight": 1.75,
+    "fov": 42,
+    "distance": 7.8,
+    "center": 2.9,
+    "halfWidth": 5
+  },
+  "takeOffCamera": {
+    "center": 0,
+    "height": 0.65,
+    "lookHeight": 1.55,
+    "distance": 7.8
+  },
+  "place": {
+    "groundColor": "#2c3550",
+    "groundRadius": 70,
+    "skyColor": "#010207"
+  },
+  "trees": {
+    "count": 40,
+    "near": 4.5,
+    "far": 11,
+    "spread": 0.75,
+    "smallest": 0.9,
+    "largest": 1.9
+  },
+  "line": {
+    "x": 2.5,
+    "z": 1.1,
+    "spacing": 0.95,
+    "robotGap": 1.7,
+    "turn": 0.45,
+    "lane": 0.9,
+    "enter": 3
+  },
+  "crew": {
+    "walkSpeed": 1.9,
+    "apart": 1,
+    "nameHeight": 1.32
+  },
+  "board": {
+    "doorOpen": 0.8,
+    "robotSeconds": 3.6,
+    "robotAhead": 0.75,
+    "climbSeconds": 2,
+    "climbAhead": 0.75
+  },
+  "lift": {
+    "wait": 1,
+    "acceleration": 2.2,
+    "fadeAfter": 2,
+    "fadeSeconds": 1
+  },
+  "distant": {
+    "most": 2,
+    "near": 48,
+    "far": 64,
+    "restMin": 5,
+    "restMax": 16,
+    "acceleration": 2.2
+  },
+  "swap": {
+    "seconds": 0.18
+  },
+  "light": {
+    "moonColor": "#b9c8ff",
+    "moon": 1.9,
+    "moonX": 10,
+    "moonY": 6,
+    "moonZ": 4,
+    "fillColor": "#8ea2e6",
+    "bounceColor": "#1a2033",
+    "fill": 0.7
+  }
+}

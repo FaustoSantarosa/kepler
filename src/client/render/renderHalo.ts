@@ -5,6 +5,7 @@
 // `middleAt` of the way out → 0 at the rim). The sprite's texture and the GLSL (renderHalo_GLSL) draw the same curve.
 import * as THREE from 'three';
 import config from './renderHalo.config.json';
+import { renderSeeThrough_add } from './renderSeeThrough';
 
 export interface RenderHaloLook {
   /** Halo radius, times the glowing thing's radius. */
@@ -48,6 +49,11 @@ float renderHalo_glow(float r) {
 }
 `;
 
+/** Where three.js's sprite shader takes the see-through pieces (a halo goes with the thing it sits on). */
+const SPRITE_MARKS = {
+  vertexHead: '#include <common>', vertexEnd: 'gl_Position = projectionMatrix * mvPosition;', place: 'mvPosition.xyz', fragmentHead: '#include <common>', fragmentStart: '#include <clipping_planes_fragment>',
+};
+
 let canvas: HTMLCanvasElement | null = null;
 let texture: THREE.CanvasTexture | null = null;
 const materials = new Map<number, THREE.SpriteMaterial>();
@@ -57,9 +63,9 @@ export function renderHalo_create(color: THREE.ColorRepresentation, radius: numb
   const key = new THREE.Color(color).getHex();
   let material = materials.get(key);
   if (!material) {
-    material = new THREE.SpriteMaterial({
+    material = renderSeeThrough_add(new THREE.SpriteMaterial({
       map: renderHalo_texture(), color: key, opacity: Math.min(1, renderHalo_LOOK.strength), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-    });
+    }), SPRITE_MARKS);
     materials.set(key, material);
   }
   const halo = new THREE.Sprite(material);
@@ -87,8 +93,8 @@ export function renderHalo_setLook(look: RenderHaloLook, root?: THREE.Object3D):
   });
 }
 
-/** A white dot fading to nothing at its rim (shared by every halo). */
-function renderHalo_texture(): THREE.Texture {
+/** A white dot fading to nothing at its rim (shared by every halo; lightning makes its own sprites with it). */
+export function renderHalo_texture(): THREE.Texture {
   if (texture) return texture;
   canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;

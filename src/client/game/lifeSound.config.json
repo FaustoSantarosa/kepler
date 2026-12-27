@@ -1,0 +1,23 @@
+{
+  "grid": { "eighthAboveBpm": 110, "lateMs": 25, "mostPerHit": 3 },
+  "hearing": { "nearCells": 3, "farCells": 14 },
+  "hit": { "place": [-5, 7], "volume": 85, "breakVolume": 85, "lengthMs": 700 },
+  "hurt": { "octaves": [0, 1], "piano": 100, "strings": 85, "kick": 90, "crash": 70, "crashPoints": 3, "softer": 25, "point": 10, "lengthMs": 2600 },
+  "flare": {
+    "nearCells": 4, "farCells": 40, "pulseTicks": 40,
+    "launch": { "place": [0, 7], "notes": 4, "volume": 80, "lengthMs": 500 },
+    "pulse": { "place": [7, 7], "notes": 1, "volume": 35, "lengthMs": 900 }
+  },
+  "heart": { "volume": 85, "pitch": -7, "lengthMs": 260 },
+  "bumped": {
+    "bases": { "hat": 0, "rim": 0, "kick": 100, "crash": 0, "piano": 0, "strings": 0, "synth": 0 },
+    "layers": [1, 1],
+    "notes": [1, 1],
+    "silence": 0,
+    "leap": 1,
+    "place": [1, 6],
+    "placeAnyway": 2,
+    "volume": [60, 75],
+    "lengthMs": 400
+  }
+}

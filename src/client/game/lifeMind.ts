@@ -9,6 +9,7 @@ import { gameCrew_is } from './gameCrew';
 import { gameHands_hit } from './gameHands';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { hexGrid_distance2, hexGrid_ring } from './hexGrid';
+import config from './lifeNpc.config.json';
 import { lifeOpinion_felt, lifeOpinion_get, lifeOpinion_group } from './lifeOpinion';
 import { lifeRelations_species } from './lifeRelations';
 import type { LifeSpeciesDef } from './lifeSpecies';
@@ -18,17 +19,32 @@ import { thingTypes_get, thingTypes_isGenerated } from './thingTypes';
 /** thing.action. Append only (saves). */
 export const lifeMind_ACTION = {
   idle: 0, wander: 1, eat: 2, flee: 3, attack: 4, follow: 5, home: 6, help: 7, take: 8, approach: 9, pack: 10, chase: 11, board: 12, forage: 13,
+  /** Robots (lifeRobots): fit a loose robot part to itself; go toward the nearest one. */
+  fitPart: 14, seekPart: 15,
+  /** Robots: craft a part with the laser (gameRobotCraft), pick up a material, go home to charge until full (gameRobotCharge). */
+  craft: 16, gather: 17, recharge: 18, selfCraft: 19,
+  /** Robots with a radiation sensor (lifeRobotsSearch): get the uranium it sees; look for some in the caves. */
+  grabUranium: 20, searchUranium: 21,
+  /** NPC astronauts (lifeParts): go for a loose robot part; take the one in hand to a robot and fit it. */
+  fetchPart: 22, assemble: 23,
+  /** Robots: mend the crew ship; cut a rock too big to load with the laser; go for a material it needs, or the nearest iron. */
+  mend: 24, cut: 25, seekMaterial: 26, seekIron: 27,
+  /** Robots answering a flare (lifeRobotsRescue): take a tank; look for one; carry it to whoever fired. */
+  fetchTank: 28, searchTank: 29, bringTank: 30,
+  /** Animals: stepped out of an astronaut's way (lifeMakeWay). */
+  makeWay: 31,
+  /** Robots: mend an astronaut's suit (gameRobotSuit). */
+  mendSuit: 32,
+  /** From here on, what its ecosystem has it do: this + the act's place in ecoDeed_ACTS (gameNatureActs). */
+  nature: 40,
 } as const;
 
-export const lifeMind_TUNING = {
-  /** How far (rings) an individual notices others (its own kind: anywhere on the planet). */
-  senseRings: 5,
-  /** Felt relation at or below which it attacks; at or above which it follows. */
-  attackBelow: 3,
-  followAbove: 10,
-  /** Tied life acts this often (it only stings). */
-  tiedEvery: 20,
-} as const;
+/**
+ * Numbers in lifeNpc.config.json, `mind` (NPC lab). senseRings = how far an individual notices others (its own kind: anywhere
+ * on the planet); it attacks at a felt relation of attackBelow or less and follows at followAbove or more; tied life acts
+ * every tiedEvery ticks (it only stings); wandering scores up to 9 more than its number.
+ */
+export const lifeMind_TUNING = config.mind;
 
 /** What the brain needs to know about whoever thinks. */
 export interface LifeMind {
@@ -82,9 +98,13 @@ export function lifeMind_beings(state: GameState): GameStateThing[] {
   return list;
 }
 
-/** Approximate hop count between two cells (adjacent ≈ 1). */
+/** Hops between two cells, by distance; but 1 only for a true neighbor (cells differ in size: one a corner away may lie as near). */
 export function lifeMind_hops(state: GameState, a: number, b: number): number {
-  return Math.round(Math.sqrt(hexGrid_distance2(state.grid, a, b) / 256));
+  const hops = Math.round(Math.sqrt(hexGrid_distance2(state.grid, a, b) / 256));
+  if (hops === 0 || hops > 2) return hops;
+  const { neighbors, neighborCount } = state.grid;
+  for (let n = 0; n < neighborCount[a]; n++) if (neighbors[a * 6 + n] === b) return 1;
+  return 2;
 }
 
 /** The nearest being on its layer that passes the test, and how far. */
@@ -105,8 +125,8 @@ export function lifeMind_social(state: GameState, thing: GameStateThing, mind: L
   const T = lifeMind_TUNING;
   const A = lifeMind_ACTION;
   const options: LifeMindOption[] = [];
-  if (!mind.tied) options.push({ action: A.wander, score: 10 + gameRandom_below(10, state.header.seed, state.header.tick, thing.id, gameRandom_PURPOSE.behavior) });
-  options.push({ action: A.idle, score: 8 });
+  if (!mind.tied) options.push({ action: A.wander, score: T.scores.wander + gameRandom_below(10, state.header.seed, state.header.tick, thing.id, gameRandom_PURPOSE.behavior) });
+  options.push({ action: A.idle, score: T.scores.idle });
   const own = lifeOpinion_group(thing);
   for (const other of beings) {
     if (other.id === thing.id || other.layer !== thing.layer || other.health <= 0) continue;
@@ -138,12 +158,22 @@ export function lifeMind_best(options: readonly LifeMindOption[]): LifeMindOptio
   return best;
 }
 
+/**
+ * Remembers what it does and to whom. Someone else to go to, or away from: the way round an obstacle it was on ends there, since
+ * that is measured by how far the old one was (lifeWalk_follow); it would walk in circles, never near enough to the new one.
+ */
+export function lifeMind_aim(thing: GameStateThing, action: number, target: number): void {
+  const flee = lifeMind_ACTION.flee;
+  if (thing.target !== target || (thing.action === flee) !== (action === flee)) thing.following = 0;
+  thing.action = action;
+  thing.target = target;
+}
+
 /** Does a shared option (and remembers it on the thing). False for actions only its own kind of brain knows. */
 export function lifeMind_perform(state: GameState, thing: GameStateThing, mind: LifeMind, option: LifeMindOption): boolean {
   const A = lifeMind_ACTION;
   const to = option.to;
-  thing.action = option.action;
-  thing.target = to?.id ?? 0;
+  lifeMind_aim(thing, option.action, to?.id ?? 0);
   switch (option.action) {
     case A.idle: return true;
     case A.wander: {

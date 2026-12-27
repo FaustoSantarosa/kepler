@@ -67,6 +67,8 @@ export function worldBodyRoll_body(system: WorldSystem, index: number, need: Wor
   const bases = worldBodyFit_list(A.height[0], A.height[1]);
   const airBase = air ? worldBodyFit_pick(below, need === 'habitable' && !caves ? bases.filter(worldBodyRoll_calm) : bases, A.height[1]) : 0;
   const airHeight = air ? airBase * A.heightScale + A.heightLift : 0;
+  // Its own stream: added later, it must not shift any other roll.
+  const airMorph = air ? worldBody_rng(system.seed, index, 2).range(A.morph[0], A.morph[1]) : 0;
   const pressure = air ? Math.floor((airDensity * (airHeight - A.heightLift)) / Math.max(1, A.densityDivisor)) : 0;
 
   // Orbit (a moon's is its planet's, rolled by whichever of them comes first) and temperature from distance.
@@ -94,7 +96,7 @@ export function worldBodyRoll_body(system: WorldSystem, index: number, need: Wor
 
   const values: WorldBodyValues = {
     index, kind, surfaceRadius, coreRadius, core, density, surfaceMaterial, lavaWorld, islandPercent, gravityMagnetism, gravityStep,
-    air, airDensity, airBase, airHeight, pressure, ocean: null, oceanLevelPercent: 0, oceanLevel: 0, caves, holes: 0, stalactites: 'smooth',
+    air, airDensity, airBase, airHeight, airMorph, pressure, ocean: null, oceanLevelPercent: 0, oceanLevel: 0, caves, holes: 0, stalactites: 'smooth',
     hotSide, shadowMoon, shadowRadius, baseTemperature, dampPercent, swingDay, swingSeason, need,
   };
 

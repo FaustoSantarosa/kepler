@@ -5,8 +5,10 @@
 // tick, so they glide. They match the game's integer positions to well under a unit; only drawing uses these.
 import * as THREE from 'three';
 import { config_Z_UNIT_SIZE } from '../../shared/config';
+import type { RenderCameraWarp } from './renderCameraWarp';
 import type { RenderSkyInput } from './renderSky';
-import { renderSky_surface, renderSky_trueScale } from './renderSky';
+import type { RenderRingLook } from './renderRing';
+import { renderSky_closer, renderSky_surface, renderSky_trueScale } from './renderSky';
 import type { RenderWorldSky, RenderWorldVec3 } from './renderWorld';
 
 /** One body's orbit, as the game hands it over (integers; same meaning as worldSystem). */
@@ -28,6 +30,8 @@ export interface RenderOrbitsBody {
   isStar: boolean;
   label: string;
   gone: boolean;
+  /** Its ring (renderRing), also when the body is gone; missing or null = none. */
+  ring?: RenderRingLook | null;
 }
 
 export interface RenderOrbitsInput {
@@ -120,7 +124,8 @@ export function renderOrbits_sky(input: RenderOrbitsInput, t: number, frameTick:
     if (body.index === input.here || body.gone) continue;
     const p = renderOrbits_position(input, body.index, t);
     const local = renderOrbits_unspin(p[0] - origin[0], p[1] - origin[1], p[2] - origin[2], spin, tilt);
-    sky.bodies.push({ position: local, size: body.size, color: body.color, isStar: body.isStar, label: body.label, index: body.index });
+    const scale = renderOrbits_ringScale(input, body.index, t) || undefined;
+    sky.bodies.push({ position: local, size: body.size, color: body.color, isStar: body.isStar, label: body.label, index: body.index, scale, reach: body.ring ? renderOrbits_ringReach(body.ring) : 0 });
   }
   return frameTick === null ? renderSky_surface(sky) : renderSky_trueScale(sky);
 }
@@ -153,10 +158,74 @@ export function renderOrbits_bodyTurn(input: RenderOrbitsInput, index: number, t
   return out.multiply(own.invert());
 }
 
+/** How far a ring goes from its body's center (world units). */
+function renderOrbits_ringReach(ring: RenderRingLook): number {
+  return ring.crowns[ring.crowns.length - 1][1] / 10;
+}
+
+/**
+ * On the ground: a planet with moons, one of them with a ring, is drawn with its moons at true proportions, so each moon
+ * goes through its gap. How much closer than life all of them are drawn: 1 (as it is) when the crew stands on one of
+ * them; 0 = not such a body.
+ */
+export function renderOrbits_ringScale(input: RenderOrbitsInput, index: number, t: number): number {
+  const body = input.bodies[index];
+  if (!body || body.isStar) return 0;
+  const planet = input.bodies[body.parent]?.isStar === false ? body.parent : index;
+  const family = input.bodies.filter((b) => b.index === planet || (b.parent === planet && !b.isStar));
+  if (family.length < 2 || !family.some((b) => b.ring)) return 0;
+  if (family.some((b) => b.index === input.here)) return 1;
+  const [p, here] = [renderOrbits_position(input, planet, t), renderOrbits_position(input, input.here, t)];
+  return renderSky_closer(Math.hypot(p[0] - here[0], p[1] - here[1], p[2] - here[2]) || 1);
+}
+
+/** The way a body's ring faces in the system frame (unit): its spin axis, the axis of the moons' orbits (and its own), or toward what it orbits. */
+export function renderOrbits_ringAxis(input: RenderOrbitsInput, index: number, t: number, out: THREE.Vector3): THREE.Vector3 {
+  const body = input.bodies[index];
+  if (body.ring?.plane === 'orbit') return out.set(0, 12, -body.tilt).normalize();
+  if (body.ring?.plane === 'equator') {
+    const lean = renderOrbits_axisTilt(input, index);
+    return out.set(0, Math.cos(lean), Math.sin(lean));
+  }
+  const [x, y, z] = renderOrbits_position(input, index, t);
+  const parent: RenderWorldVec3 = input.bodies[body.parent]?.isStar === false ? renderOrbits_position(input, body.parent, t) : [0, 0, 0];
+  return out.set(parent[0] - x, parent[1] - y, parent[2] - z).normalize();
+}
+
 const SCRATCH_BODY = new THREE.Quaternion();
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const SCRATCH = new THREE.Quaternion();
+
+/** A warp under way, as the game gives it: ticks into it, the body it goes to, its stop point (system frame, z units) and the sky tick it ends at. */
+export interface RenderOrbitsWarp {
+  tick: number;
+  body: number;
+  stop: RenderWorldVec3;
+  arrivalTick: number;
+  /** Ticks into it at which its jump begins. */
+  load: number;
+}
+
+/** That warp in the drawn frame at tick t: its body now, and the way from the stop point to the body on arrival. */
+export function renderOrbits_warp(input: RenderOrbitsInput, warp: RenderOrbitsWarp, t: number, frameTick: number): RenderCameraWarp | null {
+  const body = input.bodies[warp.body];
+  if (!body) return null;
+  const spin = renderOrbits_spin(input, frameTick);
+  const tilt = renderOrbits_axisTilt(input, input.here);
+  const here = renderOrbits_position(input, input.here, t);
+  const now = renderOrbits_position(input, warp.body, t);
+  const then = renderOrbits_position(input, warp.body, warp.arrivalTick);
+  const s = warp.stop;
+  return {
+    tick: warp.tick,
+    load: warp.load,
+    index: warp.body,
+    radius: body.isStar ? body.size : body.size / 2,
+    position: new THREE.Vector3(...renderOrbits_unspin(now[0] - here[0], now[1] - here[1], now[2] - here[2], spin, tilt)),
+    arrival: new THREE.Vector3(...renderOrbits_unspin(then[0] - s[0] / Z_PER_UNIT, then[1] - s[1] / Z_PER_UNIT, then[2] - s[2] / Z_PER_UNIT, spin, tilt)),
+  };
+}
 
 /** Flying: how far (radians about Y) the planet left behind has turned since frameTick; the planet frame turns by it. */
 export function renderOrbits_turn(input: RenderOrbitsInput, t: number, frameTick: number): number {

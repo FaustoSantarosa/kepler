@@ -7,7 +7,7 @@ import type { GameState } from './gameState';
 import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRandom';
 import { hexGrid_distance2 } from './hexGrid';
 import type { WorldBodyGame } from './worldBodyGame';
-import { worldBodyGame_of } from './worldBodyGame';
+import { worldBodyGame_first, worldBodyGame_of } from './worldBodyGame';
 import type { WorldBodyLiquid } from './worldBody';
 import { worldBody_CONFIG } from './worldBody';
 import { worldBodyMap_SURFACE } from './worldBodyMap';
@@ -18,7 +18,10 @@ import { worldTide_height, worldTide_response } from './worldTide';
 /** Ground materials (color ids for drawing; also what grows where). A frozen sea is its liquid's own ice: ice<Liquid>. */
 export const worldPlanet_MATERIAL = { soil: 0, sand: 1, rock: 2, snow: 3, seabed: 4, ash: 5, iceWater: 6, iceMethane: 7, iceAmmonia: 8 } as const;
 /** Each sea liquid's ice. */
-const ICE: Record<WorldBodyLiquid, number> = { water: worldPlanet_MATERIAL.iceWater, methane: worldPlanet_MATERIAL.iceMethane, ammonia: worldPlanet_MATERIAL.iceAmmonia };
+export const worldPlanet_ICE: Record<WorldBodyLiquid, number> = { water: worldPlanet_MATERIAL.iceWater, methane: worldPlanet_MATERIAL.iceMethane, ammonia: worldPlanet_MATERIAL.iceAmmonia };
+
+/** How far ice, moving or not, stands over the highest tide (z units). */
+export const worldPlanet_ICE_OVER_TIDE = 2;
 
 const LOWEST = -90;
 const HIGHEST = 170;
@@ -51,7 +54,8 @@ export function worldPlanet_build(state: GameState, body: WorldSystemBody): void
     heights[c] += noise + spike;
   }
 
-  const game = worldBodyGame_of(state.system, body.index);
+  // Ground and materials formed under the first air; only `air` is today's.
+  const game = worldBodyGame_first(state.system, body.index);
   const seaLevel = game ? worldPlanet_shape(state, game, heights) : null;
   if (seaLevel === null) for (let c = 0; c < cells; c++) state.ground[c] = worldPlanet_clamp(heights[c]);
   // Caves under it (layer 0): holes drop to their floor, the roof pinches round them (worldCave).
@@ -77,7 +81,7 @@ export function worldPlanet_build(state: GameState, body: WorldSystemBody): void
     caveZones: game?.caves ?? [],
     cloudShell: !!game && game.values.airBase >= CLOUD_SHELL_AIR_HEIGHT,
     hue: body.hue,
-    air: game?.air ?? 'none',
+    air: worldBodyGame_of(state.system, body.index)?.air ?? 'none',
     bodyIndex: body.index,
   };
 }
@@ -88,8 +92,8 @@ function worldPlanet_clamp(h: number): number {
 
 /**
  * Bends the ground round the generator's map (worldBodyMap): sea and lava cells sink under the liquid, deeper away from
- * the shore; land rises out of it, its own bumps coming back away from the shore; frozen sea is a flat sheet of ice
- * above the highest tide. Returns the liquid's level (z units), null when the map has neither liquid nor ice.
+ * the shore; land rises out of it, its own bumps coming back away from the shore; sea that never melts is solid ice, flat above
+ * the highest tide (ice that comes and goes is no ground: gameIce). Returns the liquid's level (z units), null when the map has neither liquid nor ice.
  * Caves are laid under it afterwards (worldCave_build), which also cuts the holes and pinches their rims.
  */
 function worldPlanet_shape(state: GameState, game: WorldBodyGame, heights: Int32Array): number | null {
@@ -126,7 +130,7 @@ function worldPlanet_shape(state: GameState, game: WorldBodyGame, heights: Int32
   const worldPlanet_far = (c: number) => (hops[c] < 0 ? 99 : hops[c]); // no shore at all (a world all sea or all land)
   const level = SEA_LEVEL;
   const tide = game.liquid ? Math.trunc((worldTide_height(state.system, game.values.index) * worldTide_response(game.liquid)) / 100) : 0;
-  const iceTop = level + tide + 2;
+  const iceTop = level + tide + worldPlanet_ICE_OVER_TIDE;
   for (let c = 0; c < n; c++) {
     if (surface[c] === S.ice) state.ground[c] = iceTop;
     else if (worldPlanet_wet(c)) state.ground[c] = worldPlanet_clamp(level - 3 - Math.min(SEA_DEPTH, worldPlanet_far(c) * 12) + (heights[c] % 5));
@@ -146,7 +150,7 @@ function worldPlanet_material(state: GameState, cell: number, game: WorldBodyGam
   const M = worldPlanet_MATERIAL;
   const h = state.ground[cell];
   const surface = game?.map.surface[cell] ?? worldBodyMap_SURFACE.ground;
-  if (surface === worldBodyMap_SURFACE.ice) return ICE[game?.values.ocean ?? 'water'];
+  if (surface === worldBodyMap_SURFACE.ice) return worldPlanet_ICE[game?.values.ocean ?? 'water'];
   if (surface !== worldBodyMap_SURFACE.ground) return surface === worldBodyMap_SURFACE.lava ? M.ash : M.seabed;
   if (seaLevel !== null && h < seaLevel + 8) return game?.liquid === 'lava' ? M.ash : M.sand;
   if (h > 120 || temperature < -40) return M.snow;

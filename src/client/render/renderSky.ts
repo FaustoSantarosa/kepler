@@ -1,10 +1,26 @@
 // @file Turns the sky (sun direction, bodies, in the planet's frame) and a planet's hue into drawable sizes and colors.
 import type { RenderWorldSky } from './renderWorld';
+import { renderBodiesAirColor_of } from './renderBodiesAirColor';
 
-/** The sky: positions in the planet's frame (world units), from renderOrbits. */
+/** The sky: positions in the planet's frame (world units), from renderOrbits. On the ground: `scale` draws a body at
+ * its true proportions, this much closer (a planet with a ring round its moons' ways, and those moons); `reach`: how far
+ * its ring goes (world units). */
 export interface RenderSkyInput {
   sun: [number, number, number];
-  bodies: { position: [number, number, number]; size: number; color: number; isStar: boolean; label?: string; index?: number }[];
+  bodies: { position: [number, number, number]; size: number; color: number; isStar: boolean; label?: string; index?: number; scale?: number; reach?: number }[];
+}
+
+/** On the ground: how much closer to the eye something this far away is drawn (share of its distance). */
+export function renderSky_closer(d: number): number {
+  return Math.min(1500, 300 + d * 0.6) / d;
+}
+
+/** On the ground: a planet's or moon's drawn radius at distance d. Apparent size kept, exaggerated 3x so it reads as a
+ * disc; never more than a quarter of its distance, and its ring (`reach`) never near the eye. */
+export function renderSky_radius(size: number, d: number, reach = 0): number {
+  const shown = renderSky_closer(d) * d;
+  const radius = Math.min(shown * 0.25, Math.max(4, ((size / 2) * 3 * shown) / d));
+  return reach > 0 ? Math.min(radius, (shown * 0.45 * (size / 2)) / reach) : radius;
 }
 
 /** Bodies are brought closer and drawn larger than life so they read in the sky. */
@@ -14,11 +30,9 @@ export function renderSky_surface(sky: RenderSkyInput): RenderWorldSky {
     sunDirection: [sky.sun[0] / len, sky.sun[1] / len, sky.sun[2] / len],
     bodies: sky.bodies.map((b) => {
       const d = Math.hypot(...b.position) || 1;
-      const shown = Math.min(1500, 300 + d * 0.6);
-      const scale = shown / d;
-      // Apparent size kept, exaggerated 3x so planets read as discs; never more than a quarter of their distance.
-      const radius = Math.min(shown * 0.25, b.isStar ? b.size * scale * 2 : Math.max(4, ((b.size / 2) * 3 * shown) / d));
-      return { position: [b.position[0] * scale, b.position[1] * scale, b.position[2] * scale], radius, color: b.color, isStar: b.isStar };
+      const scale = b.scale ?? renderSky_closer(d);
+      const radius = b.scale ? (b.size / 2) * scale : b.isStar ? Math.min(scale * d * 0.25, b.size * scale * 2) : renderSky_radius(b.size, d, b.reach);
+      return { position: [b.position[0] * scale, b.position[1] * scale, b.position[2] * scale], radius, color: b.color, isStar: b.isStar, index: b.index };
     }),
   };
 }
@@ -50,10 +64,11 @@ export function renderSky_palette(hue: number, air: string): number[] {
   return [soil, renderSky_tint(45, 0.5, 0.7), renderSky_tint(hue + 20, 0.1, 0.58), renderSky_tint(210, 0.15, 0.94), renderSky_tint(hue + 180, 0.3, 0.42), renderSky_tint(hue, 0.12, 0.42), renderSky_tint(195, 0.35, 0.86), renderSky_tint(35, 0.6, 0.82), renderSky_tint(168, 0.45, 0.85)];
 }
 
-/** Sky color at full day for an atmosphere. */
-export function renderSky_color(air: string): number {
-  const byAir: Record<string, number> = { oxygen: 0x6fa8dc, nitrogen: 0x8ab4d8, methane: 0xc0a060, co2: 0xd09070, helium: 0x9fc4e8, none: 0x1a2040 };
-  return byAir[air] ?? 0x6fa8dc;
+/** Sky color at full day for an atmosphere: its outer layer's color on the body with this air seed
+ * (renderBodiesAirColor_seed; none: the middle of the air's range). */
+export function renderSky_color(air: string, seed?: number): number {
+  if (air === 'none') return 0x1a2040;
+  return renderBodiesAirColor_of(air, 'outer', seed);
 }
 
 /**
@@ -70,9 +85,9 @@ const MIDDLE_SHIFT: Record<string, { hue: number; light: number }> = {
 };
 
 /** Sky color of the middle band at full day for an atmosphere. */
-export function renderSky_middleColor(air: string): number {
+export function renderSky_middleColor(air: string, seed?: number): number {
   const shift = MIDDLE_SHIFT[air] ?? { hue: 8, light: 0.05 };
-  const [h, s, l] = renderSky_toHsl(renderSky_color(air));
+  const [h, s, l] = renderSky_toHsl(renderSky_color(air, seed));
   return renderSky_hsl((h + shift.hue + 360) % 360, s, Math.min(1, Math.max(0, l + shift.light)));
 }
 

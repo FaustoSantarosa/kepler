@@ -5,16 +5,20 @@
 // alien species (designs of its own, seeds from the story's `speciesAssets`). Must match renderAssets_ALIEN.
 import type { GameState } from './gameState';
 import { gameColony_ERA, gameColony_GROUP, gameColony_plan } from './gameColony';
+import type { GameDifficultyRobot } from './gameDifficulty';
+import { gameDifficulty_robotLeast } from './gameDifficulty';
 import { gameStoryPlan_num, gameStoryPlan_of } from './gameStoryPlan';
 import { gameVariations_run } from './gameVariations';
 import type { GameVariationsAsk } from './gameVariations';
 
 /** Group of an alien species' models: this + the species' index (renderAssets_ALIEN). */
 export const gameCast_ALIEN = 100;
+/** Group of whoever left records and has no robots in the run: this + its number in the history (renderAssets_GONE). */
+export const gameCast_GONE = 10000;
 
 /** The run's designs, for the renderer (RenderAssetsCast). */
 export interface GameCastDesigns {
-  crew: { ship: number; dome: number; robot: number };
+  crew: { ship: number; dome: number; robot: number; robotLeast: GameDifficultyRobot };
   ships: GameVariationsAsk[];
   domes: GameVariationsAsk[];
   robots: GameVariationsAsk[];
@@ -42,7 +46,7 @@ export function gameCast_designs(state: GameState): GameCastDesigns {
   const game = gameStoryPlan_of(state).game;
   const variations = gameVariations_run(state);
   return {
-    crew: { ship: gameStoryPlan_num(game, 'crewShipSeed') || 1, dome: gameStoryPlan_num(game, 'crewDomeSeed') || 1, robot: gameStoryPlan_num(game, 'crewRobotSeed') || 1 },
+    crew: { ship: gameStoryPlan_num(game, 'crewShipSeed') || 1, dome: gameStoryPlan_num(game, 'crewDomeSeed') || 1, robot: gameStoryPlan_num(game, 'crewRobotSeed') || 1, robotLeast: gameDifficulty_robotLeast(state.header.difficulty) },
     ships: variations.ships,
     domes: variations.domes,
     robots: variations.robots,

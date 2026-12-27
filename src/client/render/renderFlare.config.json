@@ -1,0 +1,21 @@
+{
+  "color": "#ff1408",
+  "launchSeconds": 0.3,
+  "riseSeconds": 3,
+  "spiralRadius": 0.7,
+  "spiralTurns": 3.5,
+  "sinkPerSecond": 0.05,
+  "haloSize": 5,
+  "coreSize": 0.75,
+  "blinkSeconds": 0.24,
+  "pulseSeconds": 1.3,
+  "pulseLow": 0.35,
+  "fadeSeconds": 4,
+  "trailThin": 0.03,
+  "trailThick": 0.55,
+  "trailOpacity": 0.85,
+  "trailStretch": 0.05,
+  "trailFadeSeconds": 16,
+  "lidDegrees": 115,
+  "lidSeconds": 0.3
+}

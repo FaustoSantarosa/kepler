@@ -2,10 +2,12 @@
 //
 // Placeholder numbers and animation (user 2026-12-22). A rested astronaut lasts 30 minutes. Under a quarter of the
 // meter it walks slower and slower; at zero it falls asleep and comes round in 30 s, a quarter rested. Sheltered (aboard
-// the crew ship, or beside a dome, another ship or a dwelling) the meter fills in a minute, awake, while others play on.
+// a ship with its life support working, in a dome, or beside a dome, another ship or a dwelling) the meter fills in a minute, awake, while others play on.
 // Animals of level 2+ sleep it off at once (a minute). A blow wakes anyone. Robots and plants do not sleep.
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_at } from './gameState';
+import { gameNature_keeps } from './gameNature';
+import { gameShipDevices_isShip, gameShipDevices_works } from './gameShipDevices';
 import { hexGrid_ring } from './hexGrid';
 import { thingTypes_get, thingTypes_isGenerated } from './thingTypes';
 
@@ -26,7 +28,7 @@ export const lifeSleep_TUNING = {
   startled: 3300,
 } as const;
 
-/** Structures one can sleep beside, while at half health or more. */
+/** Structures one can sleep beside, while in fair shape (lifeSleep_fair). */
 const SHELTERS = new Set(['base', 'otherShip', 'dwelling']);
 
 export function lifeSleep_tick(state: GameState): void {
@@ -40,7 +42,7 @@ export function lifeSleep_tick(state: GameState): void {
       const change = lifeSleep_sheltered(state, thing) ? -T.sheltered : thing.asleep ? -T.asleep : T.awake;
       lifeSleep_set(thing, thing.tired + change, T.slow);
     } else if (thing.holder === 0 && thingTypes_isGenerated(thing.type) && !type.tied && type.intelligence >= 2) {
-      if ((tick + thing.id) % T.animalTicks !== 0) continue;
+      if ((tick + thing.id) % T.animalTicks !== 0 || gameNature_keeps(state, thing)) continue;
       lifeSleep_set(thing, thing.tired + (thing.asleep ? -T.animalAsleep : T.animalAwake), 0);
     }
   }
@@ -53,16 +55,22 @@ function lifeSleep_set(thing: GameStateThing, tired: number, wakeAt: number): vo
   else if (thing.tired <= wakeAt) thing.asleep = 0;
 }
 
-/** Aboard a ship, or right beside a dome, another ship or a dwelling in fair shape. */
+/** Aboard a ship or a dome, or right beside a dome, another ship or a dwelling, in fair shape. */
 export function lifeSleep_sheltered(state: GameState, thing: GameStateThing): boolean {
-  if (thing.holder !== 0) return thing.slot === gameState_SLOT.aboard;
+  if (thing.holder !== 0) return thing.slot === gameState_SLOT.aboard && lifeSleep_fair(state.things.get(thing.holder));
   for (const cell of hexGrid_ring(state.grid, thing.cell, 1)) {
     for (const id of gameState_at(state, thing.layer, cell)) {
       const place = state.things.get(id);
-      if (place && SHELTERS.has(thingTypes_get(place.type).key) && place.health * 2 >= thingTypes_get(place.type).maxHealth) return true;
+      if (place && SHELTERS.has(thingTypes_get(place.type).key) && lifeSleep_fair(place)) return true;
     }
   }
   return false;
+}
+
+/** A ship by its life support, the others by their health: at least half. */
+function lifeSleep_fair(place: GameStateThing | undefined): boolean {
+  if (!place) return false;
+  return gameShipDevices_isShip(place) ? gameShipDevices_works(place, 'lifeSupport') : place.health * 2 >= thingTypes_get(place.type).maxHealth;
 }
 
 /** A blow wakes it. */

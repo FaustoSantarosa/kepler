@@ -12,7 +12,9 @@ const ROCK_COLOR = 0x000000;
 
 let mask: THREE.Group | null = null;
 
-/** The mask for a planet with caves (add it to the planet's group). Radii per cell: the surface, cave floor and ceiling. */
+const NAME = 'caveMask';
+
+/** The mask for a planet with caves (add it to the planet's group; renderCaveMask_use once that planet is entered). Radii per cell: the surface, cave floor and ceiling. */
 export function renderCaveMask_build(directions: Float32Array, triangles: Uint32Array, kind: Uint8Array, surface: Float32Array, floor: Float32Array, ceiling: Float32Array): THREE.Group {
   const n = kind.length;
   const position = new Float32Array(n * 9);
@@ -25,7 +27,8 @@ export function renderCaveMask_build(directions: Float32Array, triangles: Uint32
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
   geometry.setIndex(index);
   const group = new THREE.Group();
-  group.name = 'caveMask';
+  group.name = NAME;
+  group.visible = false;
   for (const [side, pass] of [[THREE.FrontSide, THREE.DecrementWrapStencilOp], [THREE.BackSide, THREE.IncrementWrapStencilOp]] as const) {
     const count = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
       side, colorWrite: false, depthTest: false, depthWrite: false, transparent: true,
@@ -47,13 +50,12 @@ export function renderCaveMask_build(directions: Float32Array, triangles: Uint32
     o.frustumCulled = false;
     o.raycast = () => {};
   });
-  mask = group;
   return group;
 }
 
-/** A planet without caves: no mask. */
-export function renderCaveMask_clear(): void {
-  mask = null;
+/** The entered planet's mask from now on (none without caves). */
+export function renderCaveMask_use(planet: THREE.Object3D): void {
+  mask = (planet.getObjectByName(NAME) as THREE.Group | undefined) ?? null;
 }
 
 /** Each frame: only drawn while the camera is in a cave or right over one (it costs two passes of the planet's shape). */

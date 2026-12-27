@@ -39,13 +39,30 @@ export function worldBodyClimate_sky(system: WorldSystem, index: number, tick: n
 export function worldBodyClimate_delta(values: WorldBodyValues, size: number, cell: number, sky: WorldBodyClimateSky): number {
   const cells = worldBodyFit_cells(size);
   if (cell < 0 || cell >= cells.grid.cellCount) return 0;
-  const x = cells.x[cell];
   const y = cells.y[cell];
-  const z = cells.z[cell];
-  const height = Math.trunc((x * sky.sun[0] + y * sky.sun[1] + z * sky.sun[2]) / 1000);
+  const height = worldBodyClimate_height(size, cell, sky);
   const day = Math.trunc((values.swingDay * Math.max(-ONE, Math.min(ONE, height))) / ONE);
   const season = Math.trunc((values.swingSeason * y * sky.season) / (1000 * ONE));
   return day + season;
+}
+
+/** How high the sun stands over a surface cell (+ up, − night; its frame's ONE = straight above). */
+export function worldBodyClimate_height(size: number, cell: number, sky: WorldBodyClimateSky): number {
+  const { grid, x, y, z } = worldBodyFit_cells(size);
+  return cell < 0 || cell >= grid.cellCount ? 0 : Math.trunc((x[cell] * sky.sun[0] + y[cell] * sky.sun[1] + z[cell] * sky.sun[2]) / 1000);
+}
+
+/** The same for every surface cell at once: the season's part, and with the day's. */
+export function worldBodyClimate_deltas(values: WorldBodyValues, size: number, sky: WorldBodyClimateSky, season: Int16Array, all: Int16Array): void {
+  const { x, y, z } = worldBodyFit_cells(size);
+  const [sunX, sunY, sunZ] = sky.sun;
+  const { swingDay } = values;
+  const tilt = values.swingSeason * sky.season;
+  for (let c = 0; c < all.length; c++) {
+    const height = Math.trunc((x[c] * sunX + y[c] * sunY + z[c] * sunZ) / 1000);
+    season[c] = Math.trunc((tilt * y[c]) / (1000 * ONE));
+    all[c] = season[c] + Math.trunc((swingDay * Math.max(-ONE, Math.min(ONE, height))) / ONE);
+  }
 }
 
 /** A non-lava cave's distance from its middle temperature right now: the rock's share of its center cell's. */

@@ -1,32 +1,39 @@
-// @file What a hand does: tap (use / grab / interact / punch), throw, drop. Depends on what it holds and what is in front.
+// @file What a hand does: the action its key would do now (gameActions), a blow with what it holds (defend), drop, throw, hit.
 //
 // Hands are slots on the astronaut: left (J) and right (K). A two-handed thing sits in the left slot and fills both.
-import { gameShip_board, gameShip_refuel } from './gameShip';
+import { gameShipPower_charge } from './gameShipPower';
+import { gameShipDoor_board } from './gameShipDoor';
 import { gameRobot_receive } from './gameRobot';
-import { gameCrew_is, gameCrew_isPlayer } from './gameCrew';
+import { gameRobotBreak_fit } from './gameRobotBreak';
+import { gameRobotCraft_offered, gameRobotCraft_start } from './gameRobotCraft';
+import { gameRobotKit_group, gameRobotKit_isRobot } from './gameRobotKit';
+import { gameRobotLoad_throw } from './gameRobotLoad';
+import { gameActions_eatsAtOnce, gameActions_pick } from './gameActions';
+import type { GameActionsHand } from './gameActions';
+import { gameCrew_is } from './gameCrew';
+import { gameDefend_foe } from './gameDefend';
+import { gameDome_enter } from './gameDome';
+import { gameMove_face } from './gameMove';
+import { gameOxygen_start } from './gameOxygen';
 import { lifeCrew_feed } from './lifeCrew';
-import { lifeOpinion_change, lifeOpinion_felt } from './lifeOpinion';
+import { lifeOpinion_changeGroup, lifeOpinion_group } from './lifeOpinion';
 import { lifeRelations_egg } from './lifeRelations';
-import { gameColony_isNpc, gameColony_receive } from './gameColony';
-import { config_STORAGE_CAPACITY, config_THROW_MAX_HOPS } from '../../shared/config';
+import { lifeWalk_faceToward } from './lifeWalk';
+import { gameColony_receive } from './gameColony';
+import { config_SWING_TICKS, config_THROW } from '../../shared/config';
 import type { GameState, GameStateThing } from './gameState';
-import { gameState_SLOT, gameState_at, gameState_blocked, gameState_event, gameState_heldBy, gameState_inSlot, gameState_setHolder } from './gameState';
+import { gameState_SLOT, gameState_at, gameState_blocked, gameState_event, gameState_inSlot, gameState_setHolder } from './gameState';
 import { gameEvents_KIND } from './gameEvents';
+import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
+import { gameFruit_picked } from './gameFruit';
 import { gameRules_craft, gameRules_damage, gameRules_removeThing } from './gameRules';
-import { gameSuit_breakChance, gameSuit_eat, gameSuit_oxygenNear, gameSuit_pack, gameSuit_putOnHelmet, gameSuit_transferOxygen } from './gameSuit';
-import { gameRecipes_craft } from './gameRecipes';
+import { gameTalk_start } from './gameTalk';
+import { gameSuit_eat, gameSuit_pack, gameSuit_putOnHelmet } from './gameSuit';
 import { hexGrid_closestSlot } from './hexGrid';
-import { thingTypes_get } from './thingTypes';
+import config from './lifeNpc.config.json';
+import { thingTypes_get, thingTypes_wades } from './thingTypes';
 
-export type GameHandsHand = 'left' | 'right';
-
-/** What a tap of a hand would do now (for the HUD's helper text). 'none' = nothing happens. */
-export type GameHandsVerb =
-  | 'none' | 'give' | 'grab' | 'board' | 'share' | 'punch' | 'hit' | 'craft' | 'eat' | 'wear' | 'store' | 'repair'
-  | 'putOn' | 'refuel' | 'recharge' | 'takeOut';
-
-/** The verbs that act on the thing in front (shown over it); the others act on what the hands hold. */
-export const gameHands_ON_TARGET: ReadonlySet<GameHandsVerb> = new Set(['give', 'grab', 'board', 'share', 'punch', 'hit', 'craft', 'repair', 'refuel']);
+export type GameHandsHand = GameActionsHand;
 
 export function gameHands_slot(hand: GameHandsHand): number {
   return hand === 'left' ? gameState_SLOT.left : gameState_SLOT.right;
@@ -46,139 +53,118 @@ export function gameHands_frontCell(state: GameState, astro: GameStateThing): nu
   return state.grid.neighbors[astro.cell * 6 + slot];
 }
 
-/** The topmost thing lying in front (or, if none, under the astronaut's feet), never the astronaut itself. */
+/** The topmost thing lying in front (a person before all), else the plant or small animal it stands in: what a blow hits. */
 export function gameHands_target(state: GameState, astro: GameStateThing): GameStateThing | undefined {
-  for (const cell of [gameHands_frontCell(state, astro), astro.cell]) {
-    const ids = gameState_at(state, astro.layer, cell).filter((id) => id !== astro.id);
-    let best: GameStateThing | undefined;
-    for (const id of ids) {
-      const t = state.things.get(id);
-      if (t && t.health > 0 && (!best || t.z > best.z || thingTypes_get(t.type).key === 'astronaut')) best = t;
-    }
-    if (best) return best;
+  let best: GameStateThing | undefined;
+  for (const id of gameState_at(state, astro.layer, gameHands_frontCell(state, astro))) {
+    const t = state.things.get(id);
+    if (t && id !== astro.id && t.health > 0 && (!best || t.z > best.z || thingTypes_get(t.type).key === 'astronaut')) best = t;
   }
-  return undefined;
+  return best ?? gameState_at(state, astro.layer, astro.cell).map((id) => state.things.get(id)).find((t) => t && t.health > 0 && thingTypes_wades(thingTypes_get(astro.type), thingTypes_get(t.type)));
 }
 
-export function gameHands_tap(state: GameState, astro: GameStateThing, hand: GameHandsHand): void {
+/** A quick press: does the hand's highest ranked action, turned toward its target. */
+export function gameHands_act(state: GameState, astro: GameStateThing, hand: GameHandsHand): void {
+  const option = gameActions_pick(state, astro, hand);
+  if (!option) return;
+  const { id, target } = option;
   const held = gameHands_held(state, astro, hand);
-  const otherHand: GameHandsHand = hand === 'left' ? 'right' : 'left';
-  const otherHeld = gameHands_held(state, astro, otherHand);
-  const target = gameHands_target(state, astro);
-
-  if (held && target && thingTypes_get(target.type).key === 'robot') {
-    gameRobot_receive(state, astro, target, held); // giving: the robot says thanks, or that it cannot use it
-    return;
-  }
-  if (held && target && gameHands_feedsMate(state, held, target)) {
-    gameState_event(state, gameEvents_KIND.give, held.id, astro.id, target.id);
-    lifeCrew_feed(state, target, held.type);
-    gameRules_removeThing(state, held.id);
-    return;
-  }
-  if (held && target && gameColony_isNpc(target) && target.health > 0) {
-    gameColony_receive(state, astro, target, held); // giving to another human: food, tanks, batteries, tape
-    return;
-  }
-  if (held) {
-    gameHands_useHeld(state, astro, held, target);
-    return;
-  }
-  // Empty hand working on what the other hand holds: recharge a tank, take something out of the backpack.
-  if (otherHeld && thingTypes_get(otherHeld.type).key === 'tank') {
-    if (gameSuit_oxygenNear(state, astro, otherHeld)) gameState_event(state, gameEvents_KIND.recharge, otherHeld.id, astro.id);
-    return;
-  }
-  if (otherHeld && thingTypes_get(otherHeld.type).key === 'backpack') {
-    const stored = gameState_heldBy(state, astro.id).filter((t) => t.slot === gameState_SLOT.storage);
-    const last = stored[stored.length - 1];
-    if (last) gameState_setHolder(state, last, astro.id, gameHands_slot(hand), astro.cell);
-    return;
-  }
+  const suit = state.suits.get(astro.id);
+  if (id === 'board' && target) return gameShipDoor_board(state, astro, target);
+  if (id === 'enter' && target) return gameDome_enter(state, astro, target);
+  if ((id === 'oxygenLow' || id === 'oxygen' || id === 'refill') && target) return gameOxygen_start(state, astro, target); // it turns bit by bit
+  if (target) gameMove_face(astro, lifeWalk_faceToward(state, astro, target.cell), suit);
+  if ((id === 'talk' || id === 'read') && target) return gameTalk_start(state, astro, target);
+  if (held) return gameHands_actWith(state, astro, hand, id, held, target);
   if (!target) return;
-  const targetType = thingTypes_get(target.type);
-  if (targetType.key === 'astronaut') {
-    const before = state.events.length;
-    const gave = gameSuit_transferOxygen(state, astro, target);
-    // Another human: sharing oxygen is help; taking it from one who is not a friend is not.
-    if (state.events.length > before && gameColony_isNpc(target)) lifeOpinion_change(state, target, 0, gave ? 1 : lifeOpinion_felt(state, target, 0) >= 9 ? 0 : -1);
-    return;
+  switch (id) {
+    case 'make': return gameRobotCraft_start(state, target, gameRobotCraft_offered(state, target));
+    case 'pick': // into the hand, not on a pile under the tree
+      if (gameRules_craft(state, astro, undefined, target, gameHands_slot(hand))) gameFruit_picked(state, gameState_inSlot(state, astro.id, gameHands_slot(hand)));
+      return gameHands_eatAtOnce(state, astro, gameState_inSlot(state, astro.id, gameHands_slot(hand)));
+    case 'defend': case 'punch':
+      gameState_event(state, gameEvents_KIND.punch, astro.id, target.id);
+      return gameHands_hit(state, astro, target, 1);
+    default: // grabbing, whatever it is
+      gameState_setHolder(state, target, astro.id, thingTypes_get(target.type).hands === 2 ? gameState_SLOT.left : gameHands_slot(hand), astro.cell);
+      gameState_event(state, gameEvents_KIND.grab, target.id, astro.id);
+      if (thingTypes_get(target.type).key === 'egg') lifeRelations_egg(state, target, astro); // its kind sees the theft
+      gameHands_eatAtOnce(state, astro, target);
   }
-  if (targetType.size !== 'large' && gameHands_canHold(state, astro, target)) {
-    gameState_setHolder(state, target, astro.id, targetType.hands === 2 ? gameState_SLOT.left : gameHands_slot(hand), astro.cell);
-    gameState_event(state, gameEvents_KIND.grab, target.id, astro.id);
-    if (targetType.key === 'egg') lifeRelations_egg(state, target, astro); // its kind sees the theft
-    return;
-  }
-  if (targetType.key === 'ship' && !otherHeld) {
-    gameShip_board(state, astro, target);
-    return;
-  }
-  if (gameRules_craft(state, astro, undefined, target)) return;
-  gameState_event(state, gameEvents_KIND.punch, astro.id, target.id);
-  gameHands_hit(state, astro, target, 1);
 }
 
-/** Wholesome food offered to an NPC crew mate: it eats it. */
-function gameHands_feedsMate(state: GameState, held: GameStateThing, target: GameStateThing): boolean {
-  const food = thingTypes_get(held.type);
-  return food.feeding > 0 && food.healing >= 0 && target.health > 0 && gameCrew_is(target) && !gameCrew_isPlayer(state, target.id);
+/** Food just taken, with no helmet on: eaten. */
+function gameHands_eatAtOnce(state: GameState, astro: GameStateThing, food: GameStateThing | undefined): void {
+  if (food && gameActions_eatsAtOnce(state, astro, food.type)) gameSuit_eat(state, astro, food);
 }
 
-/**
- * What gameHands_tap would do with this hand, without doing it (same order of checks; keep the two in step).
- * Recharging is shown whenever the other hand holds a tank, even where there is no oxygen to take.
- */
-export function gameHands_preview(state: GameState, astro: GameStateThing, hand: GameHandsHand): GameHandsVerb {
-  const held = gameHands_held(state, astro, hand);
-  const otherHeld = gameHands_held(state, astro, hand === 'left' ? 'right' : 'left');
-  const target = gameHands_target(state, astro);
-  const targetKey = target ? thingTypes_get(target.type).key : '';
-  if (held && target && (targetKey === 'robot' || gameHands_feedsMate(state, held, target) || (gameColony_isNpc(target) && target.health > 0))) return 'give';
-  if (held) {
-    const type = thingTypes_get(held.type);
-    if (type.key === 'battery' && targetKey === 'ship' && state.header.shipMode === 0) return 'refuel';
-    switch (type.heldAction) {
-      case 'pack': return 'wear';
-      case 'store': {
-        const stored = gameState_heldBy(state, astro.id).filter((t) => t.slot === gameState_SLOT.storage).length;
-        return gameState_inSlot(state, astro.id, gameState_SLOT.backpack) && stored < config_STORAGE_CAPACITY ? 'store' : 'none';
-      }
-      case 'eat': return 'eat';
-      case 'repair': return target && state.suits.get(target.id)?.suitBroken ? 'repair' : 'none';
-      case 'use': return type.key === 'helmet' ? 'putOn' : 'none';
-      default:
-        if (target && gameRecipes_craft(type.key, targetKey)) return 'craft';
-        return target ? 'hit' : 'none';
-    }
+function gameHands_actWith(state: GameState, astro: GameStateThing, hand: GameHandsHand, id: string, held: GameStateThing, target: GameStateThing | undefined): void {
+  if (id === 'putOn') return gameSuit_putOnHelmet(state, astro, held);
+  if (id === 'eat') return gameSuit_eat(state, astro, held);
+  if (id === 'wear') return gameSuit_pack(state, astro, held);
+  if (id === 'defend') return gameHands_swing(state, astro, hand, held);
+  if (!target) return;
+  switch (id) {
+    case 'assembly': return gameHands_assemble(state, astro, target, held);
+    case 'load': return gameRobotLoad_throw(state, astro, target, held);
+    case 'charge': return gameShipPower_charge(state, held, target);
+    case 'craft': return void gameRules_craft(state, astro, held, target);
+    case 'give':
+      if (gameRobotKit_isRobot(target)) return gameRobot_receive(state, astro, target, held);
+      if (!gameCrew_is(target)) return gameColony_receive(state, astro, target, held);
+      gameState_event(state, gameEvents_KIND.give, held.id, astro.id, target.id);
+      lifeCrew_feed(state, target, held.type);
+      return gameRules_removeThing(state, held.id);
+    default:
   }
-  if (otherHeld && thingTypes_get(otherHeld.type).key === 'tank') return 'recharge';
-  if (otherHeld && thingTypes_get(otherHeld.type).key === 'backpack') {
-    return gameState_heldBy(state, astro.id).some((t) => t.slot === gameState_SLOT.storage) ? 'takeOut' : 'none';
-  }
-  if (!target) return 'none';
-  const targetType = thingTypes_get(target.type);
-  if (targetType.key === 'astronaut') return 'share';
-  if (targetType.size !== 'large' && gameHands_canHold(state, astro, target)) return 'grab';
-  if (targetType.key === 'ship' && !otherHeld) return 'board';
-  if (gameRecipes_craft('', targetType.key)) return 'craft';
-  return 'punch';
 }
 
-/** Throw: the thing flies forward 1..THROW_MAX_HOPS cells (longer hold = farther) and hurts what it hits. */
-export function gameHands_throw(state: GameState, astro: GameStateThing, hand: GameHandsHand, holdTicks: number): void {
+function gameHands_swing(state: GameState, astro: GameStateThing, hand: GameHandsHand, held: GameStateThing): void {
+  const suit = state.suits.get(astro.id);
+  const both = thingTypes_get(held.type).hands === 2;
+  if (suit && (both || hand === 'left')) suit.leftSwing = config_SWING_TICKS;
+  if (suit && (both || hand === 'right')) suit.rightSwing = config_SWING_TICKS;
+  gameState_event(state, gameEvents_KIND.swing, astro.id, gameHands_slot(hand), held.id);
+}
+
+/** Fits a robot part to any robot (players and NPCs): its people think better of whoever did it. */
+export function gameHands_assemble(state: GameState, by: GameStateThing, robot: GameStateThing, part: GameStateThing): void {
+  if (!gameRobotBreak_fit(state, robot, part)) return;
+  part.prevOwner = by.id;
+  gameState_event(state, gameEvents_KIND.assemble, part.id, by.id, robot.id);
+  lifeOpinion_changeGroup(state, gameRobotKit_group(robot), lifeOpinion_group(by), config.astronauts.parts.opinion);
+}
+
+/** Once per tick: a swing not turned into a drop hits when its time is over: the creature being defended from, else what is in front. `waits`: that hand's hit waits (a second press may still drop the thing); `again`: another press asked for the next swing (it is begun here). */
+export function gameHands_swings(state: GameState, astro: GameStateThing, waits: (hand: GameHandsHand) => boolean, again: (hand: GameHandsHand) => boolean): void {
+  const suit = state.suits.get(astro.id);
+  if (!suit) return;
+  for (const hand of ['left', 'right'] as const) {
+    const field = hand === 'left' ? 'leftSwing' : 'rightSwing';
+    if (suit[field] === 0 || (suit[field] === 1 && waits(hand)) || --suit[field] > 0) continue;
+    const held = gameState_inSlot(state, astro.id, gameHands_slot(hand)); // a two-handed thing: only from its own slot
+    const foe = gameDefend_foe(state, astro);
+    const target = foe ?? gameHands_target(state, astro);
+    // Defending with something harmless in hand hurts as the bare fist does.
+    if (held && target) gameHands_hit(state, astro, target, Math.max(foe ? 1 : 0, thingTypes_get(held.type).hitDamage));
+    const still = gameHands_held(state, astro, hand);
+    if (still && again(hand)) gameHands_swing(state, astro, hand, still);
+  }
+}
+
+/** Throw: the thing flies forward and hurts what it hits. */
+export function gameHands_throw(state: GameState, astro: GameStateThing, hand: GameHandsHand): void {
   const held = gameHands_held(state, astro, hand);
   if (!held) return;
-  const hops = Math.min(config_THROW_MAX_HOPS, 1 + Math.floor(holdTicks / 3));
   gameState_setHolder(state, held, 0, 0, astro.cell);
   held.z = astro.z + 70;
   held.vz = 3;
   held.facing = astro.facing;
   held.parity = astro.parity;
-  held.flight = hops;
+  held.flight = config_THROW.hops;
   held.thrower = astro.id;
   held.prevOwner = astro.id;
-  gameState_event(state, gameEvents_KIND.throw, held.id, astro.id, hops);
+  gameState_event(state, gameEvents_KIND.throw, held.id, astro.id, config_THROW.hops);
 }
 
 /** Drop: puts the held thing down in front (or at the feet when the front is blocked). */
@@ -193,51 +179,8 @@ export function gameHands_drop(state: GameState, astro: GameStateThing, hand: Ga
   gameState_event(state, gameEvents_KIND.drop, held.id, astro.id);
 }
 
-/** Damage from a hit; hitting an astronaut may break their suit. */
+/** Damage from a hit, and its sound (an event of its own: a rock takes no damage but sounds). */
 export function gameHands_hit(state: GameState, by: GameStateThing, target: GameStateThing, amount: number): void {
+  gameState_event(state, gameEvents_KIND.hit, target.id, by.id, gameRandom_below(1000, state.header.seed, state.header.tick, by.id, gameRandom_PURPOSE.sound));
   gameRules_damage(state, target, amount, by.id);
-  if (thingTypes_get(target.type).key === 'astronaut') gameSuit_breakChance(state, target, amount);
-}
-
-function gameHands_useHeld(state: GameState, astro: GameStateThing, held: GameStateThing, target: GameStateThing | undefined): void {
-  const type = thingTypes_get(held.type);
-  if (type.key === 'battery' && target && thingTypes_get(target.type).key === 'ship' && gameShip_refuel(state, held, target)) return;
-  switch (type.heldAction) {
-    case 'pack':
-      gameSuit_pack(state, astro, held);
-      return;
-    case 'store': {
-      const stored = gameState_heldBy(state, astro.id).filter((t) => t.slot === gameState_SLOT.storage).length;
-      const hasBackpack = !!gameState_inSlot(state, astro.id, gameState_SLOT.backpack);
-      if (hasBackpack && stored < config_STORAGE_CAPACITY) {
-        gameState_setHolder(state, held, astro.id, gameState_SLOT.storage, astro.cell);
-        gameState_event(state, gameEvents_KIND.store, held.id, astro.id);
-      }
-      return;
-    }
-    case 'eat':
-      gameSuit_eat(state, astro, held);
-      return;
-    case 'repair': {
-      const suit = target ? state.suits.get(target.id) : undefined;
-      if (target && suit && suit.suitBroken) {
-        suit.suitBroken = 0;
-        gameRules_removeThing(state, held.id);
-        gameState_event(state, gameEvents_KIND.suitRepaired, target.id, astro.id);
-      }
-      return;
-    }
-    case 'use':
-      if (type.key === 'helmet') gameSuit_putOnHelmet(state, astro, held);
-      return;
-    default:
-      if (target && gameRules_craft(state, astro, held, target)) return;
-      if (target) gameHands_hit(state, astro, target, type.hitDamage);
-  }
-}
-
-/** A two-handed thing needs both hands empty (this hand is empty already when we get here). */
-function gameHands_canHold(state: GameState, astro: GameStateThing, thing: GameStateThing): boolean {
-  if (thingTypes_get(thing.type).hands === 2) return !gameHands_held(state, astro, 'left') && !gameHands_held(state, astro, 'right');
-  return true;
 }

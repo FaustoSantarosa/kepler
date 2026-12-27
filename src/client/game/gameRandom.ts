@@ -25,8 +25,38 @@ export const gameRandom_PURPOSE = {
   crew: 18,
   opinion: 19,
   swarm: 20,
+  /** Rock kinds per celestial body (gameRock). */
+  rock: 21,
   /** The story graph's dice (storyEngine). */
   storyGraph: 40,
+  /** The score's dice (musicState). */
+  music: 41,
+  /** What each creature sounds like (lifeSound). */
+  sound: 42,
+  /** The world's big sounds (gameBoom). */
+  boom: 43,
+  /** Which instrument a body has (gameMood). */
+  instrument: 44,
+  /** Which materials each celestial body has (gameMaterialsCb). */
+  materials: 45,
+  /** Complex biota: genomes, their variance, habitats (lifeBiota*). */
+  biota: 46,
+  /** Ecosystems: food webs and what their life does (eco*). */
+  ecology: 47,
+  /** The history before the crew arrives (chronicleRun), and its names (chronicleNames). */
+  chronicle: 48,
+  chronicleNames: 49,
+  chronicleTell: 50,
+  /** Societies in an ecosystem (ecoFolk), and what strikes it (ecoActs). */
+  ecologyFolk: 51,
+  /** Trees and small things per celestial body (gameFlora). */
+  flora: 52,
+  /** Which way the robot opens its introduction (gameIntroText). */
+  intro: 53,
+  /** Which celestial bodies have a ring, and its shape (worldRing). */
+  ring: 54,
+  /** Which species glow, and what of them (lifeBiotaGlow). */
+  biotaGlow: 55,
 } as const;
 
 /** A 32-bit unsigned integer (the shared lookup, also the story's). */

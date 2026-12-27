@@ -1,7 +1,8 @@
-// @file Insect swarms (LIFE.md §13, level 0 free): 0–3 kinds per planet, drifting where the ground suits them. Never stored: a function of seed, planet and tick.
+// @file Insect swarms (LIFE.md §13, level 0 free): at most one kind per planet, drifting where the ground suits them. Never stored: a function of seed, planet and tick.
 //
 // Drawing only: nobody can hit or eat them. Each swarm drifts from cell to cell around its home; everyone computes the
-// same centers (integers), the renderer makes them dance.
+// same centers, the renderer makes them dance. One kind = one instanced model, one instance per swarm (decision 0057).
+// A leg's ends are worked out once per leg, the centers once per tick: asking every frame costs nothing.
 import { config_Z_UNIT_SIZE } from '../../shared/config';
 import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRandom';
 import type { GameState } from './gameState';
@@ -23,8 +24,9 @@ export interface GameSwarmsKind {
 }
 
 const TUNING = {
-  mostKinds: 3,
-  /** Swarms per kind on a 4002-cell planet. */
+  /** One planet with air in this many has no insects. */
+  noneIn: 4,
+  /** Swarms on a 4002-cell planet. */
   swarms: [10, 24],
   /** Rings around home it drifts within, and ticks per leg. */
   roam: 4,
@@ -35,55 +37,79 @@ const TUNING = {
   height: [8, 22],
 } as const;
 
-const made = new Map<string, GameSwarmsKind[]>();
+const made = new Map<string, GameSwarmsKind | null>();
 
-/** The entered planet's kinds (none without air), made once per seed and planet. */
-export function gameSwarms_kinds(state: GameState): GameSwarmsKind[] {
+/** The entered planet's insects (null: none, always so without air), made once per seed and planet. */
+export function gameSwarms_kind(state: GameState): GameSwarmsKind | null {
   const key = `${state.header.seed}/${state.planet.bodyIndex}`;
   const known = made.get(key);
-  if (known) return known;
-  const kinds: GameSwarmsKind[] = [];
+  if (known !== undefined) return known;
+  const kind = gameSwarms_make(state);
+  if (made.size > 20) made.clear();
+  made.set(key, kind);
+  return kind;
+}
+
+function gameSwarms_make(state: GameState): GameSwarmsKind | null {
   const { seed } = state.header;
   const body = state.planet.bodyIndex;
   const P = gameRandom_PURPOSE.swarm;
   const map = worldBodyGame_of(state.system, body)?.map;
-  const count = state.planet.air === 'none' || !map ? 0 : gameRandom_below(TUNING.mostKinds + 1, seed, 0, body, P);
-  for (let k = 0; map && k < count; k++) {
-    const id = body * 10 + k;
-    const gameSwarms_roll = (salt: number, min: number, max: number): number => gameRandom_range(min, max, seed, salt, id, P);
-    const homes: number[] = [];
-    const wanted = Math.max(2, Math.floor((gameSwarms_roll(1, TUNING.swarms[0], TUNING.swarms[1]) * state.grid.cellCount) / 4002));
-    for (let i = 0; i < wanted * 4 && homes.length < wanted; i++) {
-      const cell = gameRandom_below(state.grid.cellCount, seed, 100 + i, id, P);
-      const t = map.temperature[cell];
-      if (t >= TUNING.temperature[0] && t <= TUNING.temperature[1] && !gameWorld_underSea(state, cell)) homes.push(cell);
-    }
-    kinds.push({
-      count: gameSwarms_roll(2, 14, 45), spread: gameSwarms_roll(3, 40, 110) / 100, size: gameSwarms_roll(4, 20, 45) / 1000,
-      hue: gameSwarms_roll(5, 0, 359), faces: gameSwarms_roll(6, 1, 4), hours: gameSwarms_HOURS[gameSwarms_roll(7, 0, 2)], homes,
-    });
+  if (!map || state.planet.air === 'none' || gameRandom_below(TUNING.noneIn, seed, 0, body, P) === 0) return null;
+  const id = body * 10;
+  const gameSwarms_roll = (salt: number, min: number, max: number): number => gameRandom_range(min, max, seed, salt, id, P);
+  const homes: number[] = [];
+  const wanted = Math.max(2, Math.floor((gameSwarms_roll(1, TUNING.swarms[0], TUNING.swarms[1]) * state.grid.cellCount) / 4002));
+  for (let i = 0; i < wanted * 4 && homes.length < wanted; i++) {
+    const cell = gameRandom_below(state.grid.cellCount, seed, 100 + i, id, P);
+    const t = map.temperature[cell];
+    if (t >= TUNING.temperature[0] && t <= TUNING.temperature[1] && !gameWorld_underSea(state, cell)) homes.push(cell);
   }
-  if (made.size > 20) made.clear();
-  made.set(key, kinds);
-  return kinds;
+  return {
+    count: gameSwarms_roll(2, 14, 45), spread: gameSwarms_roll(3, 40, 110) / 100, size: gameSwarms_roll(4, 20, 45) / 1000,
+    hue: gameSwarms_roll(5, 0, 359), faces: gameSwarms_roll(6, 1, 4), hours: gameSwarms_HOURS[gameSwarms_roll(7, 0, 2)], homes,
+  };
 }
 
-/** Every swarm's middle at a tick (world units, the planet's frame), with its kind. */
-export function gameSwarms_at(state: GameState, tick: number): { kind: GameSwarmsKind; center: [number, number, number] }[] {
-  const list: { kind: GameSwarmsKind; center: [number, number, number] }[] = [];
-  gameSwarms_kinds(state).forEach((kind, k) => {
-    kind.homes.forEach((home, i) => {
-      const id = (state.planet.bodyIndex * 10 + k) * 100 + i;
-      const time = tick + id * 37; // they do not all turn at once
-      const leg = Math.floor(time / TUNING.legTicks);
-      const t = (time % TUNING.legTicks) / TUNING.legTicks;
-      const from = gameSwarms_point(state, home, leg, id);
-      const to = gameSwarms_point(state, home, leg + 1, id);
-      const ease = t * t * (3 - 2 * t);
-      list.push({ kind, center: [0, 1, 2].map((a) => from[a] + (to[a] - from[a]) * ease) as [number, number, number] });
-    });
-  });
-  return list;
+export interface GameSwarmsNow {
+  kind: GameSwarmsKind;
+  /** The tick the centers are for: unchanged = same centers. */
+  tick: number;
+  /** x, y, z of every swarm's middle (world units, the planet's frame). Rewritten in place each tick. */
+  centers: Float32Array;
+}
+
+/** The last planet asked for: its swarms now, and each one's current leg with both ends. */
+let drift: { now: GameSwarmsNow; legs: Int32Array; from: Float64Array; to: Float64Array } | null = null;
+
+/** Every swarm's middle at a tick (null: no insects here). The same object until the planet changes. */
+export function gameSwarms_at(state: GameState, tick: number): GameSwarmsNow | null {
+  const kind = gameSwarms_kind(state);
+  if (!kind || kind.homes.length === 0) return null;
+  if (drift?.now.kind !== kind) {
+    const size = kind.homes.length * 3;
+    drift = {
+      now: { kind, tick: -1, centers: new Float32Array(size) },
+      legs: new Int32Array(kind.homes.length).fill(-1), from: new Float64Array(size), to: new Float64Array(size),
+    };
+  }
+  const { now, legs, from, to } = drift;
+  if (now.tick === tick) return now;
+  now.tick = tick;
+  for (let i = 0; i < kind.homes.length; i++) {
+    const id = state.planet.bodyIndex * 1000 + i;
+    const time = tick + id * 37; // they do not all turn at once
+    const leg = Math.floor(time / TUNING.legTicks);
+    if (legs[i] !== leg) {
+      legs[i] = leg;
+      from.set(gameSwarms_point(state, kind.homes[i], leg, id), i * 3);
+      to.set(gameSwarms_point(state, kind.homes[i], leg + 1, id), i * 3);
+    }
+    const t = (time % TUNING.legTicks) / TUNING.legTicks;
+    const ease = t * t * (3 - 2 * t);
+    for (let a = i * 3; a < i * 3 + 3; a++) now.centers[a] = from[a] + (to[a] - from[a]) * ease;
+  }
+  return now;
 }
 
 /** Where a leg starts: a spot over a cell near home. */

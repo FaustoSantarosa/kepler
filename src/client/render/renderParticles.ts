@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { renderGrassWind_vector } from './renderGrassWind';
 import config from './renderParticles.config.json';
+import { renderUpload_first } from './renderUpload';
 
 /** How one kind of particle looks and moves. Pairs are [lowest, highest] (each particle picks at random between them) or [start, end] of its life. */
 export interface RenderParticlesKind {
@@ -77,9 +78,10 @@ const end = new THREE.Color();
 /** A system whose particles live in `parent`'s frame (its origin is the planet's center: "up" points away from it). */
 export function renderParticles_create(parent: THREE.Object3D, kind: RenderParticlesKind, material: THREE.Material): RenderParticles {
   const geometry = new THREE.IcosahedronGeometry(1, kind.detail ?? 1);
-  geometry.setAttribute('center', new THREE.InstancedBufferAttribute(new Float32Array(kind.max * 3), 3));
-  geometry.setAttribute('tint', new THREE.InstancedBufferAttribute(new Float32Array(kind.max * 4), 4));
+  geometry.setAttribute('center', new THREE.InstancedBufferAttribute(new Float32Array(kind.max * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('tint', new THREE.InstancedBufferAttribute(new Float32Array(kind.max * 4), 4).setUsage(THREE.DynamicDrawUsage));
   const mesh = new THREE.InstancedMesh(geometry, material, kind.max);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.count = 0;
   mesh.frustumCulled = false;
   mesh.raycast = () => {};
@@ -99,13 +101,16 @@ export function renderParticles_dispose(system: RenderParticles): void {
  * New particles from one source this frame: `at` and `direction` (unit) in the parent's frame, `size` scales size,
  * speed and spread, `strength` scales how many and how fast (0 = none, 1 = as in the config, more = a burst).
  * `source` is any object that stays the same from frame to frame (it keeps fractional particles owed and groups the plume).
+ * `cone` (radians): each particle's own direction lies within this half-angle of `direction` (0 = all along it).
+ * `carry`: the source's own velocity (parent frame, units/s), given to every new particle (a moving ship's puffs).
  */
-export function renderParticles_emit(system: RenderParticles, source: object, at: THREE.Vector3, direction: THREE.Vector3, size: number, dt: number, strength = 1): void {
+export function renderParticles_emit(system: RenderParticles, source: object, at: THREE.Vector3, direction: THREE.Vector3, size: number, dt: number, strength = 1, cone = 0, carry?: THREE.Vector3): void {
   const { kind, list, owed } = system;
   let due = (owed.get(source) ?? Math.random()) + kind.rate * strength * Math.min(dt, 0.1);
   while (due >= 1 && list.length < kind.max) {
     due -= 1;
-    const velocity = direction.clone().multiplyScalar(renderParticles_between(kind.speed) * size * strength);
+    const velocity = (cone > 0 ? renderParticles_inCone(direction, cone) : direction.clone()).multiplyScalar(renderParticles_between(kind.speed) * size * strength);
+    if (carry) velocity.add(carry);
     velocity.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(kind.spread * 2 * size));
     list.push({ at: at.clone(), velocity, age: Math.random() * dt, life: renderParticles_between(kind.life), size: renderParticles_between(kind.size) * size, source });
   }
@@ -139,8 +144,7 @@ export function renderParticles_update(system: RenderParticles, dt: number): voi
   }
   list.length = alive;
   mesh.count = alive;
-  mesh.instanceMatrix.needsUpdate = true;
-  tint.needsUpdate = true;
+  renderUpload_first(alive, mesh.instanceMatrix, tint);
   renderParticles_centers(system);
 }
 
@@ -159,7 +163,17 @@ function renderParticles_centers({ mesh, list }: RenderParticles): void {
     const middle = (sums.get(p.source) as { at: THREE.Vector3 }).at;
     centers.setXYZ(i, middle.x, middle.y, middle.z);
   });
-  centers.needsUpdate = true;
+  renderUpload_first(list.length, centers);
+}
+
+/** A random unit direction within `cone` radians of `axis` (unit), spread evenly over the cone's disc. */
+function renderParticles_inCone(axis: THREE.Vector3, cone: number): THREE.Vector3 {
+  const side = Math.abs(axis.x) < 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const u = side.cross(axis).normalize();
+  const v = new THREE.Vector3().crossVectors(axis, u);
+  const angle = cone * Math.sqrt(Math.random());
+  const around = Math.random() * 2 * Math.PI;
+  return axis.clone().multiplyScalar(Math.cos(angle)).addScaledVector(u, Math.sin(angle) * Math.cos(around)).addScaledVector(v, Math.sin(angle) * Math.sin(around));
 }
 
 function renderParticles_between([low, high]: [number, number]): number {

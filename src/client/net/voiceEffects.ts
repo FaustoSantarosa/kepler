@@ -1,6 +1,6 @@
 // @file Plays each remote member's voice through its own Web Audio chain: distortion, lowpass, jitter, volume.
 //
-// Chain per speaker:  remote stream -> WaveShaper (damage) -> lowpass (damage) -> jitter gain -> volume -> speakers.
+// Chain per speaker:  remote stream -> WaveShaper (damage) -> lowpass (damage) -> jitter gain -> volume -> master (this player's choice) -> speakers.
 // The app decides the numbers (from the game state) and calls voiceEffects_set; this file only turns them into sound.
 // Jitter is a square, very irregular tremolo: the gain jumps between on and off at random 20–200 ms intervals.
 
@@ -21,6 +21,8 @@ interface VoiceEffectsChain {
   lowpass: BiquadFilterNode;
   jitter: GainNode;
   volume: GainNode;
+  /** Reads the voice as it arrives (the HUD's comm wave). */
+  analyser: AnalyserNode;
   params: VoiceEffectsParams;
   /** Damage step the shaper curve was built for (-1 = none yet). */
   curveStep: number;
@@ -35,6 +37,9 @@ const BROKEN_LOWPASS_HZ = 900;
 
 const chains = new Map<string, VoiceEffectsChain>();
 let context: AudioContext | null = null;
+/** Every voice passes through it. */
+let master: GainNode | null = null;
+let masterVolume = 1;
 
 /** Browsers start audio suspended until the user clicks or presses a key: call from such an event (safe to repeat). */
 export function voiceEffects_resume(): void {
@@ -59,13 +64,16 @@ export function voiceEffects_attach(peerId: string, stream: MediaStream): void {
     lowpass: audio.createBiquadFilter(),
     jitter: audio.createGain(),
     volume: audio.createGain(),
+    analyser: audio.createAnalyser(),
     params: previous?.params ?? { volume: 1, damage: 0, interference: 0 },
     curveStep: -1,
     jitterTimer: 0,
   };
   chain.shaper.oversample = '2x';
+  chain.analyser.fftSize = 512;
+  chain.source.connect(chain.analyser);
   chain.lowpass.type = 'lowpass';
-  chain.source.connect(chain.shaper).connect(chain.lowpass).connect(chain.jitter).connect(chain.volume).connect(audio.destination);
+  chain.source.connect(chain.shaper).connect(chain.lowpass).connect(chain.jitter).connect(chain.volume).connect(voiceEffects_master(audio));
   chains.set(peerId, chain);
   voiceEffects_apply(peerId, chain, true);
 }
@@ -98,6 +106,59 @@ export function voiceEffects_detachAll(): void {
 /** Ids with a chain (for the app's update loop). */
 export function voiceEffects_peerIds(): string[] {
   return [...chains.keys()];
+}
+
+/** How loud a speaker is right now, 0..1 (as sent, before the helmet's effects): the HUD's comm wave. */
+export function voiceEffects_level(peerId: string): number {
+  const chain = chains.get(peerId);
+  return chain ? voiceEffects_rms(chain.analyser) : 0;
+}
+
+/** The loudest voice this player really hears right now, 0..1 (out of range, broken or turned off = 0). */
+export function voiceEffects_heard(): number {
+  if (masterVolume === 0) return 0;
+  let loudest = 0;
+  for (const chain of chains.values()) if (chain.params.volume > 0) loudest = Math.max(loudest, voiceEffects_rms(chain.analyser) * Math.min(1, chain.params.volume));
+  return loudest;
+}
+
+/** How loud this player wants every voice, 0..1. */
+export function voiceEffects_setVolume(volume: number): void {
+  masterVolume = volume;
+  if (master) master.gain.setTargetAtTime(volume, master.context.currentTime, 0.03);
+}
+
+function voiceEffects_master(audio: AudioContext): GainNode {
+  if (!master) {
+    master = audio.createGain();
+    master.gain.value = masterVolume;
+    master.connect(audio.destination);
+  }
+  return master;
+}
+
+let mic: { track: MediaStreamTrack; analyser: AnalyserNode } | null = null;
+
+/** How loud this browser's own microphone is, 0..1 (0 when muted or absent). */
+export function voiceEffects_micLevel(track: MediaStreamTrack | null): number {
+  const audio = voiceEffects_context();
+  if (!track || !audio || !track.enabled) return 0;
+  if (mic?.track !== track) {
+    const analyser = audio.createAnalyser();
+    analyser.fftSize = 512;
+    audio.createMediaStreamSource(new MediaStream([track])).connect(analyser);
+    mic = { track, analyser };
+  }
+  return voiceEffects_rms(mic.analyser);
+}
+
+const samples = new Float32Array(512);
+
+function voiceEffects_rms(analyser: AnalyserNode): number {
+  analyser.getFloatTimeDomainData(samples);
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+  return Math.min(1, Math.sqrt(sum / samples.length) * 6);
 }
 
 function voiceEffects_context(): AudioContext | null {

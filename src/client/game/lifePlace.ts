@@ -5,6 +5,7 @@
 // Each individual starts with its own temperament toward the crew: species default − difficulty, ± a small spread.
 // Gregarious free species start in packs.
 import { config_Z_UNITS_PER_LAYER } from '../../shared/config';
+import { gameDifficulty_dislike } from './gameDifficulty';
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_blocked, gameState_remove, gameState_spawn } from './gameState';
 import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRandom';
@@ -13,7 +14,9 @@ import { lifeSleep_TUNING } from './lifeSleep';
 import { lifeSpecies_TUNING } from './lifeSpecies';
 import { gameWorld_alwaysUnderSea, gameWorld_underSea } from './gameWorld';
 import { gameCave_LAYER, gameCave_ceilingAt, gameCave_opening, gameCave_rock, gameCave_terrainAt } from './gameCave';
+import { gameIce_roof, gameIce_floor } from './gameIce';
 import { gameLiquid_at } from './gameLiquid';
+import { gameNature_settled, gameNature_show } from './gameNature';
 import { worldCave_KIND } from './worldCave';
 import { hexGrid_ring } from './hexGrid';
 import { worldBodyGame_of } from './worldBodyGame';
@@ -34,7 +37,9 @@ export function lifePlace_populate(state: GameState): void {
   const shipCell = [...state.things.values()].find((t) => thingTypes_get(t.type).key === 'ship' && t.body === state.here)?.cell ?? -1;
   const keepClear = new Set(shipCell >= 0 ? hexGrid_ring(state.grid, shipCell, 5) : []);
   let serial = 50000;
+  gameNature_show(state); // the ecosystem's own; peoples below
   for (const species of state.species) {
+    if (gameNature_settled(state, species, landing) || (species.nature !== undefined && species.home === landing)) continue;
     const home = species.home === landing;
     const visiting = !home && species.visits.includes(landing);
     if (!home && !visiting) continue;
@@ -72,7 +77,7 @@ function lifePlace_caves(state: GameState, landing: number): void {
     const cells: number[] = [];
     for (let c = 0; c < state.grid.cellCount; c++) if (cave.pocket[c] === id && cave.kind[c] === worldCave_KIND.open) cells.push(c);
     for (const species of state.species) {
-      if (species.home !== landing) continue;
+      if (species.home !== landing || species.nature !== undefined) continue;
       const fits = cells.filter((c) => lifePlace_fits(state, species, c, gameCave_LAYER));
       const count = Math.floor((species.population * CAVE_DENSITY * fits.length) / NORMAL_CELLS);
       for (let i = 0; i < count; i++) {
@@ -105,22 +110,30 @@ export function lifePlace_hoverZ(state: GameState, thing: GameStateThing, ground
   return Math.max(ground, Math.min(ground + FLY_HEIGHT, gameCave_ceilingAt(state, thing.layer, thing.cell) - thingTypes_get(thing.type).height));
 }
 
+/** How high a swimmer swims where it is: near height `z`, `under` the surface and any ice, over the floor. */
+export function lifePlace_swimZ(state: GameState, thing: GameStateThing, z: number, under = 20): number {
+  const floor = gameCave_terrainAt(state, thing.layer, thing.cell);
+  const level = gameLiquid_at(state, thing.layer, thing.cell)?.level ?? floor;
+  return Math.max(floor, Math.min(z, level - under, gameIce_roof(state, thing.layer, thing.cell) - thingTypes_get(thing.type).height));
+}
+
 /** One new individual of a species in a cell (also used for births and spreading). */
 export function lifePlace_spawn(state: GameState, species: LifeSpeciesDef, cell: number, salt: number, layer = 1): GameStateThing | null {
   const seed = state.header.seed;
   const tick = state.header.tick;
   const facing = gameRandom_below(12, seed, tick, salt, gameRandom_PURPOSE.worldKind) * 2;
   const thing = gameState_spawn(state, thingTypes_id(species.typeKey), cell, { facing, layer });
-  if (species.habitat === 'sea') thing.z = Math.max(thing.z, (gameLiquid_at(state, layer, cell)?.level ?? thing.z) - 40);
-  if (species.habitat === 'air') thing.z = lifePlace_hoverZ(state, thing, thing.z);
-  if (thing.z > config_Z_UNITS_PER_LAYER - 64) {
+  if (species.tied) thing.z = gameIce_floor(state, layer, cell, 0); // rooted in the ground, not on top of what lies there
+  if (species.habitat === 'sea') thing.z = lifePlace_swimZ(state, thing, Infinity, 40);
+  const highest = config_Z_UNITS_PER_LAYER - 64;
+  if (species.habitat === 'air') thing.z = Math.min(lifePlace_hoverZ(state, thing, thing.z), Math.max(thing.z, highest)); // over high ground it starts out lower
+  if (thing.z > highest) {
     gameState_remove(state, thing.id);
     return null;
   }
   if (species.intelligence >= 1) {
     const spread = gameRandom_range(-2, 2, seed, tick, thing.id, gameRandom_PURPOSE.species);
-    const harder = Math.floor((state.header.difficulty - 1) / 2);
-    thing.relation = Math.max(0, Math.min(14, species.crewRelation - harder + spread));
+    thing.relation = Math.max(0, Math.min(14, species.crewRelation - gameDifficulty_dislike(state) + spread));
     if (species.diet !== 'sun') thing.hunger = gameRandom_range(0, 40, seed, tick, thing.id, gameRandom_PURPOSE.behavior);
     if (species.intelligence >= 2 && !species.tied) thing.tired = gameRandom_below(lifeSleep_TUNING.slow, seed, tick, thing.id, gameRandom_PURPOSE.opinion); // they do not all sleep at once
   }

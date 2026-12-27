@@ -1,5 +1,10 @@
-// @file The &bench test flag: window.kepler_bench() draws frames back to back and returns their cost (dev/docs/PERFORMANCE.md).
-import { renderWorld_scale } from '../render/renderWorld';
+// @file The &bench test flag: window.kepler_bench() draws frames back to back and returns their cost; window.kepler_biota() what the entered CB's biota cost (dev/docs/PERFORMANCE.md).
+import { gameBiotaCost_BUDGET, gameBiotaCost_grass, gameBiotaCost_species } from '../game/gameBiotaCost';
+import { gameGrass_field } from '../game/gameGrass';
+import type { RenderBiotaReport } from '../render/renderBiota';
+import { renderBiota_report } from '../render/renderBiota';
+import { appFlight_state } from './appFlight';
+import { renderQuality_scale } from '../render/renderQuality';
 import { appHud_frame } from './appHud';
 import { appView_frame } from './appView';
 
@@ -14,9 +19,30 @@ export interface AppBenchResult {
   scale: number;
 }
 
-/** Puts kepler_bench on window, for javascript in the page (the browser pane or the console). */
+/** Puts kepler_bench and kepler_biota on window, for javascript in the page (the browser pane or the console). */
 export function appBench_expose(): void {
-  (window as unknown as { kepler_bench: typeof appBench_run }).kepler_bench = appBench_run;
+  const page = window as unknown as { kepler_bench: typeof appBench_run; kepler_biota: typeof appBench_biota };
+  page.kepler_bench = appBench_run;
+  page.kepler_biota = appBench_biota;
+}
+
+/**
+ * The entered CB's biota cost as drawn (renderBiota), each generated kind with the game's estimate of its triangles
+ * (gameBiotaCost, what filling a CB will go by) beside the real mesh's: `estimate` null = not a generated kind.
+ */
+export function appBench_biota(): RenderBiotaReport & { mismatches: number } {
+  const report = renderBiota_report(gameBiotaCost_BUDGET);
+  const state = appFlight_state();
+  const grass = state ? gameGrass_field(state).kinds : [];
+  let mismatches = 0;
+  const kinds = report.kinds.map((kind) => {
+    const k = kind.key.startsWith('grass:') ? grass[Number(kind.key.slice(6))] : undefined;
+    const species = state?.species.find((s) => `batch:${s.typeKey}` === kind.key);
+    const estimate = k ? gameBiotaCost_grass(k) : species ? gameBiotaCost_species(species) : null;
+    if (estimate !== null && estimate !== kind.triangles) mismatches++;
+    return { ...kind, estimate };
+  });
+  return { ...report, kinds, mismatches };
 }
 
 /**
@@ -43,7 +69,7 @@ export function appBench_run(count = 300): AppBenchResult {
     cpu.push(submitted - start);
     frame.push(performance.now() - start);
   }
-  return { frameMs: +appBench_average(frame).toFixed(3), cpuMs: +appBench_average(cpu).toFixed(3), size: `${canvas.width}x${canvas.height}`, scale: renderWorld_scale() };
+  return { frameMs: +appBench_average(frame).toFixed(3), cpuMs: +appBench_average(cpu).toFixed(3), size: `${canvas.width}x${canvas.height}`, scale: renderQuality_scale() };
 }
 
 function appBench_average(list: number[]): number {

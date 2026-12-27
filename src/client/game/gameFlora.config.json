@@ -1,0 +1,116 @@
+{
+ "tree": {
+  "height": 250,
+  "maxWidth": 210,
+  "heightPercent": [70, 125],
+  "kinds": [1, 3],
+  "vary": 24,
+  "weights": { "palm": 20, "pine": 25, "oak": 25, "willow": 20, "fungus": 10, "strange": 30 },
+  "bark": { "hue": [15, 45], "sat": [15, 45], "light": [22, 45] },
+  "leaves": { "hueShift": [-45, 45], "sat": [35, 65], "light": [24, 45] }
+ },
+ "archetypes": {
+  "palm": { "axis.pitch": -90, "axis.raised": 0, "plan.tips": 1, "mouth.size": 0, "eyes.count": 0, "vent.open": 0, "head.form": 0, "head.length": 40, "head.size": 150, "spine.front": 115, "spine.links": 9, "spine.girth": 9, "spine.rear": 75, "spine.arch": 28, "vent.size": 130, "limb.sets": 2, "vary.limbs": 14, "A.at": 100, "A.seat": 90, "A.count": 9, "A.symmetry": 1, "A.angle": 130, "A.links": 4, "A.length": 52, "A.girth": 13, "A.taper": 20, "A.flat": 14, "A.across": 1, "A.bend": 95, "A.color": 1, "B.at": 100, "B.seat": 60, "B.count": 4, "B.symmetry": 1, "B.roll": 20, "B.angle": 75, "B.links": 1, "B.length": 8, "B.girth": 2, "B.tip": 1, "B.tipSize": 90, "B.tipColor": 0 },
+  "pine": { "axis.pitch": -90, "axis.raised": 0, "plan.tips": 1, "mouth.size": 0, "eyes.count": 0, "vent.open": 0, "head.form": 0, "head.length": 40, "head.size": 130, "spine.front": 100, "spine.links": 11, "spine.girth": 9, "spine.rear": 22, "vent.form": 2, "vent.color": 1, "vent.size": 170, "limb.sets": 1, "vary.limbs": 8, "A.at": 20, "A.to": 100, "A.rows": 9, "A.count": 7, "A.symmetry": 2, "A.angle": 78, "A.grow": -82, "A.links": 1, "A.length": 42, "A.girth": 19, "A.taper": 20, "A.flat": 45, "A.across": 1, "A.bend": 22, "A.color": 1 },
+  "oak": { "axis.pitch": -90, "axis.raised": 0, "plan.tips": 1, "mouth.size": 0, "eyes.count": 0, "vent.open": 0, "head.form": 0, "head.length": 40, "head.size": 130, "spine.front": 100, "spine.links": 5, "spine.girth": 20, "spine.rear": 70, "limb.sets": 2, "vary.limbs": 20, "vary.subs": 25, "A.at": 60, "A.to": 100, "A.rows": 3, "A.count": 4, "A.symmetry": 2, "A.angle": 125, "A.links": 2, "A.length": 65, "A.girth": 11, "A.taper": 55, "A.bend": -15, "A.tip": 1, "A.tipSize": 75, "A.tipColor": 1, "A.sub.rows": 1, "A.sub.count": 3, "A.sub.symmetry": 1, "A.sub.angle": 70, "A.sub.length": 55, "A.sub.girth": 60, "A.sub.tip": 1, "A.sub.tipSize": 125, "A.sub.tipColor": 1, "B.at": 0, "B.count": 5, "B.symmetry": 1, "B.angle": 62, "B.links": 2, "B.length": 32, "B.girth": 11, "B.taper": 30, "B.bend": 35 },
+  "willow": { "axis.pitch": -90, "axis.raised": 0, "plan.tips": 1, "mouth.size": 0, "eyes.count": 0, "vent.open": 0, "head.form": 0, "head.length": 40, "head.size": 130, "spine.front": 100, "spine.links": 5, "spine.girth": 17, "spine.rear": 75, "spine.arch": 14, "limb.sets": 2, "vary.limbs": 16, "vary.subs": 20, "A.at": 75, "A.to": 100, "A.rows": 2, "A.count": 7, "A.symmetry": 2, "A.angle": 148, "A.links": 5, "A.length": 125, "A.girth": 7, "A.taper": 40, "A.bend": 150, "A.sub.rows": 4, "A.sub.count": 2, "A.sub.angle": 75, "A.sub.length": 42, "A.sub.links": 3, "A.sub.girth": 110, "A.sub.flat": 35, "A.sub.bend": 120, "A.sub.color": 1, "A.sub.tip": 3, "A.sub.tipSize": 30, "A.sub.tipColor": 1, "B.at": 0, "B.count": 5, "B.symmetry": 1, "B.angle": 62, "B.links": 2, "B.length": 28, "B.girth": 9, "B.taper": 30, "B.bend": 35 },
+  "fungus": { "axis.pitch": -90, "axis.raised": 0, "plan.tips": 0, "mouth.size": 0, "eyes.count": 0, "vent.open": 0, "head.form": 0, "head.length": 40, "head.size": 125, "spine.front": 100, "spine.links": 4, "spine.girth": 34, "spine.rear": 70, "vent.size": 440, "vent.length": 150, "vent.form": 4, "vent.color": 1, "limb.sets": 1, "vary.limbs": 25, "A.at": 100, "A.seat": 52, "A.count": 8, "A.symmetry": 1, "A.angle": 118, "A.links": 1, "A.length": 20, "A.girth": 2, "A.tip": 1, "A.tipSize": 85, "A.tipColor": 2 },
+  "strange": {  }
+ },
+ "conditions": {
+  "lava": {
+   "height": 80,
+   "weights": {  }
+  },
+  "hot": {
+   "height": 100,
+   "weights": { "palm": 250, "pine": 20 }
+  },
+  "cold": {
+   "height": 90,
+   "weights": { "pine": 300, "palm": 10 }
+  },
+  "airless": {
+   "height": 100,
+   "weights": {  }
+  },
+  "denseAir": {
+   "height": 110,
+   "weights": { "fungus": 300 }
+  },
+  "sea": {
+   "height": 100,
+   "weights": { "palm": 160, "willow": 160 }
+  },
+  "lowGravity": {
+   "height": 125,
+   "weights": { "strange": 150 }
+  },
+  "highGravity": {
+   "height": 75,
+   "weights": { "oak": 150 }
+  }
+ },
+ "small": {
+  "fruit": {
+   "height": 72,
+   "maxWidth": 78,
+   "kinds": [1, 2],
+   "hue": [22, 60],
+   "sat": [70, 95],
+   "light": [48, 60],
+   "second": { "hue": [70, 130], "sat": [35, 60], "light": [28, 40] },
+   "shape": { "bodies": [1, 2], "spread": [90, 110], "links": [1, 2], "length": [90, 170], "girth": [40, 70], "taper": [55, 120], "bend": [0, 25], "form": [1, 1], "lies": [0, 0], "sides": [2, 5], "sideAt": [96, 100], "sideAngle": [35, 80], "sideLength": [35, 70], "sideGirth": [8, 14], "sideFlat": [20, 40], "sideForm": [1, 1] }
+  },
+  "redBerry": {
+   "height": 16,
+   "maxWidth": 22,
+   "kinds": [1, 2],
+   "hue": [345, 368],
+   "sat": [75, 95],
+   "light": [36, 48],
+   "second": { "hue": [90, 140], "sat": [30, 55], "light": [22, 34] },
+   "shape": { "bodies": [3, 6], "spread": [80, 115], "links": [1, 1], "length": [80, 110], "girth": [45, 60], "taper": [90, 110], "bend": [0, 0], "form": [1, 1], "lies": [0, 0], "sides": [0, 2], "sideAt": [96, 100], "sideAngle": [30, 70], "sideLength": [40, 80], "sideGirth": [6, 10], "sideFlat": [25, 60], "sideForm": [1, 1] }
+  },
+  "healRoot": {
+   "height": 32,
+   "maxWidth": 26,
+   "kinds": [1, 2],
+   "hue": [258, 292],
+   "sat": [45, 70],
+   "light": [66, 80],
+   "second": { "hue": [80, 170], "sat": [30, 55], "light": [35, 50] },
+   "shape": { "bodies": [1, 3], "spread": [60, 90], "links": [2, 4], "length": [220, 380], "girth": [35, 60], "taper": [15, 35], "bend": [10, 60], "form": [0, 1], "lies": [0, 0], "sides": [2, 6], "sideAt": [25, 75], "sideAngle": [50, 100], "sideLength": [50, 110], "sideGirth": [8, 16], "sideFlat": [40, 100], "sideForm": [1, 2] }
+  },
+  "wood": {
+   "height": 22,
+   "maxWidth": 54,
+   "kinds": [2, 3],
+   "hue": [0, 0],
+   "sat": [0, 0],
+   "light": [0, 0],
+   "second": { "hue": [28, 42], "sat": [25, 45], "light": [52, 66] },
+   "shape": { "bodies": [1, 1], "spread": [0, 0], "links": [2, 3], "length": [600, 1000], "girth": [70, 110], "taper": [70, 100], "bend": [0, 28], "form": [0, 0], "lies": [1, 1], "sides": [0, 3], "sideAt": [30, 80], "sideAngle": [40, 70], "sideLength": [90, 190], "sideGirth": [25, 40], "sideFlat": [100, 100], "sideForm": [0, 2] }
+  },
+  "egg": {
+   "height": 36,
+   "maxWidth": 34,
+   "kinds": [1, 1],
+   "hue": [20, 220],
+   "sat": [15, 45],
+   "light": [68, 84],
+   "second": { "hue": [0, 359], "sat": [30, 60], "light": [38, 55] },
+   "shape": { "bodies": [1, 1], "spread": [0, 0], "links": [1, 1], "length": [120, 190], "girth": [55, 75], "taper": [60, 100], "bend": [0, 0], "form": [1, 1], "lies": [0, 0], "sides": [0, 7], "sideAt": [35, 70], "sideAngle": [80, 100], "sideLength": [58, 66], "sideGirth": [14, 26], "sideFlat": [100, 100], "sideForm": [1, 1] }
+  },
+  "dust": {
+   "height": 13,
+   "maxWidth": 66,
+   "kinds": [1, 3],
+   "hue": [25, 50],
+   "sat": [10, 35],
+   "light": [40, 62],
+   "second": { "hue": [25, 50], "sat": [10, 30], "light": [34, 52] },
+   "shape": { "bodies": [2, 5], "spread": [60, 100], "links": [1, 1], "length": [45, 75], "girth": [90, 160], "taper": [60, 60], "bend": [0, 0], "form": [4, 4], "lies": [0, 0], "sides": [0, 4], "sideAt": [0, 5], "sideAngle": [84, 92], "sideLength": [130, 200], "sideGirth": [22, 38], "sideFlat": [80, 100], "sideForm": [1, 1] }
+  }
+ }
+}

@@ -1,0 +1,22 @@
+{
+  "tempo": 40,
+  "swing": 0,
+  "syncopation": 50,
+  "volume": 80,
+  "density": 45,
+  "smoothness": 75,
+  "novelty": 40,
+  "repetition": 60,
+  "recall": 45,
+  "variation": 40,
+  "brightness": 25,
+  "tension": 55,
+  "modulation": 25,
+  "drums": 70,
+  "bass": 50,
+  "melodyTimbre": 50,
+  "chordTimbre": 50,
+  "bassTimbre": 50,
+  "voiceDuck": 45,
+  "ostinato": 0
+}

@@ -8,7 +8,8 @@
 // two of three planet-frame charts blended by the normal, so their patterns wrap round with no seam.
 import { renderHalo_GLSL } from './renderHalo';
 import { renderLiquidFoam_GLSL } from './renderLiquidFoam';
-import { renderLiquidSphere_FRAGMENT_SHADE, renderLiquidSphere_VERTEX_MAIN } from './renderLiquidSphere';
+import { renderLiquidPlain_GLSL, renderLiquidPlain_MAIN } from './renderLiquidPlain';
+import { renderLiquidSphere_FRAGMENT_SHADE, renderLiquidSphere_ICE_GLSL, renderLiquidSphere_ICE_MAIN, renderLiquidSphere_VERTEX_MAIN } from './renderLiquidSphere';
 import { renderSkyDome_GLSL } from './renderSkyDome';
 
 const NOISE = /* glsl */ `
@@ -175,8 +176,7 @@ varying vec3 vAxisZ;
 #ifdef CAVE
 varying float vOpen;
 #endif
-
-${renderLiquidFoam_GLSL}
+${renderLiquidSphere_ICE_GLSL}${renderLiquidFoam_GLSL}${renderLiquidPlain_GLSL}
 
 // Small ripples on the waves: two noise layers sliding apart, uRippleDetail 0 = smooth round shapes … 1 = fine fbm.
 float liquid_ripples(vec2 p) {
@@ -285,7 +285,7 @@ void main() {
   #include <colorspace_fragment>
   return;
 #endif
-  if (vDepth < 0.0) discard;
+${renderLiquidSphere_ICE_MAIN}  if (vDepth < 0.0) discard;${renderLiquidPlain_MAIN}
 #ifdef SPHERE
 ${renderLiquidSphere_FRAGMENT_SHADE}
 #else

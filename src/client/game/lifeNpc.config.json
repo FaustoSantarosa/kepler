@@ -1,0 +1,213 @@
+{
+  "mind": {
+    "senseRings": 5,
+    "attackBelow": 3,
+    "followAbove": 10,
+    "tiedEvery": 20,
+    "makeWay": {
+      "cells": [
+        2,
+        4
+      ]
+    },
+    "scores": {
+      "wander": 10,
+      "makeWay": 9,
+      "idle": 8
+    }
+  },
+  "people": {
+    "homeRings": 8,
+    "refillPerAct": 120,
+    "lowOxygen": 1000,
+    "suffocateActs": 3,
+    "helpAbove": 9,
+    "desperate": 60,
+    "scores": {
+      "takeOxygen": 75,
+      "shareOxygen": 60,
+      "homeForAir": 50,
+      "goShare": 45,
+      "homeToRest": 35,
+      "home": 30,
+      "approachCrew": 25
+    }
+  },
+  "ship": {
+    "joinRings": 3,
+    "landedTicks": 60,
+    "bondAbove": 12,
+    "bondRings": 5
+  },
+  "mates": {
+    "refill": 120,
+    "hungry": 2500,
+    "foodRings": 6,
+    "followHops": 3,
+    "stepIn": 3,
+    "scores": {
+      "boardWithPlayer": 200,
+      "homeForAir": 80,
+      "flare": 79,
+      "homeHurt": 70,
+      "forage": 55,
+      "homeForFood": 50,
+      "followMost": 45,
+      "followBase": 20
+    }
+  },
+  "astronauts": {
+    "actions": {
+      "defend": {
+        "rank": 110,
+        "keys": "JK",
+        "reach": 1
+      },
+      "board": {
+        "rank": 100,
+        "keys": "J",
+        "reach": 1
+      },
+      "enter": {
+        "rank": 98,
+        "keys": "J",
+        "reach": 1
+      },
+      "oxygenLow": {
+        "rank": 96,
+        "keys": "J",
+        "reach": 1
+      },
+      "grabRecord": {
+        "rank": 97,
+        "keys": "J",
+        "reach": 2
+      },
+      "read": {
+        "rank": 97,
+        "keys": "K",
+        "reach": 2
+      },
+      "talk": {
+        "rank": 90,
+        "keys": "K",
+        "reach": 2
+      },
+      "assembly": {
+        "rank": 92,
+        "keys": "JK",
+        "reach": 2
+      },
+      "grabPart": {
+        "rank": 86,
+        "keys": "JK",
+        "reach": 1
+      },
+      "putOn": {
+        "rank": 95,
+        "keys": "JK",
+        "reach": 1
+      },
+      "charge": {
+        "rank": 101,
+        "keys": "JK",
+        "reach": 1
+      },
+      "make": {
+        "rank": 89,
+        "keys": "JK",
+        "reach": 2
+      },
+      "give": {
+        "rank": 72,
+        "keys": "JK",
+        "reach": 1
+      },
+      "load": {
+        "rank": 91,
+        "keys": "JK",
+        "reach": 2
+      },
+      "refill": {
+        "rank": 68,
+        "keys": "J",
+        "reach": 1
+      },
+      "grabHelmet": {
+        "rank": 66,
+        "keys": "JK",
+        "reach": 1
+      },
+      "grabTank": {
+        "rank": 66,
+        "keys": "JK",
+        "reach": 1
+      },
+      "grab": {
+        "rank": 60,
+        "keys": "JK",
+        "reach": 1
+      },
+      "eat": {
+        "rank": 56,
+        "keys": "JK",
+        "reach": 1
+      },
+      "wear": {
+        "rank": 54,
+        "keys": "JK",
+        "reach": 1
+      },
+      "craft": {
+        "rank": 52,
+        "keys": "JK",
+        "reach": 1
+      },
+      "pick": {
+        "rank": 50,
+        "keys": "JK",
+        "reach": 1
+      },
+      "oxygen": {
+        "rank": 40,
+        "keys": "J",
+        "reach": 1
+      },
+      "punch": {
+        "rank": 10,
+        "keys": "JK",
+        "reach": 1
+      }
+    },
+    "alarm": {
+      "warn": 67,
+      "hurt": 34,
+      "air": 20,
+      "airAgain": 40
+    },
+    "flare": {
+      "up": 12,
+      "glowTicks": 960
+    },
+    "oxygen": {
+      "low": 1000,
+      "leastDifference": 300,
+      "refillPerTick": 20,
+      "takeTicks": 10,
+      "flowTicks": 30,
+      "backTicks": 10,
+      "opinionGive": 1,
+      "opinionTake": -1
+    },
+    "parts": {
+      "lookRings": 8,
+      "robotRings": 12,
+      "assembleAbove": 7,
+      "opinion": 1,
+      "scores": {
+        "assemble": 21,
+        "fetchPart": 20
+      }
+    }
+  }
+}

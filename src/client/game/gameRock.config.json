@@ -1,0 +1,1015 @@
+{
+  "archetypes": {
+    "rock (game)": {
+      "size": [
+        0.17,
+        0.17
+      ],
+      "base": [
+        4,
+        4
+      ],
+      "points": [
+        20,
+        20
+      ],
+      "jitter": [
+        0,
+        0
+      ],
+      "stretchX": [
+        100,
+        100
+      ],
+      "stretchY": [
+        100,
+        100
+      ],
+      "stretchZ": [
+        100,
+        100
+      ],
+      "taper": [
+        0,
+        0
+      ],
+      "twist": [
+        0,
+        0
+      ],
+      "lean": [
+        0,
+        0
+      ],
+      "chips": [
+        0,
+        0
+      ],
+      "chipDepth": [
+        20,
+        20
+      ],
+      "flatBottom": [
+        0,
+        0
+      ],
+      "flatTop": [
+        0,
+        0
+      ],
+      "lumps": [
+        1,
+        1
+      ],
+      "lumpSize": [
+        60,
+        60
+      ],
+      "lumpSpread": [
+        70,
+        70
+      ],
+      "sink": [
+        12.219,
+        12.219
+      ],
+      "hue": [
+        37,
+        37
+      ],
+      "sat": [
+        7,
+        7
+      ],
+      "light": [
+        51,
+        51
+      ]
+    },
+    "boulder (game)": {
+      "size": [
+        0.45,
+        0.45
+      ],
+      "base": [
+        4,
+        4
+      ],
+      "points": [
+        20,
+        20
+      ],
+      "jitter": [
+        0,
+        0
+      ],
+      "stretchX": [
+        100,
+        100
+      ],
+      "stretchY": [
+        100,
+        100
+      ],
+      "stretchZ": [
+        100,
+        100
+      ],
+      "taper": [
+        0,
+        0
+      ],
+      "twist": [
+        0,
+        0
+      ],
+      "lean": [
+        0,
+        0
+      ],
+      "chips": [
+        0,
+        0
+      ],
+      "chipDepth": [
+        20,
+        20
+      ],
+      "flatBottom": [
+        0,
+        0
+      ],
+      "flatTop": [
+        0,
+        0
+      ],
+      "lumps": [
+        1,
+        1
+      ],
+      "lumpSize": [
+        60,
+        60
+      ],
+      "lumpSpread": [
+        70,
+        70
+      ],
+      "sink": [
+        8.371,
+        8.371
+      ],
+      "hue": [
+        36,
+        36
+      ],
+      "sat": [
+        7,
+        7
+      ],
+      "light": [
+        45,
+        45
+      ]
+    },
+    "faceted": {
+      "size": [
+        0.12,
+        0.5
+      ],
+      "base": [
+        1,
+        5
+      ],
+      "points": [
+        20,
+        20
+      ],
+      "jitter": [
+        0,
+        15
+      ],
+      "stretchX": [
+        80,
+        130
+      ],
+      "stretchY": [
+        70,
+        110
+      ],
+      "stretchZ": [
+        80,
+        130
+      ],
+      "taper": [
+        -10,
+        20
+      ],
+      "twist": [
+        0,
+        20
+      ],
+      "lean": [
+        0,
+        10
+      ],
+      "chips": [
+        0,
+        2
+      ],
+      "chipDepth": [
+        10,
+        30
+      ],
+      "flatBottom": [
+        0,
+        30
+      ],
+      "flatTop": [
+        0,
+        10
+      ],
+      "lumps": [
+        1,
+        1
+      ],
+      "lumpSize": [
+        60,
+        60
+      ],
+      "lumpSpread": [
+        70,
+        70
+      ],
+      "sink": [
+        5,
+        15
+      ]
+    },
+    "pebble": {
+      "size": [
+        0.05,
+        0.12
+      ],
+      "base": [
+        0,
+        0
+      ],
+      "points": [
+        24,
+        40
+      ],
+      "jitter": [
+        0,
+        10
+      ],
+      "stretchX": [
+        100,
+        150
+      ],
+      "stretchY": [
+        40,
+        70
+      ],
+      "stretchZ": [
+        80,
+        120
+      ],
+      "taper": [
+        0,
+        0
+      ],
+      "twist": [
+        0,
+        0
+      ],
+      "lean": [
+        0,
+        0
+      ],
+      "chips": [
+        0,
+        1
+      ],
+      "chipDepth": [
+        5,
+        15
+      ],
+      "flatBottom": [
+        0,
+        20
+      ],
+      "flatTop": [
+        0,
+        0
+      ],
+      "lumps": [
+        1,
+        1
+      ],
+      "lumpSize": [
+        60,
+        60
+      ],
+      "lumpSpread": [
+        70,
+        70
+      ],
+      "sink": [
+        10,
+        25
+      ]
+    },
+    "rounded": {
+      "size": [
+        0.2,
+        0.6
+      ],
+      "base": [
+        0,
+        0
+      ],
+      "points": [
+        14,
+        30
+      ],
+      "jitter": [
+        5,
+        25
+      ],
+      "stretchX": [
+        90,
+        140
+      ],
+      "stretchY": [
+        60,
+        100
+      ],
+      "stretchZ": [
+        90,
+        140
+      ],
+      "taper": [
+        0,
+        25
+      ],
+      "twist": [
+        0,
+        30
+      ],
+      "lean": [
+        0,
+        10
+      ],
+      "chips": [
+        0,
+        2
+      ],
+      "chipDepth": [
+        10,
+        25
+      ],
+      "flatBottom": [
+        10,
+        50
+      ],
+      "flatTop": [
+        0,
+        20
+      ],
+      "lumps": [
+        1,
+        1
+      ],
+      "lumpSize": [
+        60,
+        60
+      ],
+      "lumpSpread": [
+        70,
+        70
+      ],
+      "sink": [
+        5,
+        20
+      ]
+    },
+    "shard": {
+      "size": [
+        0.1,
+        0.4
+      ],
+      "base": [
+        0,
+        3
+      ],
+      "points": [
+        5,
+        9
+      ],
+      "jitter": [
+        20,
+        50
+      ],
+      "stretchX": [
+        50,
+        90
+      ],
+      "stretchY": [
+        120,
+        250
+      ],
+      "stretchZ": [
+        40,
+        80
+      ],
+      "taper": [
+        30,
+        80
+      ],
+      "twist": [
+        0,
+        60
+      ],
+      "lean": [
+        0,
+        40
+      ],
+      "chips": [
+        1,
+        4
+      ],
+      "chipDepth": [
+        15,
+        40
+      ],
+      "flatBottom": [
+        0,
+        20
+      ],
+      "flatTop": [
+        0,
+        0
+      ],
+      "lumps": [
+        1,
+        1
+      ],
+      "lumpSize": [
+        60,
+        60
+      ],
+      "lumpSpread": [
+        70,
+        70
+      ],
+      "sink": [
+        5,
+        20
+      ]
+    },
+    "slab": {
+      "size": [
+        0.3,
+        0.8
+      ],
+      "base": [
+        2,
+        2
+      ],
+      "points": [
+        20,
+        20
+      ],
+      "jitter": [
+        0,
+        20
+      ],
+      "stretchX": [
+        120,
+        200
+      ],
+      "stretchY": [
+        25,
+        50
+      ],
+      "stretchZ": [
+        90,
+        160
+      ],
+      "taper": [
+        0,
+        20
+      ],
+      "twist": [
+        0,
+        15
+      ],
+      "lean": [
+        0,
+        15
+      ],
+      "chips": [
+        1,
+        5
+      ],
+      "chipDepth": [
+        10,
+        35
+      ],
+      "flatBottom": [
+        40,
+        100
+      ],
+      "flatTop": [
+        0,
+        40
+      ],
+      "lumps": [
+        1,
+        1
+      ],
+      "lumpSize": [
+        60,
+        60
+      ],
+      "lumpSpread": [
+        70,
+        70
+      ],
+      "sink": [
+        10,
+        30
+      ]
+    },
+    "menhir": {
+      "size": [
+        0.25,
+        0.5
+      ],
+      "base": [
+        2,
+        2
+      ],
+      "points": [
+        20,
+        20
+      ],
+      "jitter": [
+        0,
+        15
+      ],
+      "stretchX": [
+        60,
+        90
+      ],
+      "stretchY": [
+        250,
+        400
+      ],
+      "stretchZ": [
+        45,
+        70
+      ],
+      "taper": [
+        0,
+        30
+      ],
+      "twist": [
+        0,
+        10
+      ],
+      "lean": [
+        0,
+        8
+      ],
+      "chips": [
+        0,
+        3
+      ],
+      "chipDepth": [
+        10,
+        25
+      ],
+      "flatBottom": [
+        0,
+        30
+      ],
+      "flatTop": [
+        0,
+        20
+      ],
+      "lumps": [
+        1,
+        1
+      ],
+      "lumpSize": [
+        60,
+        60
+      ],
+      "lumpSpread": [
+        70,
+        70
+      ],
+      "sink": [
+        5,
+        15
+      ]
+    },
+    "spire": {
+      "size": [
+        0.2,
+        0.5
+      ],
+      "base": [
+        0,
+        0
+      ],
+      "points": [
+        8,
+        16
+      ],
+      "jitter": [
+        10,
+        35
+      ],
+      "stretchX": [
+        60,
+        100
+      ],
+      "stretchY": [
+        250,
+        450
+      ],
+      "stretchZ": [
+        60,
+        100
+      ],
+      "taper": [
+        60,
+        90
+      ],
+      "twist": [
+        30,
+        180
+      ],
+      "lean": [
+        0,
+        25
+      ],
+      "chips": [
+        0,
+        3
+      ],
+      "chipDepth": [
+        10,
+        30
+      ],
+      "flatBottom": [
+        0,
+        20
+      ],
+      "flatTop": [
+        0,
+        0
+      ],
+      "lumps": [
+        1,
+        1
+      ],
+      "lumpSize": [
+        60,
+        60
+      ],
+      "lumpSpread": [
+        70,
+        70
+      ],
+      "sink": [
+        3,
+        10
+      ]
+    },
+    "cluster": {
+      "size": [
+        0.2,
+        0.5
+      ],
+      "base": [
+        0,
+        5
+      ],
+      "points": [
+        8,
+        20
+      ],
+      "jitter": [
+        5,
+        30
+      ],
+      "stretchX": [
+        80,
+        130
+      ],
+      "stretchY": [
+        60,
+        120
+      ],
+      "stretchZ": [
+        80,
+        130
+      ],
+      "taper": [
+        0,
+        30
+      ],
+      "twist": [
+        0,
+        40
+      ],
+      "lean": [
+        0,
+        15
+      ],
+      "chips": [
+        0,
+        2
+      ],
+      "chipDepth": [
+        10,
+        30
+      ],
+      "flatBottom": [
+        0,
+        40
+      ],
+      "flatTop": [
+        0,
+        10
+      ],
+      "lumps": [
+        2,
+        5
+      ],
+      "lumpSize": [
+        40,
+        80
+      ],
+      "lumpSpread": [
+        40,
+        85
+      ],
+      "sink": [
+        5,
+        20
+      ]
+    }
+  },
+  "roles": {
+    "rock": {
+      "height": 28,
+      "maxWidth": 50,
+      "heightPercent": [
+        80,
+        125
+      ],
+      "kinds": [
+        1,
+        2
+      ],
+      "weights": {
+        "faceted": 30,
+        "pebble": 25,
+        "rounded": 20,
+        "shard": 10,
+        "cluster": 15
+      }
+    },
+    "boulder": {
+      "height": 77,
+      "maxWidth": 130,
+      "heightPercent": [
+        75,
+        130
+      ],
+      "kinds": [
+        1,
+        2
+      ],
+      "weights": {
+        "faceted": 30,
+        "rounded": 25,
+        "slab": 20,
+        "cluster": 15,
+        "shard": 10
+      }
+    },
+    "menhir": {
+      "height": 220,
+      "maxWidth": 90,
+      "heightPercent": [
+        70,
+        120
+      ],
+      "kinds": [
+        1,
+        1
+      ],
+      "weights": {
+        "menhir": 50,
+        "spire": 30,
+        "shard": 20
+      }
+    }
+  },
+  "conditions": {
+    "lava": {
+      "abundance": 200,
+      "height": 100,
+      "jitter": 10,
+      "chips": 1,
+      "stretchY": 110,
+      "light": -25,
+      "weights": {
+        "shard": 300,
+        "spire": 250,
+        "faceted": 150,
+        "rounded": 30,
+        "pebble": 40,
+        "slab": 60
+      }
+    },
+    "hot": {
+      "abundance": 130,
+      "height": 100,
+      "jitter": 5,
+      "chips": 1,
+      "stretchY": 100,
+      "light": -10,
+      "weights": {
+        "shard": 160,
+        "faceted": 130,
+        "rounded": 60
+      }
+    },
+    "cold": {
+      "abundance": 110,
+      "height": 100,
+      "jitter": 0,
+      "chips": 2,
+      "stretchY": 90,
+      "light": 12,
+      "weights": {
+        "faceted": 160,
+        "slab": 180,
+        "shard": 130,
+        "rounded": 60
+      }
+    },
+    "airless": {
+      "abundance": 160,
+      "height": 100,
+      "jitter": 5,
+      "chips": 1,
+      "stretchY": 100,
+      "light": 0,
+      "weights": {
+        "faceted": 180,
+        "shard": 150,
+        "cluster": 130,
+        "rounded": 30,
+        "pebble": 50
+      }
+    },
+    "denseAir": {
+      "abundance": 80,
+      "height": 90,
+      "jitter": -5,
+      "chips": -1,
+      "stretchY": 90,
+      "light": 0,
+      "weights": {
+        "rounded": 200,
+        "pebble": 180,
+        "slab": 120,
+        "shard": 40,
+        "spire": 40
+      }
+    },
+    "sea": {
+      "abundance": 75,
+      "height": 100,
+      "jitter": -5,
+      "chips": -1,
+      "stretchY": 85,
+      "light": 0,
+      "weights": {
+        "pebble": 220,
+        "rounded": 180,
+        "shard": 50
+      }
+    },
+    "lowGravity": {
+      "abundance": 100,
+      "height": 135,
+      "jitter": 5,
+      "chips": 0,
+      "stretchY": 130,
+      "light": 0,
+      "weights": {
+        "spire": 250,
+        "shard": 150,
+        "menhir": 120,
+        "slab": 50
+      }
+    },
+    "highGravity": {
+      "abundance": 120,
+      "height": 75,
+      "jitter": 0,
+      "chips": 0,
+      "stretchY": 70,
+      "light": 0,
+      "weights": {
+        "slab": 250,
+        "rounded": 130,
+        "pebble": 130,
+        "spire": 20,
+        "shard": 50
+      }
+    }
+  },
+  "thresholds": {
+    "hot": 100,
+    "cold": -40,
+    "denseDamp": 40,
+    "lowGravityStep": 1,
+    "highGravityStep": 4
+  },
+  "colors": {
+    "silicate": {
+      "hue": [
+        25,
+        50
+      ],
+      "sat": [
+        3,
+        14
+      ],
+      "light": [
+        38,
+        58
+      ]
+    },
+    "nickel": {
+      "hue": [
+        5,
+        30
+      ],
+      "sat": [
+        15,
+        35
+      ],
+      "light": [
+        30,
+        46
+      ]
+    },
+    "hydrogen": {
+      "hue": [
+        190,
+        260
+      ],
+      "sat": [
+        4,
+        16
+      ],
+      "light": [
+        45,
+        65
+      ]
+    },
+    "lava": {
+      "hue": [
+        0,
+        30
+      ],
+      "sat": [
+        5,
+        20
+      ],
+      "light": [
+        10,
+        24
+      ]
+    },
+    "planetHuePull": [
+      0,
+      30
+    ],
+    "abundance": [
+      30,
+      300
+    ]
+  }
+}

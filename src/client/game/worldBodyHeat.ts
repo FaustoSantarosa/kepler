@@ -1,7 +1,7 @@
 // @file A body's surface temperature at a point (notes WORLD.md §7.8): distance (in the base), spin latitude, the hot
 // and cold faces of a locked body, all damped by pressure; and the habitable shadow of a moon held toward the sun.
 // Integers only; directions in permille of a unit vector, in the body's own frame (+Y spin axis, +X sagittal).
-import type { WorldBodyConfig, WorldBodyLiquid, WorldBodyValues } from './worldBody';
+import type { WorldBodyConfig, WorldBodyValues } from './worldBody';
 import { worldBody_CONFIG } from './worldBody';
 
 /** Share of the sphere's area on each locked face (2/5 hot, 2/5 cold): a cap of area f starts at x = 1 − 2f. */
@@ -30,11 +30,6 @@ export function worldBodyHeat_at(values: WorldBodyValues, x: number, y: number, 
 export function worldBodyHeat_shadowEdge(values: WorldBodyValues): number {
   const s = Math.floor((values.shadowRadius * 1000) / Math.max(1, values.surfaceRadius));
   return Math.floor(Math.sqrt(Math.max(0, 1000000 - s * s)));
-}
-
-/** Whether a sea of this liquid at this temperature has frozen (once, at generation; seas never thaw or freeze later). */
-export function worldBodyHeat_frozen(liquid: WorldBodyLiquid, temperature: number, settings: WorldBodyConfig = worldBody_CONFIG): boolean {
-  return temperature < settings.freezing[liquid];
 }
 
 /** Inside a locked body's sun-facing 2/5 (no depressions there). */

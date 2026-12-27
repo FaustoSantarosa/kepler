@@ -19,6 +19,8 @@ export interface ProtocolMember {
   name: string | null;
   /** false while disconnected. In flight their character stays, idle. */
   online: boolean;
+  /** A saved game's seat nobody has: its astronaut is removed at take-off. */
+  free: boolean;
 }
 
 export interface ProtocolRoomState {
@@ -29,10 +31,18 @@ export interface ProtocolRoomState {
   members: ProtocolMember[];
   /** Set by the host in the waiting room. */
   crewName: string;
+  /** The crew robot's name, set by the host in the waiting room: no take-off without it. */
+  robotName: string;
   /** 1..9 (crash severity, relations, scarcity). */
   difficulty: number;
   /** A saved game is loaded: only its named seats can join (with their seat links). */
   loaded: boolean;
+  /** Start parameters the crew's next flight takes ("seed=3&inmortal", app/urlFlags), from the host who made the crew. */
+  params: string;
+  /** The next flight's world seed when `params` names none, drawn by the server or chosen by the host: the waiting room already shows its ship, robot and stars. */
+  nextSeed: number;
+  /** How the running flight started: its parameters, always with its seed. Empty in the waiting room. */
+  start: string;
 }
 
 /**
@@ -49,19 +59,27 @@ export type ProtocolSignalData = (
 /** Browser -> server. */
 export type ProtocolClientMessage =
   | { t: 'createRoom'; name: string; seats?: string[]; mySeat?: number }
-  | { t: 'setCrew'; crewName: string; difficulty: number }
+  | { t: 'setCrew'; crewName: string; difficulty: number; robotName: string }
+  | { t: 'setParams'; params: string }
+  | { t: 'setSeed'; seed: number }
   | { t: 'joinRoom'; roomId: string; rejoinToken: string | null }
   | { t: 'setName'; name: string }
   | { t: 'leaveRoom' }
   | { t: 'makeHost'; memberId: string }
-  | { t: 'takeOff' }
+  | { t: 'takeOff'; start: string }
   | { t: 'endFlight'; reason: ProtocolEndReason }
   | { t: 'signal'; to: string; data: ProtocolSignalData };
 
-/** Server -> browser. */
+/** A free seat of a saved game and the secret in its link. */
+export interface ProtocolSeatToken {
+  memberId: string;
+  token: string;
+}
+
+/** Server -> browser. `seatTokens`: only to the host. */
 export type ProtocolServerMessage =
-  | { t: 'joined'; you: string; rejoinToken: string; room: ProtocolRoomState; seatTokens?: { memberId: string; token: string }[] }
-  | { t: 'room'; room: ProtocolRoomState }
+  | { t: 'joined'; you: string; rejoinToken: string; room: ProtocolRoomState }
+  | { t: 'room'; room: ProtocolRoomState; seatTokens?: ProtocolSeatToken[] }
   | { t: 'joinFailed'; reason: string }
   | { t: 'flightEnded'; reason: ProtocolEndReason }
   | { t: 'signal'; from: string; data: ProtocolSignalData }

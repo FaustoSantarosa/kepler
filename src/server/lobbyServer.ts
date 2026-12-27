@@ -15,8 +15,11 @@ import {
   lobbyRooms_join,
   lobbyRooms_leave,
   lobbyRooms_makeHost,
+  lobbyRooms_seatTokens,
   lobbyRooms_setCrew,
   lobbyRooms_setName,
+  lobbyRooms_setParams,
+  lobbyRooms_setSeed,
   lobbyRooms_sweep,
   lobbyRooms_takeOff,
   lobbyRooms_toProtocol,
@@ -57,12 +60,17 @@ function lobbyServer_onMessage(connection: LobbyServerConnection, raw: string): 
       if (!name) return lobbyServer_send(connection, { t: 'error', message: 'A nickname is needed to wait for a crew.' });
       const seats = Array.isArray(message.seats) ? message.seats.map(lobbyServer_cleanName).filter(Boolean) : [];
       const created = lobbyRooms_create(name, seats, Number(message.mySeat) || 0);
-      const seatTokens = created.room.members.filter((m) => m.reserved).map((m) => ({ memberId: m.id, token: m.rejoinToken }));
-      lobbyServer_attach(connection, created.room, created.member.id, created.member.rejoinToken, seatTokens);
+      lobbyServer_attach(connection, created.room, created.member.id, created.member.rejoinToken);
       break;
     }
     case 'setCrew':
-      if (room && lobbyRooms_setCrew(room, me, message.crewName, message.difficulty)) lobbyServer_broadcastRoom(room);
+      if (room && lobbyRooms_setCrew(room, me, message.crewName, message.difficulty, message.robotName)) lobbyServer_broadcastRoom(room);
+      break;
+    case 'setParams':
+      if (room && lobbyRooms_setParams(room, me, message.params)) lobbyServer_broadcastRoom(room);
+      break;
+    case 'setSeed':
+      if (room && lobbyRooms_setSeed(room, me, message.seed)) lobbyServer_broadcastRoom(room);
       break;
     case 'joinRoom': {
       lobbyServer_detach(connection, 'leave');
@@ -83,7 +91,7 @@ function lobbyServer_onMessage(connection: LobbyServerConnection, raw: string): 
       if (room && lobbyRooms_makeHost(room, me, String(message.memberId))) lobbyServer_broadcastRoom(room);
       break;
     case 'takeOff':
-      if (room && lobbyRooms_takeOff(room, me)) lobbyServer_broadcastRoom(room);
+      if (room && lobbyRooms_takeOff(room, me, message.start)) lobbyServer_broadcastRoom(room);
       break;
     case 'endFlight':
       if (room && lobbyRooms_endFlight(room, me, Date.now())) {
@@ -105,12 +113,11 @@ function lobbyServer_attach(
   room: LobbyRoomsRoom,
   memberId: string,
   rejoinToken: string,
-  seatTokens?: { memberId: string; token: string }[],
 ): void {
   connection.roomId = room.id;
   connection.memberId = memberId;
   connectionsByMember.set(memberId, connection);
-  lobbyServer_send(connection, { t: 'joined', you: memberId, rejoinToken, room: lobbyRooms_toProtocol(room), seatTokens });
+  lobbyServer_send(connection, { t: 'joined', you: memberId, rejoinToken, room: lobbyRooms_toProtocol(room) });
   lobbyServer_broadcastRoom(room);
 }
 
@@ -129,7 +136,14 @@ function lobbyServer_detach(connection: LobbyServerConnection, how: 'leave' | 'd
 }
 
 function lobbyServer_broadcastRoom(room: LobbyRoomsRoom): void {
-  lobbyServer_broadcast(room, { t: 'room', room: lobbyRooms_toProtocol(room) });
+  const state = lobbyRooms_toProtocol(room);
+  for (const member of room.members) {
+    const connection = connectionsByMember.get(member.id);
+    if (!connection || !member.online) continue;
+    // The free seats' links are secrets: only the host hands them out.
+    const seatTokens = member.id === room.hostId ? lobbyRooms_seatTokens(room) : undefined;
+    lobbyServer_send(connection, { t: 'room', room: state, seatTokens });
+  }
 }
 
 function lobbyServer_broadcast(room: LobbyRoomsRoom, message: ProtocolServerMessage): void {

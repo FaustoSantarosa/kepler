@@ -65,6 +65,16 @@ export function lifeOpinion_change(state: GameState, thing: GameStateThing, grou
   lifeOpinion_set(state, lifeOpinion_owner(thing), group, Math.max(-most, Math.min(most, lifeOpinion_get(state, thing, group) + amount)));
 }
 
+/** Everyone of a group changes their opinion of another (a pack once): something was done to what is theirs. */
+export function lifeOpinion_changeGroup(state: GameState, whose: number, group: number, amount: number): void {
+  const done = new Set<number>();
+  for (const thing of state.things.values()) {
+    if (lifeOpinion_group(thing) !== whose || done.has(lifeOpinion_owner(thing))) continue;
+    done.add(lifeOpinion_owner(thing));
+    lifeOpinion_change(state, thing, group, amount);
+  }
+}
+
 function lifeOpinion_set(state: GameState, who: number, group: number, value: number): void {
   if (value === 0) state.opinions.delete(who * GROUPS + group);
   else state.opinions.set(who * GROUPS + group, value);

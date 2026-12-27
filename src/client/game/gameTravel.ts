@@ -4,16 +4,22 @@
 // waits unchanged until someone lands there again.
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_groundAt, gameState_moveTo, gameState_reindex, gameState_skyTick } from './gameState';
+import { gameNature_wake } from './gameNature';
 import { gamePlanets_enter } from './gamePlanets';
 import { gameCrash_scarcity } from './gameCrash';
+import { gameShipClear_built, gameShipClear_push } from './gameShipClear';
 import { gameWorld_populate, gameWorld_underSea } from './gameWorld';
 import { gameCave_opening } from './gameCave';
 import { hexGrid_nearestCell, hexGrid_ring } from './hexGrid';
 import { lifePlace_populate } from './lifePlace';
 import { gameColony_populate } from './gameColony';
 import { gameAliens_populate } from './gameAliens';
+import { gameTales_populate } from './gameTales';
 import { worldSystem_spin } from './worldSystem';
 import { worldSystemFrame_toBody, worldSystemFrame_toSystem } from './worldSystemFrame';
+
+/** How far from where it touched the ship looks for a good cell to stand on. */
+const LAND_RINGS = 8;
 
 /** Unit direction × ONE of a cell of the current planet, in the system frame at a tick (spin and axial tilt applied). */
 export function gameTravel_bodyPoint(state: GameState, body: number, cell: number, tick: number): [number, number, number] {
@@ -30,10 +36,13 @@ export function gameTravel_land(state: GameState, ship: GameStateThing, body: nu
   else gamePlanets_enter(state, body + 1);
   const [lx, ly, lz] = worldSystemFrame_toBody(state.system.bodies[body], worldSystem_spin(state.system, body, gameState_skyTick(state)), rel);
   let cell = hexGrid_nearestCell(state.grid, lx, ly, lz);
-  const near = hexGrid_ring(state.grid, cell, 4).filter((c) => !gameWorld_underSea(state, c) && !gameCave_opening(state, c));
-  const dry = near.find((c) => !hexGrid_ring(state.grid, c, 2).some((r) => gameCave_opening(state, r))) ?? near[0]; // clear of cave holes when it can
+  const near = hexGrid_ring(state.grid, cell, LAND_RINGS).filter((c) => !gameWorld_underSea(state, c) && !gameCave_opening(state, c));
+  // Clear of cave holes and of what others built when it can; the rest is pushed away.
+  const solid = near.filter((c) => !hexGrid_ring(state.grid, c, 2).some((r) => gameCave_opening(state, r)));
+  const dry = solid.find((c) => !gameShipClear_built(state, ship, c)) ?? solid[0] ?? near[0];
   if (dry !== undefined) cell = dry; // ships float badly: prefer the nearest dry cell
   gameState_moveTo(state, ship, cell);
+  gameShipClear_push(state, ship);
   ship.z = gameState_groundAt(state, 1, cell, ship.id);
   for (const thing of gameTravel_aboard(state, ship)) {
     thing.cell = cell;
@@ -67,9 +76,16 @@ function gameTravel_switch(state: GameState, ship: GameStateThing, body: number)
   const bit = 1 << body;
   if ((state.header.visited & bit) === 0 && body !== state.system.landing) {
     state.header.visited |= bit;
-    gameWorld_populate(state, gameCrash_scarcity(state.header.difficulty), false);
-    lifePlace_populate(state);
-    gameColony_populate(state);
-    gameAliens_populate(state);
+    gameTravel_populate(state);
   }
+}
+
+/** Fills the entered world the first time anyone lands on it (also a throwaway state, to know what will be drawn there). */
+export function gameTravel_populate(state: GameState): void {
+  gameNature_wake(state);
+  gameWorld_populate(state, gameCrash_scarcity(state.header.difficulty), false);
+  lifePlace_populate(state);
+  gameColony_populate(state);
+  gameAliens_populate(state);
+  gameTales_populate(state);
 }

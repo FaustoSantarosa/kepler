@@ -10,14 +10,16 @@ import type { PeerProtocolEvent } from '../../shared/peerProtocol';
 import { peerProtocol_KEY, peerProtocol_decode, peerProtocol_encode } from '../../shared/peerProtocol';
 import { gameRandom_newSeed } from '../game/gameRandom';
 import type { GameSetupPlayer } from '../game/gameSetup';
-import { gameSetup_aboard, gameSetup_atCave, gameSetup_new } from '../game/gameSetup';
 import type { GameState } from '../game/gameState';
-import { gameState_SLOT } from '../game/gameState';
-import { gamePause_pause } from '../game/gamePause';
+import { gameShip_isAboard } from '../game/gameShip';
+import { gamePause_excuse, gamePause_pause } from '../game/gamePause';
 import { gameStep_tick } from '../game/gameStep';
 import type { GameSyncReplica, GameSyncTracker } from '../game/gameSync';
-import { gameSync_applyEvents, gameSync_applyMotion, gameSync_fromKeyframe, gameSync_keyframe, gameSync_motion, gameSync_motionFor, gameSync_replica, gameSync_tracker } from '../game/gameSync';
+import { gameSync_applyEvents, gameSync_applyMotion, gameSync_takeKeyframe, gameSync_keyframe, gameSync_motion, gameSync_motionFor, gameSync_replica, gameSync_tracker } from '../game/gameSync';
 import { gamePlanets_focus, gamePlanets_of } from '../game/gamePlanets';
+import { appCheck_askWhole, appCheck_forget, appCheck_guestTick, appCheck_hostTick, appCheck_lacksPast, appCheck_onCheck, appCheck_onVerdict, appCheck_report, appCheck_reset } from './appCheck';
+import { appFlightStart_make } from './appFlightStart';
+import { appLogTimes_run } from './appLogTimes';
 import { inputKeys_read } from '../input/inputKeys';
 import { peerLink_broadcast, peerLink_send } from '../net/peerLink';
 
@@ -26,36 +28,53 @@ export type AppFlightPlayer = GameSetupPlayer;
 export interface AppFlightOptions {
   difficulty: number;
   crewName: string;
+  /** The crew robot's name; missing or '' = a loaded game's own, or none. */
+  robotName?: string;
   /** World seed (test flag ?seed); random when missing. */
   seed?: number | null;
   /** Test flag ?inmortal: crew astronauts cannot die. */
   immortal?: boolean;
   /** Test flag ?infinite: crew meters and the crew ship stay full. */
   infinite?: boolean;
-  /** Test flag &aboard: the crew starts in the ship. */
-  aboard?: boolean;
-  /** Test flag &cave: the crew starts on the rim of a cave's hole. */
-  cave?: boolean;
+  /** Test flags &aboard: the crew starts in the ship ready to fly; &out: outside it. Without them, in it and about to jump out. */
+  aboard?: boolean; out?: boolean;
+  /** Test flag &cave: the crew starts on the rim of a cave's hole; intro (urlFlags_start; always from the waiting room): the robot's introduction first. */
+  cave?: boolean; intro?: boolean;
   /** Test flag &body: the planet or moon (system index) a new flight starts on; null = the landing planet. */
   body?: number | null;
   /** Test flag &npc: NPC astronauts in the crew. */
   npc?: number;
-  /** A loaded game (time machine) instead of a new world. */
-  loaded?: GameState;
+  /** Test flag &speed: game ticks per real tick (1 = normal). */
+  speed?: number;
+  /** Test flag &past: simulated minutes before the flight (gamePast); 0 = none. */
+  past?: number;
+  /** A loaded game (time machine) instead of a new world: builds its state, only when this browser hosts it. */
+  loaded?: () => GameState | undefined;
 }
+
+/** One keyframe of this many carries the ecosystems too (gameSync_keyframe): every 30 s. */
+const WHOLE_EVERY = 10;
 
 let role: 'host' | 'guest' | null = null;
 let myId = '';
 let hostId = '';
 let state: GameState | null = null;
+/** The seed of the world being made, kept apart from the state so a crash while making it can still name it. */
+let makingSeed: number | null = null;
+/** Goes up with every state asked for or given up. */
+let making = 0;
 let tracker: GameSyncTracker = gameSync_tracker();
 let replica: GameSyncReplica = gameSync_replica();
 let idleIds = new Set<string>();
 let tickTimer = 0;
+let options: AppFlightOptions = { difficulty: 1, crewName: '' }; // the same in every browser of the crew: a guest that takes over goes on with it
+/** The part of a tick still owed (&speed). */
+let owedTicks = 0;
 /** Events since the UI last asked (for the log, sounds, game over). */
 let pendingEvents: PeerProtocolEvent[] = [];
 /** Set by the app (pause menu, keys screen) to stop this browser's keys reaching the game. */
 let keysBlocked = false;
+let held = false;
 let pulsedKeys = 0;
 let lastPlanetBody = -1;
 
@@ -67,6 +86,11 @@ export function appFlight_state(): GameState | null {
   return state;
 }
 
+/** The current flight's seed (also while its world is being made), or null. */
+export function appFlight_seed(): number | null {
+  return state?.header.seed ?? makingSeed;
+}
+
 export function appFlight_myId(): string {
   return myId;
 }
@@ -75,38 +99,53 @@ export function appFlight_isHost(): boolean {
   return role === 'host';
 }
 
+/** While on (the run is loading), this browser sends no keys, and its game stands still when it is the host. */
+export function appFlight_hold(on: boolean): void {
+  held = on;
+}
+
 export function appFlight_blockKeys(blocked: boolean): void {
   keysBlocked = blocked;
 }
 
-export function appFlight_startAsHost(me: string, players: AppFlightPlayer[], options: AppFlightOptions): void {
+export function appFlight_startAsHost(me: string, players: AppFlightPlayer[], start: AppFlightOptions): void {
   appFlight_stop();
   myId = me;
-  state = options.loaded ?? gameSetup_new(options.seed ?? gameRandom_newSeed(), options.difficulty, players, options.crewName, options.body ?? -1, options.npc ?? 0);
-  if (options.immortal) state.header.immortal = 1;
-  if (options.infinite) state.header.infinite = 1;
-  if (options.cave && !options.loaded) gameSetup_atCave(state);
-  if (options.aboard && !options.loaded) gameSetup_aboard(state);
-  gamePlanets_focus(state, me);
+  options = start;
   appFlight_setRole('host', me);
-  peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);
+  appFlight_make(players);
 }
 
-export function appFlight_startAsGuest(me: string, host: string): void {
+/** The flight's first state, from its options: there may be none for a while (its past is being made). */
+function appFlight_make(players: AppFlightPlayer[]): void {
+  const mine = ++making;
+  makingSeed = options.seed ?? gameRandom_newSeed();
+  appFlightStart_make(makingSeed, options, players, (made) => {
+    if (mine !== making) return; // stopped meanwhile
+    state = made;
+    gamePlanets_focus(state, myId);
+    peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);
+  });
+}
+
+export function appFlight_startAsGuest(me: string, host: string, start: AppFlightOptions): void {
   appFlight_stop();
   myId = me;
+  options = start;
   appFlight_setRole('guest', host);
+  appCheck_askWhole(host);
 }
 
 /** Called whenever the crew's host may have changed during a flight. */
 export function appFlight_setHost(newHostId: string, players: AppFlightPlayer[]): void {
   if (!role || newHostId === hostId) return;
   if (newHostId === myId) {
-    if (!state) state = gameSetup_new(gameRandom_newSeed(), 1, players, ''); // never got a keyframe: start fresh
-    gamePlanets_focus(state, myId);
     appFlight_setRole('host', myId);
+    if (!state) return appFlight_make(players); // never got a keyframe: the same start again
+    gamePlanets_focus(state, myId);
     peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);
   } else {
+    making++;
     appFlight_setRole('guest', newHostId);
   }
 }
@@ -133,15 +172,19 @@ export function appFlight_onPeerMessage(peerId: string, data: Uint8Array): void 
   const message = peerProtocol_decode(data);
   if (!message) return;
   if (role === 'host' && state) {
+    if (message.t === 'check') appCheck_onCheck(state, peerId, message);
     if (message.t !== 'input') return;
     const player = state.players.get(peerId);
     if (player && !idleIds.has(peerId)) player.keys = message.keys;
     return;
   }
   if (role !== 'guest' || peerId !== hostId) return;
-  if (message.t === 'keyframe') {
-    if (!state || message.header.tick >= state.header.tick || message.header.seed !== state.header.seed) state = gameSync_fromKeyframe(message);
+  if (message.t === 'keyframe' && !appCheck_lacksPast(state, message, hostId)) {
+    state = gameSync_takeKeyframe(state, message);
     gamePlanets_focus(state, myId);
+    appCheck_report(state, hostId);
+  } else if (message.t === 'verdict') {
+    appCheck_onVerdict(hostId, message);
   } else if (message.t === 'motion' && state) {
     gameSync_applyMotion(state, replica, message);
     gamePlanets_focus(state, myId);
@@ -154,6 +197,7 @@ export function appFlight_onPeerMessage(peerId: string, data: Uint8Array): void 
 export function appFlight_onPeerClosed(peerId: string): void {
   const player = state?.players.get(peerId);
   if (player) player.keys = 0;
+  if (role === 'host') appCheck_forget(peerId);
 }
 
 /** Events since the last call (both roles). */
@@ -165,24 +209,26 @@ export function appFlight_takeEvents(): PeerProtocolEvent[] {
 
 export function appFlight_stop(): void {
   window.clearInterval(tickTimer);
-  role = null;
+  appCheck_reset();
+  role = state = makingSeed = null;
   hostId = '';
-  state = null;
-  tracker = gameSync_tracker();
-  replica = gameSync_replica();
+  making++;
+  options = { difficulty: 1, crewName: '' };
+  owedTicks = 0;
+  [tracker, replica] = [gameSync_tracker(), gameSync_replica()];
   idleIds = new Set();
   pendingEvents = [];
 }
 
 function appFlight_setRole(next: 'host' | 'guest', host: string): void {
+  appCheck_reset();
   role = next;
   hostId = host;
   window.clearInterval(tickTimer);
-  tickTimer = window.setInterval(next === 'host' ? appFlight_hostTick : appFlight_guestTick, 1000 / config_TICK_RATE_HZ);
+  tickTimer = window.setInterval(next === 'host' ? appFlight_hostTicks : appFlight_guestTick, 1000 / config_TICK_RATE_HZ);
 }
 
-/** Flying the ship with W/S and A/D swapped; the player's choice (Controls). */
-let invertPitch = false;
+let invertPitch = false; // flying the ship with W/S and A/D swapped; the player's choice (Controls)
 
 export function appFlight_invertPitch(): boolean {
   return invertPitch;
@@ -193,7 +239,7 @@ export function appFlight_setInvertPitch(on: boolean): void {
 }
 
 function appFlight_myKeys(): number {
-  let keys = (keysBlocked ? 0 : inputKeys_read()) | pulsedKeys;
+  let keys = (keysBlocked || held || !state ? 0 : inputKeys_read()) | pulsedKeys;
   pulsedKeys = 0;
   if (invertPitch && appFlight_flyingAboard()) {
     keys = appFlight_swap(keys, peerProtocol_KEY.forward, peerProtocol_KEY.back);
@@ -203,15 +249,20 @@ function appFlight_myKeys(): number {
 }
 
 /** Two key bits exchanged. */
-function appFlight_swap(keys: number, a: number, b: number): number {
-  return (keys & ~(a | b)) | (keys & a ? b : 0) | (keys & b ? a : 0);
-}
+const appFlight_swap = (keys: number, a: number, b: number): number => (keys & ~(a | b)) | (keys & a ? b : 0) | (keys & b ? a : 0);
 
 /** This browser's astronaut is aboard the flying ship (where W/S/A/D steer it). */
 function appFlight_flyingAboard(): boolean {
   if (!state || state.header.shipMode !== 1) return false;
   const thing = state.things.get(state.players.get(myId)?.thingId ?? 0);
-  return !!thing && thing.holder !== 0 && thing.slot === gameState_SLOT.aboard;
+  return !!thing && gameShip_isAboard(state, thing);
+}
+
+/** One real tick of the host: `speed` game ticks (fractions carried over). */
+function appFlight_hostTicks(): void {
+  if (held) return;
+  owedTicks += options.speed ?? 1;
+  for (; owedTicks >= 1; owedTicks--) appLogTimes_run('tick', appFlight_hostTick);
 }
 
 function appFlight_hostTick(): void {
@@ -222,8 +273,9 @@ function appFlight_hostTick(): void {
     const player = state.players.get(id);
     if (!player) continue;
     player.keys = 0;
-    if (state.header.paused) player.ready = 1; // offline players never block the others
+    gamePause_excuse(state, player); // offline players never block the others
   }
+  appCheck_hostTick(state, myId, idleIds);
   gameStep_tick(state);
   gamePlanets_focus(state, myId); // this browser draws its own player's planet
   const motion = gameSync_motion(state, tracker);
@@ -238,9 +290,10 @@ function appFlight_hostTick(): void {
   // The ship reached a new planet: guests must rebuild their world now (their motion packets are ignored until this keyframe).
   const changedPlanet = state.header.planetBody !== lastPlanetBody;
   lastPlanetBody = state.header.planetBody;
-  if (changedPlanet || state.header.tick % config_KEYFRAME_TICKS === 0) peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state)), true);
+  if (changedPlanet || state.header.tick % config_KEYFRAME_TICKS === 0) peerLink_broadcast(peerProtocol_encode(gameSync_keyframe(state, state.header.tick % (config_KEYFRAME_TICKS * WHOLE_EVERY) === 0)), true);
 }
 
 function appFlight_guestTick(): void {
+  if (appCheck_guestTick(hostId) && !state?.header.paused) appFlight_pulseKeys(peerProtocol_KEY.pause);
   peerLink_send(hostId, peerProtocol_encode({ t: 'input', keys: appFlight_myKeys() }), false);
 }

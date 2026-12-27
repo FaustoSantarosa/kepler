@@ -6,6 +6,7 @@
 // between the two distances keeps the edge from flickering. Players are not in packs.
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_at } from './gameState';
+import { gameNature_keeps } from './gameNature';
 import { gameCrew_isPlayer } from './gameCrew';
 import { hexGrid_ring } from './hexGrid';
 import { lifeOpinion_copy, lifeOpinion_group, lifeOpinion_merge, lifeOpinion_sweep } from './lifeOpinion';
@@ -25,7 +26,7 @@ export function lifePack_tick(state: GameState): void {
   const T = lifePack_TUNING;
   const tick = state.header.tick;
   for (const thing of state.things.values()) {
-    if ((tick + thing.id) % T.checkTicks !== 0 || thing.body !== state.here || !lifePack_can(state, thing)) continue;
+    if ((tick + thing.id) % T.checkTicks !== 0 || thing.body !== state.here || !lifePack_can(state, thing) || gameNature_keeps(state, thing)) continue; // an ecosystem's packs: gameNaturePacks
     lifePack_check(state, thing);
   }
   if (tick % T.sweepTicks === 0) lifeOpinion_sweep(state);

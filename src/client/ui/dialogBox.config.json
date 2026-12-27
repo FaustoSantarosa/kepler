@@ -1,0 +1,66 @@
+{
+  "look": {
+    "background": "#05070f",
+    "backgroundOpacity": 0.82,
+    "text": "#ffffff",
+    "softOpacity": 0.65,
+    "textSize": 14,
+    "titleSize": 26,
+    "padding": 22,
+    "gap": 9,
+    "radius": 10,
+    "border": 0,
+    "borderColor": "#ffffff",
+    "rowHeight": 36,
+    "rowOpacity": 0.1,
+    "needed": "#ffd27a",
+    "ready": "#6fd08c",
+    "veil": "#050814",
+    "veilOpacity": 0.45
+  },
+  "button": {
+    "height": 40,
+    "radius": 7,
+    "color": "#ffffff",
+    "textColor": "#000000",
+    "edge": 4,
+    "edgeColor": "#8a93b8",
+    "secondaryOpacity": 0.12,
+    "disabledOpacity": 0.35
+  },
+  "place": {
+    "start": { "side": "center", "width": 380 },
+    "waiting": { "side": "left", "width": 340 },
+    "pause": { "side": "center", "width": 360 },
+    "controls": { "side": "center", "width": 380 },
+    "gameOver": { "side": "center", "width": 380 },
+    "intro": { "side": "center", "width": 560 },
+    "margin": 24
+  },
+  "introKeys": { "bottom": 48, "gap": 72, "nameGap": 10, "doneOpacity": 0.25, "shade": 0.45 },
+  "order": {
+    "waiting": {
+      "crew": 1,
+      "robot": 2,
+      "name": 3,
+      "list": 4,
+      "difficulty": 5,
+      "seed": 6,
+      "launch": 7,
+      "note": 8,
+      "copy": 9,
+      "leave": 10
+    },
+    "pause": {
+      "text": 1,
+      "list": 2,
+      "ready": 3,
+      "save": 4,
+      "controls": 5,
+      "quality": 6,
+      "volumes": 7,
+      "abort": 8,
+      "leave": 9
+    }
+  }
+}

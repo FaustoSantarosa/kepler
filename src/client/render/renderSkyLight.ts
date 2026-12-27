@@ -4,10 +4,9 @@ import { renderActor_setNight } from './renderActor';
 import { renderCaveView_open } from './renderCaveView';
 import type { RenderLightRig } from './renderLight';
 import { renderLight_daylight, renderLight_surface } from './renderLight';
-import { renderSkyDome_update } from './renderSkyDome';
+import { renderSkyDome_SPACE, renderSkyDome_update } from './renderSkyDome';
 
 const NIGHT = new THREE.Color(0x0a0e1e);
-const SPACE = new THREE.Color(0x02030a);
 /** In space whatever faces the star gets its full light, whatever the hour below. */
 const SPACE_SUN = 2.4;
 const SPACE_AMBIENT = 0.25;
@@ -27,7 +26,7 @@ export function renderSkyLight_update(rig: RenderLightRig, dome: THREE.Mesh, bac
   renderLight_surface(rig, daylight, background, colors.sky, NIGHT, renderCaveView_open());
   renderSkyDome_update(dome, eye, up, sunDir, daylight, colors.sky, colors.middle, NIGHT, rig.sun.color, share);
   if (share <= 0) return daylight;
-  background.lerp(SPACE, share);
+  background.lerp(renderSkyDome_SPACE, share);
   rig.sun.intensity += (SPACE_SUN - rig.sun.intensity) * share;
   rig.ambient.intensity += (SPACE_AMBIENT - rig.ambient.intensity) * share;
   renderActor_setNight((1 - daylight) * (1 - share));

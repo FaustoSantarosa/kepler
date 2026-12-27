@@ -1,0 +1,31 @@
+{
+  "plan": { "openings": [1, 8] },
+  "spine": { "links": [2, 14], "vary": [0, 3], "shared": [1, 12], "girth": [3, 160], "tall": [20, 200], "front": [20, 160], "rear": [20, 160], "arch": [-90, 90], "wave": [0, 60] },
+  "fan": { "open": [5, 90], "bend": [-90, 90], "girth": [20, 100] },
+  "axis": { "pitch": [-90, 90], "height": [5, 250] },
+  "neck": { "links": [0, 5], "length": [5, 250], "girth": [10, 110], "bend": [-90, 90] },
+  "head": { "size": [15, 250], "length": [20, 250], "bend": [-120, 120], "links": [0, 3], "snout": [10, 250], "snoutGirth": [15, 100], "taper": [5, 100] },
+  "mouth": { "size": [0, 90] },
+  "vent": { "size": [20, 600], "length": [15, 300], "open": [0, 60] },
+  "tail": { "links": [0, 10], "length": [5, 300], "girth": [5, 110], "taper": [5, 100], "lift": [-90, 90], "curl": [-360, 360] },
+  "limb": {
+    "sets": [0, 4], "rows": [1, 12], "count": [1, 12], "roll": [0, 180], "step": [0, 60], "angle": [30, 150], "grow": [-95, 100],
+    "links": [1, 8], "length": [5, 300], "girth": [1, 80], "taper": [5, 150], "flat": [6, 100], "bend": [-180, 180], "curl": [-360, 360], "knee": [-80, 80], "tipSize": [2, 250]
+  },
+  "sub": { "rows": [0, 7], "count": [1, 8], "angle": [30, 150], "length": [5, 150], "links": [1, 4], "girth": [10, 200], "flat": [6, 100], "bend": [-180, 180], "tipSize": [2, 250] },
+  "eyes": { "count": [0, 8], "size": [5, 60], "apart": [0, 120], "turn": [0, 90], "stalk": [0, 200] },
+  "ears": { "count": [0, 4], "length": [10, 250], "width": [10, 150], "apart": [0, 120] },
+  "feelers": { "count": [0, 6], "length": [20, 400], "bend": [-180, 180] },
+  "nose": { "size": [0, 60] },
+  "vary": { "spines": [0, 40], "limbs": [0, 40], "subs": [0, 40] },
+  "look": { "size": [34, 306], "hue": [0, 359], "sat": [5, 80], "light": [15, 80], "hueShift": [0, 359], "sat2": [5, 80], "light2": [15, 85] },
+  "habitat": { "ambients": [1, 2], "spread": [10, 60] },
+  "size": { "human": 102, "all": 100, "least": 33, "most": 300 },
+  "sense": { "base": 80, "sensor": 12, "most": 250 },
+  "tools": { "limbs": 4 },
+  "waste": { "power": [10, 100] },
+  "sensors": { "scale": 200 },
+  "volumes": { "level1": 150, "level2": 220, "level3": 300 },
+  "locomotion": { "steep": 55, "lift": 40, "flat": 40 },
+  "intelligence": { "sensor": 2, "sensorKind": 2, "limbSet": 2, "limbLinks": 1, "grasp": 4, "level2": 13, "level3": 26 }
+}

@@ -22,6 +22,9 @@ interface PeerLinkPeer {
   queue: Promise<void>;
 }
 
+/** A reliable message travels in pieces of at most this many bytes, each after a byte that says if it is the last (1): browsers refuse messages over 256 KB, and a whole keyframe comes near. */
+const PIECE = 60_000;
+
 const peersById = new Map<string, PeerLinkPeer>();
 let events: PeerLinkEvents | null = null;
 
@@ -51,7 +54,14 @@ export function peerLink_handleSignal(from: string, data: ProtocolSignalData): v
 export function peerLink_send(peerId: string, data: Uint8Array, reliable: boolean): void {
   const peer = peersById.get(peerId);
   const channel = reliable ? peer?.reliable : peer?.fast;
-  if (channel?.readyState === 'open') channel.send(data as Uint8Array<ArrayBuffer>);
+  if (channel?.readyState !== 'open') return;
+  if (!reliable) return channel.send(data as Uint8Array<ArrayBuffer>);
+  for (let at = 0; at === 0 || at < data.length; at += PIECE) {
+    const piece = new Uint8Array(Math.min(PIECE, data.length - at) + 1);
+    piece[0] = at + PIECE >= data.length ? 1 : 0;
+    piece.set(data.subarray(at, at + PIECE), 1);
+    channel.send(piece);
+  }
 }
 
 export function peerLink_broadcast(data: Uint8Array, reliable: boolean): void {
@@ -114,11 +124,20 @@ function peerLink_attachChannel(peerId: string, peer: PeerLinkPeer, channel: RTC
   channel.binaryType = 'arraybuffer';
   if (channel.label === 'fast') peer.fast = channel;
   else peer.reliable = channel;
+  let pieces: Uint8Array[] = [];
   channel.onopen = () => {
     if (peerLink_isOpen(peerId)) events?.onOpen(peerId);
   };
   channel.onmessage = (event) => {
-    if (event.data instanceof ArrayBuffer) events?.onMessage(peerId, new Uint8Array(event.data));
+    if (!(event.data instanceof ArrayBuffer)) return;
+    const data = new Uint8Array(event.data);
+    if (channel !== peer.reliable) return events?.onMessage(peerId, data);
+    pieces.push(data.subarray(1));
+    if (!data[0]) return;
+    const whole = pieces.length === 1 ? pieces[0].slice() : new Uint8Array(pieces.reduce((n, p) => n + p.length, 0));
+    if (pieces.length > 1) pieces.reduce((at, p) => (whole.set(p, at), at + p.length), 0);
+    pieces = [];
+    events?.onMessage(peerId, whole);
   };
   channel.onclose = () => peerLink_close(peerId);
 }

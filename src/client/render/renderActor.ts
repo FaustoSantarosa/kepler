@@ -6,21 +6,24 @@
 // Crew astronauts carry a chest lamp (renderActorLamp, a spot light casting shadows): the main light at night (renderActor_setNight)
 // and always on, day or night, for an astronaut that last stood on a cave's ground (userData.caveLamp),
 // and its ground bounce (renderActorBounce, fainter, from in front: the astronaut's shadow falls behind it; can be off).
+import { crewColors_hue } from '../../shared/crewColors';
 import * as THREE from 'three';
 import { renderActorBounce_build, renderActorBounce_update } from './renderActorBounce';
 import { renderActorLamp_build, renderActorLamp_update } from './renderActorLamp';
 import { renderActorAir_amount, renderActorAir_update } from './renderActorAir';
+import { renderActorTurn_update } from './renderActorTurn';
 import type { RenderActorPoseRig } from './renderActorPose';
 import {
   renderActorPose_action, renderActorPose_apply, renderActorPose_BODY_SCALE as BODY_SCALE, renderActorPose_crouch, renderActorPose_duration,
   renderActorPose_HIP_Y as HIP_Y, renderActorPose_motion, renderActorPose_rest,
 } from './renderActorPose';
+import { renderActorIdle_update } from './renderActorIdle';
 import { renderActorShape_clip, renderActorShape_flatCapsule, renderActorShape_hexPrism, renderActorShape_pieces, renderActorShape_split } from './renderActorShape';
 import { renderModel_colorMaterial, renderModel_data, renderModel_pose, renderModel_smooth } from './renderModel';
 import { renderModelPaint_paint } from './renderModelPaint';
 
 /** One-shot animations, one per action (the app turns game events into these). */
-export type RenderActorAction = 'punch' | 'grab' | 'drop' | 'throw' | 'eat' | 'jump' | 'land' | 'give' | 'store' | 'helmet' | 'use' | 'bump';
+export type RenderActorAction = 'punch' | 'grab' | 'drop' | 'throw' | 'eat' | 'jump' | 'land' | 'give' | 'store' | 'helmet' | 'use' | 'bump' | 'leap' | 'climb' | 'flop' | 'load' | 'swing' | 'exchange';
 
 
 /** Where the helmet sits on the head (its origin is its bottom). */
@@ -203,11 +206,17 @@ export function renderActor_duration(action: RenderActorAction): number {
 
 /** Suit hue (0..1): a player's from their id; another human's from their group (colony ochre, other crews violet /
  * magenta, a newly landed crew teal). */
-export function renderActor_hue(playerId: string, team: number): number {
+export function renderActor_hue(playerId: string, team: number, color = ''): number {
+  if (color) return crewColors_hue(color); // the crew: by seat
   if (!playerId) return [0.1, 0.1, 0.75, 0.88, 0.62, 0.47][team] ?? 0.1;
   let h = 0;
   for (let i = 0; i < playerId.length; i++) h = (h * 31 + playerId.charCodeAt(i)) >>> 0;
   return (h % 360) / 360;
+}
+
+/** How dark it is where the viewer stands now (0 day … 1 night; the HUD swaps its colors by it). */
+export function renderActor_night(): number {
+  return night;
 }
 
 /** How dark it is where the viewer stands (0 day … 1 night): chest lamps follow it. */
@@ -215,13 +224,14 @@ export function renderActor_setNight(level: number): void {
   night = level;
 }
 
-/** Starts a one-shot animation (restarts it if the same one is running). */
-export function renderActor_play(object: THREE.Object3D, action: RenderActorAction, angle = 0): void {
+/** Starts a one-shot animation (restarts it if the same one is running). `seconds`: played in that time instead of its own. */
+export function renderActor_play(object: THREE.Object3D, action: RenderActorAction, angle = 0, seconds?: number): void {
   const rig = object.userData.rig as RenderActorPoseRig | undefined;
   if (!rig) return;
   rig.action = action;
   rig.actionTime = 0;
   rig.actionAngle = angle;
+  rig.actionSeconds = seconds;
 }
 
 /** Each frame: walk cycle from how far it moved, the crouch (0 standing … 1 ducked), then the running action on top. */
@@ -234,8 +244,8 @@ export function renderActor_update(object: THREE.Object3D, dt: number, crouch = 
 
 function renderActor_pose(rig: RenderActorPoseRig, object: THREE.Object3D, dt: number, crouch: number): void {
   const dark = object.userData.caveLamp ? 1 : night; // in a cave the lamp is on, day or night
-  renderActorLamp_update(rig.medallion, dark);
-  renderActorBounce_update(rig.bounce, object, rig.medallion, dark);
+  renderActorLamp_update(rig.medallion, dark, !!object.userData.hurt);
+  renderActorBounce_update(rig.bounce, object, rig.medallion, dark, !!object.userData.hurt);
   const motion = renderActorPose_motion();
   const moved = rig.last ? rig.last.distanceTo(object.position) : 0;
   rig.last = (rig.last ?? new THREE.Vector3()).copy(object.position);
@@ -246,10 +256,12 @@ function renderActor_pose(rig: RenderActorPoseRig, object: THREE.Object3D, dt: n
   // Going down eases in; springing back up (the jump's push-off) is fast.
   rig.crouch += (crouch - rig.crouch) * Math.min(1, dt * (crouch > rig.crouch ? (motion.crouch.down ?? 14) : (motion.crouch.up ?? 30)));
   renderActor_layers(rig, rig.walkPhase, rig.walkAmount, rig.crouch);
+  renderActorTurn_update(rig, object, dt, (1 - rig.walkAmount) * ground);
+  renderActorIdle_update(rig, object, dt, (1 - rig.walkAmount) * ground);
   renderActorAir_update(rig, object, dt); // off the ground: lean toward the movement, limbs trail
   renderActor_lie(rig, object, dt);
   if (!rig.action) return;
-  rig.actionTime += dt / renderActorPose_duration(rig.action);
+  rig.actionTime += dt / (rig.actionSeconds ?? renderActorPose_duration(rig.action));
   if (rig.actionTime >= 1) {
     rig.action = null;
     return;
@@ -279,7 +291,8 @@ export function renderActor_preview(object: THREE.Object3D, frame: { phase: numb
   const rig = object.userData.rig as RenderActorPoseRig | undefined;
   if (!rig) return;
   renderActor_layers(rig, frame.phase, frame.amount, frame.crouch);
-  if (frame.action) renderActorPose_action(rig, frame.action, frame.t, frame.angle);
+  if (frame.action === 'turn' || frame.action === 'idle' || frame.action === 'dizzy') renderActorPose_apply(rig, renderActorPose_motion()[frame.action], { t: 0, phase: frame.phase, amount: 1, crouch: 0, angle: frame.angle }, false);
+  else if (frame.action) renderActorPose_action(rig, frame.action, frame.t, frame.angle);
 }
 
 /** A capsule with a flat bottom (feet stand flat): origin at the flat end, rounded top at `height`. */

@@ -5,6 +5,7 @@
 import type { GameState, GameStateThing } from './gameState';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { thingTypes_get } from './thingTypes';
+import { crewColors_of } from '../../shared/crewColors';
 
 /** NPC crew mates (?npc=<n>): at most this many. */
 export const gameCrew_MAX_NPC = 8;
@@ -26,6 +27,13 @@ export function gameCrew_list(state: GameState): GameStateThing[] {
   return list;
 }
 
+/** Crew astronauts and the crew robot, alive. */
+export function gameCrew_mates(state: GameState): GameStateThing[] {
+  const list = gameCrew_list(state).filter((t) => t.health > 0);
+  for (const t of state.things.values()) if (t.health > 0 && thingTypes_get(t.type).key === 'robot') list.push(t);
+  return list;
+}
+
 /** Whether a player plays this astronaut. */
 export function gameCrew_isPlayer(state: GameState, id: number): boolean {
   for (const player of state.players.values()) if (player.thingId === id) return true;
@@ -42,4 +50,24 @@ export function gameCrew_name(state: GameState, id: number): string {
   for (const player of state.players.values()) if (player.thingId === id) return player.name;
   const thing = state.things.get(id);
   return thing && gameCrew_is(thing) ? (NAMES[thing.value - 1] ?? NAMES[0]) : '';
+}
+
+/**
+ * A crew member's color (crewColors): players by seat (their place among the crew's players, the host first), NPC
+ * mates by their place among the NPCs, the crew robot its own. '' for anyone else.
+ */
+export function gameCrew_color(state: GameState, id: number): string {
+  const thing = state.things.get(id);
+  if (!thing) return '';
+  if (thingTypes_get(thing.type).key === 'robot') return crewColors_of(-1, -1);
+  if (!gameCrew_is(thing)) return '';
+  let seat = 0;
+  let npc = 0;
+  for (const mate of gameCrew_list(state)) {
+    const player = gameCrew_isPlayer(state, mate.id);
+    if (mate.id === id) return player ? crewColors_of(seat, -1) : crewColors_of(-1, npc);
+    if (player) seat++;
+    else npc++;
+  }
+  return '';
 }

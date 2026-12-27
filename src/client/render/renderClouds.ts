@@ -1,5 +1,5 @@
 // @file The cloud look: a cloud is a row of flattened spheres (puffs), lit by its own shader; shared by the weather's
-// clouds (renderWeather), the jetpack gas (renderGas) and the parametric lab's single cloud.
+// clouds (drawn by renderCloudsField), the jetpack gas (renderGas) and the parametric lab's single cloud.
 //
 // Each cloud is a row of flattened spheres (puffs; ranges in renderClouds.config.json). Normals are projected from a sphere around each cloud's
 // center (not each puff's surface), so a cloud shades as one soft, flat mass. Its own small shader tints it by the light where the cloud is: sunlight (warm near sunset), and sky
@@ -14,6 +14,8 @@ export interface RenderCloudsLook {
   /** Clouds rise up to this much over `altitude` (world units); default the config's altitudeSpread. */
   spread?: number;
   color: number;
+  /** The biggest cloud's size (world units; the weather's top size); default the config's top size. */
+  maxSize?: number;
 }
 
 /** Cloud shape ranges ([min, max]; size in world units): tuned in the parametric lab. */
@@ -43,8 +45,8 @@ export interface RenderCloudsCloud {
 /** Sphere detail of each puff (2 = 320 triangles). */
 const DETAIL = 2;
 
-
-const uniforms = {
+/** The light every cloud-like shader reads. */
+export const renderClouds_UNIFORMS = {
   uColor: { value: new THREE.Color(0xffffff) },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uSunColor: { value: new THREE.Color(0xfff4e0) },
@@ -172,7 +174,7 @@ function renderClouds_mesh(clouds: RenderCloudsCloud[], c: RenderCloudsConfig): 
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   geometry.setAttribute('center', new THREE.BufferAttribute(centers, 3));
   geometry.computeBoundingSphere();
-  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader }));
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms: renderClouds_UNIFORMS, vertexShader, fragmentShader }));
   mesh.castShadow = true;
   return mesh;
 }
@@ -196,18 +198,14 @@ void main() {
 }
 `;
 
-const gasFragmentShader = fragmentShader
+/** Also the weather's clouds' (renderCloudsField). */
+export const renderClouds_GAS_FRAGMENT = fragmentShader
   .replace('varying vec3 vUp;', 'varying vec3 vUp;\nvarying vec4 vTint;')
   .replace('gl_FragColor = vec4(uColor * light * 0.42, uOpacity);', 'gl_FragColor = vec4(vTint.rgb * light * 0.42, vTint.a);');
 
 /** The cloud look for particles (same light; color and see-through per particle, from its `tint`). */
 export function renderClouds_gasMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({ uniforms, vertexShader: gasVertexShader, fragmentShader: gasFragmentShader, transparent: true, depthWrite: false });
-}
-
-/** The same per-instance look, solid: the weather's cloud puffs (`tint` rgb = the cloud's color, darkened by density). */
-export function renderClouds_puffMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({ uniforms, vertexShader: gasVertexShader, fragmentShader: gasFragmentShader });
+  return new THREE.ShaderMaterial({ uniforms: renderClouds_UNIFORMS, vertexShader: gasVertexShader, fragmentShader: renderClouds_GAS_FRAGMENT, transparent: true, depthWrite: false });
 }
 
 /** The cloud shell's height and base color (renderWeather reads them). */
@@ -215,11 +213,11 @@ export const renderClouds_DEFAULT_LOOK: RenderCloudsLook = { altitude: 4.5, colo
 
 /** Each frame: the light the clouds take their tint from (world sun direction, sky colors; space = no air light). */
 export function renderClouds_setLight(sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color, nightColor: THREE.Color, space: number, haze = 1, middleColor = skyColor): void {
-  uniforms.uSkyMid.value.copy(middleColor);
-  uniforms.uHaze.value = haze;
-  uniforms.uSunDir.value.copy(sunDir).normalize();
-  uniforms.uSunColor.value.copy(sunColor);
-  uniforms.uSkyColor.value.copy(skyColor);
-  uniforms.uNightColor.value.copy(nightColor);
-  uniforms.uAir.value = 1 - space;
+  renderClouds_UNIFORMS.uSkyMid.value.copy(middleColor);
+  renderClouds_UNIFORMS.uHaze.value = haze;
+  renderClouds_UNIFORMS.uSunDir.value.copy(sunDir).normalize();
+  renderClouds_UNIFORMS.uSunColor.value.copy(sunColor);
+  renderClouds_UNIFORMS.uSkyColor.value.copy(skyColor);
+  renderClouds_UNIFORMS.uNightColor.value.copy(nightColor);
+  renderClouds_UNIFORMS.uAir.value = 1 - space;
 }

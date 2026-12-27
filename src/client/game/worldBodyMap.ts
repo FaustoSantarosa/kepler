@@ -10,9 +10,10 @@ import { worldBody_AIRS, worldBody_CONFIG, worldBody_LIQUIDS, worldBody_rng } fr
 import type { WorldBodyCavesRule } from './worldBodyCaves';
 import { worldBodyCaves_build } from './worldBodyCaves';
 import { worldBodyFit_caveSwing, worldBodyFit_caveTemperature, worldBodyFit_cells, worldBodyFit_mild, worldBodyFit_pick, worldBodyFit_swing } from './worldBodyFit';
-import { worldBodyHeat_at, worldBodyHeat_frozen, worldBodyHeat_onHotFace } from './worldBodyHeat';
+import { worldBodyHeat_at, worldBodyHeat_onHotFace } from './worldBodyHeat';
+import { worldIce_KIND, worldIce_climate, worldIce_kind } from './worldIce';
 
-/** What lies on the outside at a cell. */
+/** What lies on the outside at a cell. Ice: the sea that never melts; ice that comes and goes lies over sea cells (WorldBodyMap.ice). */
 export const worldBodyMap_SURFACE = { ground: 0, sea: 1, ice: 2, lava: 3 } as const;
 
 /** A cave system: connected pockets sharing one ambient. */
@@ -23,7 +24,7 @@ export interface WorldBodyMapCaves {
   /** Hole cells (surface cells, grown round). */
   holes: number[];
   cells: number;
-  /** A hole lies in the liquid sea (not ice): every connected cave is filled with the sea's liquid. */
+  /** A hole lies in a sea that is ever open (not in ice that never melts): every connected cave is filled with the sea's liquid. */
   underwater: boolean;
   /** The liquid in its non-lava pockets: the sea's when underwater, else its own sea or none. */
   sea: WorldBodyLiquid | null;
@@ -52,6 +53,8 @@ export interface WorldBodyMap {
   grid: HexGrid;
   /** worldBodyMap_SURFACE per cell. */
   surface: Uint8Array;
+  /** What the seasons do to the sea there (worldIce_KIND). */
+  ice: Uint8Array;
   /** Surface temperature per cell: the middle of its range. */
   temperature: Int16Array;
   /** ± °C each cell swings (day/night and seasons, notes WORLD.md §12). */
@@ -98,9 +101,13 @@ export function worldBodyMap_build(seed: number, values: WorldBodyValues, size: 
     swing[c] = worldBodyFit_swing(values, y[c]);
   }
 
-  // The ice pass: once, fixed for the run, before the holes (a hole through ice floods nothing).
+  // The ice pass, before the holes: only a hole through ice that never melts floods nothing.
+  const ice = new Uint8Array(n);
+  const climate = worldIce_climate(values);
   for (let c = 0; c < n; c++) {
-    if (surface[c] === S.sea && values.ocean && worldBodyHeat_frozen(values.ocean, temperature[c], settings)) surface[c] = S.ice;
+    if (surface[c] !== S.sea) continue;
+    ice[c] = worldIce_kind(climate, temperature[c], y[c], settings);
+    if (ice[c] === worldIce_KIND.always) surface[c] = S.ice;
   }
 
   const hole = new Uint8Array(n);
@@ -108,7 +115,7 @@ export function worldBodyMap_build(seed: number, values: WorldBodyValues, size: 
   const pocket = new Int16Array(n).fill(-1);
   const open = new Uint8Array(n);
   const made = values.caves ? worldBodyMap_caves(grid, rng, values, settings, surface, temperature, swing, hole, cave, pocket, open) : { caves: [], pockets: [] };
-  return { grid, surface, temperature, swing, hole, cave, pocket, pockets: made.pockets, open, caves: made.caves, face };
+  return { grid, surface, ice, temperature, swing, hole, cave, pocket, pockets: made.pockets, open, caves: made.caves, face };
 }
 
 /**

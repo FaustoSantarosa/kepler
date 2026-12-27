@@ -37,6 +37,8 @@ export interface WorldBodyValues {
   airBase: number;
   /** The atmosphere shell's height over the surface (r10): base × heightScale + heightLift (0 without air). */
   airHeight: number;
+  /** How its swirls look (drawing only): 0 long calm bands … 100 tight round swirls (0 without air). */
+  airMorph: number;
   /** density × (airHeight − heightLift) / densityDivisor: the taller shell is thinner, the pressure stays (0 without air). */
   pressure: number;
   ocean: WorldBodyLiquid | null;
@@ -73,7 +75,7 @@ export interface WorldBodyConfig {
   core: Record<WorldBodyCore, number> & { divisor: number; surfaceMaterials: number; lavaIslandPercent: number[] };
   gravity: { steps: number[] };
   atmosphere: Record<WorldBodyAir, number> & {
-    minGravity: number; fullGravity: number; chanceAtMin: number; height: number[]; heightScale: number; heightLift: number; densityDivisor: number;
+    minGravity: number; fullGravity: number; chanceAtMin: number; height: number[]; morph: number[]; heightScale: number; heightLift: number; densityDivisor: number;
   };
   clouds: { altitude: number; spread: number; room: number; lowest: number };
   habitable: { gravity: number[]; temperature: number[] };
@@ -101,7 +103,8 @@ export interface WorldBodyConfig {
     coolPer100: number; jitter: number[]; pole: number; lockHot: number; lockCold: number;
     dampPressure: number; denseMean: number; habitable: number; hotCave: number; caveInsulation: number; shadowRing: number;
   };
-  freezing: Record<WorldBodyLiquid, number>;
+  /** °C; `carbon` (CO₂) only for precipitation on bodies with no sea and no cave liquid (worldBodyGame_fall). */
+  freezing: Record<WorldBodyLiquid | 'carbon', number>;
   tides: Record<WorldBodyLiquid | 'lava', number> & { referenceGravity: number };
 }
 
@@ -112,7 +115,7 @@ export interface WorldBodyRng {
   below: (n: number) => number;
 }
 
-/** Draws in a fixed order for one body; `stream` keeps the values (0) and the maps (1) apart. */
+/** Draws in a fixed order for one body; `stream` keeps the values (0), the maps (1) and the air's morph (2) apart. */
 export function worldBody_rng(seed: number, index: number, stream: number): WorldBodyRng {
   let serial = 0;
   const tick = index * 4 + stream;

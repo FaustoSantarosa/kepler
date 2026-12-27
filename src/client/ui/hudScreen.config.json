@@ -1,0 +1,223 @@
+{
+  "global": {
+    "size": 1
+  },
+  "lines": {
+    "main": 6,
+    "thin": 1,
+    "gridOpacity": 0.2,
+    "hex": 4,
+    "divisions": 1,
+    "divisionOpacity": 0.2
+  },
+  "layout": {
+    "margin": 14
+  },
+  "colors": {
+    "ink": "#000000",
+    "paper": "#ffffff",
+    "healthGood": "#2bff4e",
+    "healthWarn": "#ffd500",
+    "emergency": "#ff1414",
+    "healthBack": "#000000",
+    "barsBack": "#808080",
+    "sleep": "#8a5cff",
+    "food": "#ff9a3c",
+    "battery": "#ffe600",
+    "oxygen": "#00e5ff",
+    "jet": "#ff8a00",
+    "hot": "#ff2000",
+    "mild": "#ffffff",
+    "cold": "#20b0ff",
+    "nightAt": 0.5
+  },
+  "band": {
+    "healthHeight": 4,
+    "barsHeight": 4
+  },
+  "alarm": {
+    "flashSeconds": 0.12,
+    "drainSeconds": 0.5,
+    "beatSeconds": 1.1,
+    "waveBeats": 1.6,
+    "waveLine": 5,
+    "waveOpacity": 0.9,
+    "healthSwell": 16,
+    "healthRadius": 90,
+    "commSwell": 0.12,
+    "commRadius": 34,
+    "mapSwell": 0.45,
+    "mapRadius": 26
+  },
+  "keys": {
+    "size": 40,
+    "border": 3.5,
+    "bottomNarrowing": 10,
+    "radius": 7,
+    "faceRadius": 4,
+    "pressed": 0.8,
+    "font": 21,
+    "labelFont": 14,
+    "whatFont": 12,
+    "lineGap": 0,
+    "labelPad": 12,
+    "gap": 6,
+    "handX": 0.05,
+    "handY": 0.12,
+    "jumpY": 0.29,
+    "spaceHandX": 0.12,
+    "spaceHandY": 0.3,
+    "spaceJumpY": 0.38,
+    "combinedGap": 18,
+    "dimAlpha": 0.45,
+    "loadGap": 3,
+    "loadWidth": 3
+  },
+  "system": {
+    "top": 24,
+    "separation": 12,
+    "radiusScale": 0.14,
+    "spanStart": 0.6667,
+    "spanEndRight": 0.07,
+    "spacing": "linear",
+    "planetScale": 4,
+    "moonScale": 2,
+    "moonGap": 11,
+    "sunScale": 4,
+    "spaceGap": 24,
+    "spaceSize": 9,
+    "bodyScale": "sqrt"
+  },
+  "chart": {
+    "scale": 0.65,
+    "centerRight": 0.7,
+    "orbitOpacity": 1,
+    "hexSize": 9,
+    "noseLength": 10,
+    "follow": 6
+  },
+  "shift": {
+    "leaveFor": 1.1,
+    "linesFor": 0.8,
+    "spreadFor": 1.1,
+    "dropShare": 0.25,
+    "lineShare": 0.4
+  },
+  "indicators": {
+    "circleRadius": 2.5,
+    "spacing": 11,
+    "batteryCount": 10,
+    "oxygenCount": 5,
+    "propellantCount": 10,
+    "slowBlink": 1.6,
+    "fastBlink": 0.25
+  },
+  "shipLevels": {
+    "radius": 2.8,
+    "gap": 3,
+    "rowGap": 7,
+    "perLine": 20,
+    "offOpacity": 0.2
+  },
+  "map": {
+    "markScale": 1.6,
+    "markMin": 6,
+    "clear": 0.12,
+    "cloud": 0.3,
+    "rain": 0.55,
+    "storm": 1,
+    "sea": 0.35,
+    "arrow": 23.5,
+    "arrowRatio": 0.63,
+    "minGravity": 0.2,
+    "poleDegrees": 12,
+    "spinSeconds": 2,
+    "offMap": 9,
+    "cell": 10,
+    "apart": 1.1
+  },
+  "comm": {
+    "top": 40,
+    "width": 20,
+    "gap": 4,
+    "wave": 270,
+    "labelGap": -1,
+    "radius": 7,
+    "font": 16,
+    "labelPad": 6,
+    "amplitude": 0.4,
+    "line": 2,
+    "tickerSpeed": 40,
+    "needsPad": 5,
+    "needsGap": 14,
+    "needsShare": 0.5,
+    "needsDim": 0.45,
+    "mergeSeconds": 0.6,
+    "hexRadius": 9,
+    "captain": 0.4,
+    "plus": 0.5,
+    "hexGap": 5,
+    "hexPad": 8
+  },
+  "speech": {
+    "font": 14,
+    "lineHeight": 1.3,
+    "maxWidth": 240,
+    "padX": 10,
+    "padY": 6,
+    "radius": 7,
+    "tip": 14
+  },
+  "radiation": {
+    "turnDegrees": 120,
+    "turnSeconds": 0.7,
+    "shakeDegrees": 5,
+    "shakePerSecond": 11
+  },
+  "heights": {
+    "extra": 1.05,
+    "line": 2,
+    "dash": 8,
+    "dashGap": 5,
+    "rowLines": 3
+  },
+  "ambient": {
+    "centerRight": 28,
+    "radius": 185.5,
+    "cutDegrees": 35,
+    "temperatureOffset": 90,
+    "habitableHeight": 15,
+    "habitablePad": 2,
+    "errorPad": 12,
+    "zoneRadius": 255.5,
+    "slideSeconds": 0.3,
+    "current": 0.5,
+    "curveGap": 7,
+    "shadowWidth": 15.4,
+    "shadowOpacity": 0.3,
+    "shadowOpacityNight": 0.15,
+    "order": [
+      "none",
+      "seaAmmonia",
+      "seaWater",
+      "seaMethane",
+      "lava",
+      "helium",
+      "methane",
+      "co2",
+      "nitrogen",
+      "oxygen"
+    ],
+    "regionColors": [
+      "#000000",
+      "#c8e8a0",
+      "#2a6cff",
+      "#d09a40",
+      "#ff4a00",
+      "#ffb0e0",
+      "#e0c060",
+      "#a0a0a0",
+      "#8ab4d8"
+    ]
+  }
+}

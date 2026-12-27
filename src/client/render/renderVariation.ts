@@ -9,6 +9,10 @@
 // The game decides at the start which variations a run needs, in order, each with its base, degree and seed (the
 // missions' timeline, gameVariations); drawing applies them here.
 
+/** From one roll's seed to the next, for a model that does not fit, and the most rolls. */
+const REROLL = 0x9e3779b1;
+const MOST_ROLLS = 60;
+
 /** One number of a model: its key (as the parametric lab names it), its range, whole or not, and yes/no (0 or 1). */
 export interface RenderVariationParam {
   key: string;
@@ -81,18 +85,25 @@ export interface RenderVariationOwn {
 /**
  * A model's whole family in a run: group 0 is the reference (from `seed`); each ask, in order, varies from its base's
  * values (asked earlier, or the reference), picking among the parameters `used` says matter for that base. `own`:
- * other designs (aliens'), each a reference from its own seed under its group.
+ * other designs (aliens'), each a reference from its own seed under its group. `first`: the reference, when it was not just rolled. `fits`: a model
+ * (but the reference) that does not is rolled again from another seed.
  */
 export function renderVariation_family(
   params: readonly RenderVariationParam[], used: (values: RenderVariationValues) => Set<string>, seed: number, asks: readonly RenderVariationAsk[],
-  own: readonly RenderVariationOwn[] = [],
+  own: readonly RenderVariationOwn[] = [], first = renderVariation_reference(params, seed), fits: (values: RenderVariationValues) => boolean = () => true,
 ): Map<number, RenderVariationValues> {
-  const family = new Map<number, RenderVariationValues>([[0, renderVariation_reference(params, seed)]]);
-  for (const design of own) family.set(design.group, renderVariation_reference(params, design.seed));
+  const family = new Map<number, RenderVariationValues>([[0, first]]);
+  const renderVariation_fitting = (make: (seed: number) => RenderVariationValues, from: number) => {
+    let values = make(from);
+    for (let roll = 1; roll < MOST_ROLLS && !fits(values); roll++) values = make(from + roll * REROLL);
+    return values;
+  };
+  for (const design of own) family.set(design.group, renderVariation_fitting((roll) => renderVariation_reference(params, roll), design.seed));
   for (const ask of asks) {
     const base = family.get(ask.base) ?? family.get(0)!;
     const matter = used(base);
-    family.set(ask.group, renderVariation_make(base, params.filter((param) => matter.has(param.key)), ask.degree, ask.seed));
+    const choices = params.filter((param) => matter.has(param.key));
+    family.set(ask.group, renderVariation_fitting((roll) => renderVariation_make(base, choices, ask.degree, roll), ask.seed));
   }
   return family;
 }

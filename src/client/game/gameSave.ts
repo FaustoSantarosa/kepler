@@ -3,16 +3,20 @@
 // Any crew member can save from their own copy (a guest's copy is complete, see gameSync).
 // Loading rebuilds the world from the seed and puts players back in their seats (gameSave_assignSeats).
 import { config_TICK_RATE_HZ } from '../../shared/config';
+import type { PeerProtocolKeyframe } from '../../shared/peerProtocol';
 import { peerProtocol_decode, peerProtocol_encode } from '../../shared/peerProtocol';
 import { gameRules_removeThing } from './gameRules';
 import type { GameState } from './gameState';
 import { gameSync_fromKeyframe, gameSync_keyframe } from './gameSync';
 
-export const gameSave_FORMAT = 1;
+/** 5: ecosystems with their packs and opinions (decision 0089). 4: seas that freeze and melt, on other ground (decision 0088). 2: a past and ecosystems (decision 0086). Older files are of worlds with other species: not opened. */
+export const gameSave_FORMAT = 5;
 
 export interface GameSaveFile {
   kepler: number;
   crewName: string;
+  /** Missing in older saves. */
+  robotName?: string;
   difficulty: number;
   minutes: number;
   gameOver: boolean;
@@ -33,6 +37,7 @@ export function gameSave_write(state: GameState): GameSaveFile {
   return {
     kepler: gameSave_FORMAT,
     crewName: state.crewName,
+    robotName: state.robotName,
     difficulty: state.header.difficulty,
     minutes: gameSave_minutes(state),
     gameOver: state.header.gameOver !== 0,
@@ -41,17 +46,27 @@ export function gameSave_write(state: GameState): GameSaveFile {
   };
 }
 
-/** Parses a save file's text. Returns null if it is not a Kepler save. */
-export function gameSave_read(text: string): { file: GameSaveFile; state: GameState } | null {
+/** Parses a save file's text without building its world. Returns null if it is not a Kepler save. */
+export function gameSave_open(text: string): { file: GameSaveFile; keyframe: PeerProtocolKeyframe } | null {
   try {
     const file = JSON.parse(text) as GameSaveFile;
-    if (typeof file !== 'object' || file === null || typeof file.data !== 'string' || !Array.isArray(file.seats)) return null;
+    if (typeof file !== 'object' || file === null || typeof file.data !== 'string' || !Array.isArray(file.seats) || file.kepler !== gameSave_FORMAT) return null;
     const binary = atob(file.data);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     const message = peerProtocol_decode(bytes);
     if (!message || message.t !== 'keyframe') return null;
-    return { file, state: gameSync_fromKeyframe(message) };
+    return { file, keyframe: message };
+  } catch {
+    return null;
+  }
+}
+
+/** The same with its world built: a new state every time. */
+export function gameSave_read(text: string): { file: GameSaveFile; state: GameState } | null {
+  const opened = gameSave_open(text);
+  try {
+    return opened && { file: opened.file, state: gameSync_fromKeyframe(opened.keyframe) };
   } catch {
     return null;
   }

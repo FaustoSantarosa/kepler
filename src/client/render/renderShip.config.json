@@ -41,13 +41,13 @@
     }
   },
   "fins": {
-    "chance": 35,
+    "chance": 40,
     "wings": [1, 5],
     "wing": {
-      "height": [40, 100],
+      "height": [40, 300],
       "thickness": [4, 16],
       "baseRatio": [0.3, 1.7],
-      "width": [40, 130],
+      "width": [40, 430],
       "tipAt": [0, 100],
       "truncation": [15, 75],
       "cutAngle": [-100, 100]
@@ -58,6 +58,50 @@
     "height": [0.4, 1.8],
     "diameter": [0.6, 2],
     "truncation": [10, 70]
+  },
+  "lights": {
+    "pairs": [2, 3],
+    "bend": [30, 270],
+    "size": [0.6, 0.9],
+    "gapRatio": [0.2, 0.6],
+    "sides": [3, 8]
+  },
+  "tanks": {
+    "chance": 35,
+    "count": [1, 4],
+    "spread": [0, 100],
+    "totalLights": [10, 54],
+    "least": {
+      "radius": 0.08,
+      "length": 0.4
+    },
+    "tank": {
+      "radius": [10, 34],
+      "length": [50, 100],
+      "sides": [3, 16],
+      "endLength": [0.4, 1],
+      "sink": [10, 40],
+      "lights": [2, 5]
+    },
+    "lights": {
+      "sides": [3, 8],
+      "size": [0.6, 1],
+      "gapRatio": [0.25, 1.2]
+    }
+  },
+  "reactor": {
+    "sides": [3, 8],
+    "ratio": [0.45, 2.6],
+    "size": [0.55, 1],
+    "border": [0.12, 0.5],
+    "height": [0.02, 0.07],
+    "rise": [0.004, 0.02],
+    "depth": [0.3, 0.7],
+    "round": [0, 1],
+    "lean": [0.25, 0.7],
+    "hole": [0.35, 0.65],
+    "bars": [2, 4],
+    "gap": [0.07, 0.16]
   },
   "materials": {
     "1": {

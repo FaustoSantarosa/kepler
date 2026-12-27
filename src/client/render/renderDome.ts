@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { renderModel_material, renderModel_smooth } from './renderModel';
 import domeConfig from './renderDome.config.json';
 import type { RenderVariationAsk, RenderVariationOwn, RenderVariationParam, RenderVariationValues } from './renderVariation';
-import { renderVariation_family } from './renderVariation';
+import { renderVariation_family, renderVariation_reference } from './renderVariation';
 
 /** Mixed into the game's seed, so the dome's numbers are not the ship's or the planet's. */
 const SALT = 0x3d0e51;
@@ -56,6 +56,15 @@ export function renderDome_values(group = 0): RenderVariationValues {
   return family.get(group) ?? family.get(0)!;
 }
 
+/** The crew dome of a story seed, without setting it: its numbers and its colors (shell, trim), for the waiting room inside it. */
+export function renderDome_design(crewSeed: number): { values: RenderVariationValues; shell: number; trim: number } {
+  const values = renderVariation_reference(PARAMS, crewSeed ^ SALT);
+  return { values, shell: renderDome_color(values, 1), trim: renderDome_color(values, 2) };
+}
+
+const renderDome_color = (v: RenderVariationValues, id: number): number =>
+  new THREE.Color().setHSL(v[`material${id}.hue`] / 360, v[`material${id}.sat`] / 100, v[`material${id}.light`] / 100).getHex();
+
 /** A new dome (+y up, standing on y = 0, door toward +z): the crew's, or another mission's by its group. */
 export function renderDome_build(group = 0): THREE.Object3D {
   const dome = renderDome_fromValues(renderDome_values(group));
@@ -65,9 +74,8 @@ export function renderDome_build(group = 0): THREE.Object3D {
 
 /** A dome from its values (parameter keys of renderDome_params): the game's, or the parametric lab's sliders. */
 export function renderDome_fromValues(v: RenderVariationValues): THREE.Object3D {
-  const renderDome_color = (id: number) => new THREE.Color().setHSL(v[`material${id}.hue`] / 360, v[`material${id}.sat`] / 100, v[`material${id}.light`] / 100).getHex();
-  const shellColor = renderModel_material(renderDome_color(1));
-  const trimColor = renderModel_material(renderDome_color(2));
+  const shellColor = renderModel_material(renderDome_color(v, 1));
+  const trimColor = renderModel_material(renderDome_color(v, 2));
   const radius = v['shell.radius'];
   const wall = v['wall.height'];
   const segments = v['shell.segments'];

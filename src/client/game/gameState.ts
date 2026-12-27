@@ -11,11 +11,15 @@ import { peerProtocol_HEADER_FIELDS, peerProtocol_SUIT_FIELDS, peerProtocol_THIN
 import type { HexGrid } from './hexGrid';
 import type { WorldCave } from './worldCave';
 import type { WorldBodyGameZone } from './worldBodyGame';
-import { gameCave_carrierLayer, gameCave_rock, gameCave_terrainAt } from './gameCave';
+import { gameCave_rock } from './gameCave';
+import { gameIce_floor, gameIce_putDown } from './gameIce';
 import type { WorldSystem } from './worldSystem';
+import type { GameMusic } from './gameMusic';
+import type { GameNature } from './gameNature';
+import type { GamePast } from './gamePast';
 import type { LifeSpeciesDef } from './lifeSpecies';
 import { hexGrid_get, hexGrid_ring } from './hexGrid';
-import { thingTypes_get } from './thingTypes';
+import { thingTypes_get, thingTypes_wades } from './thingTypes';
 
 export type GameStateThing = PeerProtocolThing;
 export type GameStateSuit = PeerProtocolSuit;
@@ -24,18 +28,14 @@ export type GameStatePlayer = PeerProtocolPlayer;
 /** The planet the crew is on (derived from the seed by worldPlanet; never sent). */
 export interface GameStatePlanet {
   /** Subtract `gravity` z units/tick from vertical speed every `gravityEvery` ticks (low gravity = jump higher). */
-  gravity: number;
-  gravityEvery: number;
+  gravity: number; gravityEvery: number;
   /** Degrees C at the surface: the mean over the cells (worldBodyGame), and each cell's (the HUD's outside). */
-  temperature: number;
-  temperatures: Int16Array;
+  temperature: number; temperatures: Int16Array;
   radiation: number; // 0 none … 9 deadly
   /** The liquid's surface in z units (only when hasSea). */
-  seaLevel: number;
-  hasSea: boolean;
+  seaLevel: number; hasSea: boolean;
   /** The sea's liquid for tides ('water', 'methane', 'ammonia', 'lava'; '' none) and its drawn preset. */
-  liquid: string;
-  liquidPreset: string;
+  liquid: string; liquidPreset: string;
   /** Ticks per full day. */
   dayTicks: number;
   /** Voice interference from the core / storms, 0..3. */
@@ -69,6 +69,8 @@ export interface GameState {
   /** Body index + 1 of the entered world: the rules (and drawing) act on things with this body. */
   here: number;
   crewName: string;
+  /** The crew robot's name ('' = none given). */
+  robotName: string;
   grid: HexGrid;
   players: Map<string, GameStatePlayer>;
   things: Map<number, GameStateThing>;
@@ -87,12 +89,14 @@ export interface GameState {
   /** Derived: ground material per cell (for drawing and what grows where). */
   material: Uint8Array;
   opinions: Map<number, number>; // what life learned to think of others (lifeOpinion); sent in keyframes only
+  music: GameMusic | null; // the score, sent in keyframes (null: a bare state without a flight)
+  past: GamePast | null; nature: GameNature | null; // what the history left, and the living ecosystems (null: a bare state)
   /** What happened this tick (sent reliably, then cleared). */
   events: PeerProtocolEvent[];
 }
 
 /** Where a held thing is on its holder. */
-export const gameState_SLOT = { world: 0, left: 1, right: 2, tank: 3, helmet: 4, jetpack: 5, backpack: 6, storage: 7, aboard: 8 } as const;
+export const gameState_SLOT = { world: 0, left: 1, right: 2, tank: 3, helmet: 4, jetpack: 5, backpack: 6, storage: 7, aboard: 8, fitted: 9, making: 10, printing: 11 } as const;
 
 export function gameState_create(seed: number, difficulty: number, subdivision = config_GRID_SUBDIVISION): GameState {
   const header = peerProtocol_blank(peerProtocol_HEADER_FIELDS);
@@ -101,11 +105,10 @@ export function gameState_create(seed: number, difficulty: number, subdivision =
   header.nextId = 1;
   const world = gameState_newWorld(0, hexGrid_get(subdivision));
   const state: GameState = {
-    header, worlds: new Map([[0, world]]), here: 0, crewName: '', grid: world.grid, players: new Map(), things: new Map(), suits: new Map(), opinions: new Map(),
+    header, worlds: new Map([[0, world]]), here: 0, crewName: '', robotName: '', grid: world.grid, players: new Map(), things: new Map(), suits: new Map(), opinions: new Map(), music: null, past: null, nature: null,
     byCell: world.byCell, ground: world.ground, cave: world.cave, events: [], planet: world.planet,
     system: { seed: 0, bodies: [], landing: 1, push: 0, heat: 100, first: -1, second: -1, values: [] },
-    species: [],
-    material: world.material,
+    species: [], material: world.material,
   };
   return state;
 }
@@ -183,7 +186,7 @@ export function gameState_moveTo(state: GameState, thing: GameStateThing, cell: 
 /** Puts a thing in someone's hand/slot (holder != 0) or back in the world (holder 0, at cell). */
 export function gameState_setHolder(state: GameState, thing: GameStateThing, holder: number, slot: number, cell: number): void {
   if (thing.holder === 0) gameState_unindex(state, thing);
-  else if (holder === 0) thing.layer = gameCave_carrierLayer(state, thing); // down where its carrier lies
+  else if (holder === 0) gameIce_putDown(state, thing); // down where its carrier lies
   thing.holder = holder;
   thing.slot = slot;
   thing.cell = cell;
@@ -217,28 +220,28 @@ export function gameState_skyTick(state: GameState): number {
 }
 
 /**
- * Height (z units) a thing on this cell stands at: ground + the top of standable things there.
+ * Height (z units) a thing on this cell stands at: ground (or the sea's ice) + the top of standable things there.
  * `belowZ` limits it to things lying lower than that (what is under a thing, not what was put on top of it).
  */
 export function gameState_groundAt(state: GameState, layer: number, cell: number, exceptId: number, belowZ = Infinity): number {
-  let top = gameCave_terrainAt(state, layer, cell);
+  let top = gameIce_floor(state, layer, cell, exceptId, belowZ);
+  const mover = thingTypes_get(state.things.get(exceptId)?.type ?? 0);
   for (const id of gameState_at(state, layer, cell)) {
-    if (id === exceptId) continue;
-    const other = state.things.get(id);
+    const other = id === exceptId ? undefined : state.things.get(id);
     if (!other) continue;
     const type = thingTypes_get(other.type);
-    if (type.standable && other.vz === 0 && other.z < belowZ) top = Math.max(top, other.z + type.height);
+    if (type.standable && other.vz === 0 && other.z < belowZ && !thingTypes_wades(mover, type)) top = Math.max(top, other.z + type.height);
   }
   return Math.min(top, config_Z_UNITS_PER_LAYER - 1);
 }
 
-/** True when something on the cell blocks entry (a tree, a menhir, another astronaut, a big thing's footprint, cave rock). */
+/** True when something on the cell blocks entry (a tree, another astronaut, a big thing's footprint, cave rock), but not what `exceptId`, the one entering, wades through. */
 export function gameState_blocked(state: GameState, layer: number, cell: number, exceptId: number): boolean {
   if (gameCave_rock(state, layer, cell)) return true;
+  const mover = thingTypes_get(state.things.get(exceptId)?.type ?? 0);
   for (const id of gameState_at(state, layer, cell)) {
-    if (id === exceptId) continue;
-    const other = state.things.get(id);
-    if (other && !thingTypes_get(other.type).standable) return true;
+    const other = id === exceptId ? undefined : state.things.get(id);
+    if (other && !thingTypes_get(other.type).standable && !thingTypes_wades(mover, thingTypes_get(other.type))) return true;
   }
   return false;
 }

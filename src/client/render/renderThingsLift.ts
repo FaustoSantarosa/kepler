@@ -14,6 +14,8 @@ export const renderThingsLift_LAND_SECONDS = 3;
 /** Landing: seconds the ship takes to turn upright; its move takes 3 × distance / speed (the speed it flew), within these. */
 const LAND_TURN = 1.5;
 const LAND_MOVE_MIN = 0.15;
+/** Scratch: the object's own turn, glided toward. */
+const TARGET = new THREE.Quaternion();
 
 /**
  * The drawn pose the ship glides from (planet frame), the seconds since, whether it is landing (else taking off) and the
@@ -75,12 +77,14 @@ export function renderThingsLift_step(lift: RenderThingsLift, object: THREE.Obje
     const distance = lift.position.distanceTo(object.position);
     lift.moveSeconds = Math.min(renderThingsLift_LAND_SECONDS, Math.max(LAND_MOVE_MIN, lift.speed > 0 ? (3 * distance) / lift.speed : LAND_TURN));
   }
+  if (lift.land) object.userData.rest = { position: object.position.clone(), quaternion: object.quaternion.clone() }; // where it will stand (renderCameraLand)
   lift.time += dt;
   if (!lift.land) {
     const u = Math.min(1, lift.time / renderThingsLift_SECONDS);
     const s = u * u * u * (u * (u * 6 - 15) + 10);
     object.position.lerpVectors(lift.position, object.position, s);
-    object.quaternion.slerpQuaternions(lift.quaternion, object.quaternion, s);
+    // slerpQuaternions copies its first argument into the object's own first: the target must be a copy.
+    object.quaternion.slerpQuaternions(lift.quaternion, TARGET.copy(object.quaternion), s);
     return u >= 1;
   }
   const move = Math.min(1, lift.time / lift.moveSeconds);
@@ -90,7 +94,7 @@ export function renderThingsLift_step(lift: RenderThingsLift, object: THREE.Obje
   const s = 1 - (1 - move) ** 3;
   const height = lift.position.length() + (object.position.length() - lift.position.length()) * s;
   object.position.lerpVectors(lift.position.clone().normalize(), object.position.clone().normalize(), s).setLength(height);
-  object.quaternion.slerpQuaternions(lift.quaternion, object.quaternion, 1 - (1 - turn) ** 3);
+  object.quaternion.slerpQuaternions(lift.quaternion, TARGET.copy(object.quaternion), 1 - (1 - turn) ** 3);
   const done = move >= 1 && turn >= 1;
   object.userData.landing = !done; // read by the camera (renderCameraLand)
   return done;

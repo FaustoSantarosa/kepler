@@ -5,10 +5,11 @@
 // - Disconnecting in the waiting room keeps your seat for config_OFFLINE_GRACE_MS so a page refresh rejoins you.
 // - If the host is not online, the earliest online member becomes host. A returning host is not host again.
 // - Nobody new can join while flying; known members can always rejoin with their token.
-// - A loaded game (time machine) has pre-made named seats; each seat's token is its link. Only seats can join.
-import { randomUUID } from 'node:crypto';
-import { config_CREW_NAME_MAX_LENGTH, config_MAX_PLAYERS_PER_ROOM, config_OFFLINE_GRACE_MS, config_ROOM_ID_LENGTH } from '../shared/config';
-import type { ProtocolPhase, ProtocolRoomState } from '../shared/protocol';
+// - A loaded game (time machine) has pre-made named seats; each seat's token is its link. Only seats can join. A seat
+//   left empty is free again, never removed: seat i is player i of the save.
+import { randomInt, randomUUID } from 'node:crypto';
+import { config_CREW_NAME_MAX_LENGTH, config_MAX_PLAYERS_PER_ROOM, config_NICKNAME_MAX_LENGTH, config_OFFLINE_GRACE_MS, config_ROOM_ID_LENGTH, config_START_PARAMS_MAX_LENGTH } from '../shared/config';
+import type { ProtocolPhase, ProtocolRoomState, ProtocolSeatToken } from '../shared/protocol';
 
 export interface LobbyRoomsMember {
   id: string;
@@ -28,8 +29,14 @@ export interface LobbyRoomsRoom {
   hostId: string;
   members: LobbyRoomsMember[];
   crewName: string;
+  robotName: string;
   difficulty: number;
   loaded: boolean;
+  /** Start parameters for the next flight, and how the running one started. The server only keeps them. */
+  params: string;
+  start: string;
+  /** World seed of the next flight, unless its parameters name one: drawn here, or chosen by the host. */
+  nextSeed: number;
 }
 
 export type LobbyRoomsJoinResult = { ok: true; room: LobbyRoomsRoom; member: LobbyRoomsMember } | { ok: false; reason: string };
@@ -48,17 +55,33 @@ export function lobbyRooms_create(hostName: string, seats: string[] = [], mySeat
     members[i].reserved = true;
   }
   const member = members[index];
-  const room: LobbyRoomsRoom = { id: lobbyRooms_newRoomId(), phase: 'waiting', hostId: member.id, members, crewName: '', difficulty: 1, loaded };
+  const room: LobbyRoomsRoom = { id: lobbyRooms_newRoomId(), phase: 'waiting', hostId: member.id, members, crewName: '', robotName: '', difficulty: 1, loaded, params: '', start: '', nextSeed: lobbyRooms_newSeed() };
   roomsById.set(room.id, room);
   return { room, member };
 }
 
-/** The host names the crew and picks the difficulty (waiting room only). */
-export function lobbyRooms_setCrew(room: LobbyRoomsRoom, byId: string, crewName: unknown, difficulty: unknown): boolean {
+/** The host names the crew and its robot and picks the difficulty (waiting room only). */
+export function lobbyRooms_setCrew(room: LobbyRoomsRoom, byId: string, crewName: unknown, difficulty: unknown, robotName: unknown): boolean {
   if (room.hostId !== byId || room.phase !== 'waiting') return false;
   room.crewName = typeof crewName === 'string' ? crewName.trim().slice(0, config_CREW_NAME_MAX_LENGTH) : '';
+  room.robotName = typeof robotName === 'string' ? robotName.trim().slice(0, config_NICKNAME_MAX_LENGTH) : '';
   const level = Math.floor(Number(difficulty));
-  room.difficulty = Number.isFinite(level) ? Math.min(9, Math.max(1, level)) : 1;
+  room.difficulty = Number.isFinite(level) ? Math.min(9, Math.max(0, level)) : 1; // 0 = test
+  return true;
+}
+
+/** The host's start parameters (waiting room only: a running flight never changes). They stay if the host changes. */
+export function lobbyRooms_setParams(room: LobbyRoomsRoom, byId: string, params: unknown): boolean {
+  if (room.hostId !== byId || room.phase !== 'waiting') return false;
+  room.params = lobbyRooms_cleanParams(params);
+  return true;
+}
+
+/** The host chooses the next flight's world (waiting room only; a saved game has its own). */
+export function lobbyRooms_setSeed(room: LobbyRoomsRoom, byId: string, seed: unknown): boolean {
+  if (room.hostId !== byId || room.phase !== 'waiting' || room.loaded) return false;
+  if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) return false;
+  room.nextSeed = seed;
   return true;
 }
 
@@ -121,16 +144,19 @@ export function lobbyRooms_makeHost(room: LobbyRoomsRoom, byId: string, targetId
   return true;
 }
 
-export function lobbyRooms_takeOff(room: LobbyRoomsRoom, byId: string): boolean {
+export function lobbyRooms_takeOff(room: LobbyRoomsRoom, byId: string, start: unknown): boolean {
   if (room.hostId !== byId || room.phase !== 'waiting') return false;
-  if (room.members.some((m) => m.name === null)) return false;
+  if (room.members.some((m) => m.name === null) || !room.robotName) return false;
   room.phase = 'flying';
+  room.start = lobbyRooms_cleanParams(start);
   return true;
 }
 
 export function lobbyRooms_endFlight(room: LobbyRoomsRoom, byId: string, now: number): boolean {
   if (room.hostId !== byId || room.phase !== 'flying') return false;
   room.phase = 'waiting';
+  room.start = '';
+  room.nextSeed = lobbyRooms_newSeed(); // another flight, another world
   for (const member of room.members) if (!member.online) member.offlineSince = now; // grace starts now
   return true;
 }
@@ -143,9 +169,9 @@ export function lobbyRooms_sweep(now: number): LobbyRoomsRoom[] {
       roomsById.delete(room.id);
       continue;
     }
-    if (room.phase === 'waiting' && room.members.some((m) => lobbyRooms_isExpired(m, now))) {
-      room.members = room.members.filter((m) => !lobbyRooms_isExpired(m, now));
-      lobbyRooms_fixHost(room);
+    const expired = room.phase === 'waiting' ? room.members.filter((m) => lobbyRooms_isExpired(m, now)) : [];
+    if (expired.length > 0) {
+      for (const member of expired) lobbyRooms_remove(room, member.id);
       changed.push(room);
     }
   }
@@ -157,11 +183,24 @@ export function lobbyRooms_toProtocol(room: LobbyRoomsRoom): ProtocolRoomState {
     roomId: room.id,
     phase: room.phase,
     hostId: room.hostId,
-    members: room.members.map((m) => ({ id: m.id, name: m.name, online: m.online })),
+    members: room.members.map((m) => ({ id: m.id, name: m.name, online: m.online, free: m.reserved })),
     crewName: room.crewName,
+    robotName: room.robotName,
     difficulty: room.difficulty,
     loaded: room.loaded,
+    params: room.params,
+    nextSeed: room.nextSeed,
+    start: room.start,
   };
+}
+
+/** The links of a saved game's free seats, for its host. */
+export function lobbyRooms_seatTokens(room: LobbyRoomsRoom): ProtocolSeatToken[] {
+  return room.members.filter((m) => m.reserved).map((m) => ({ memberId: m.id, token: m.rejoinToken }));
+}
+
+function lobbyRooms_cleanParams(value: unknown): string {
+  return typeof value === 'string' ? value.slice(0, config_START_PARAMS_MAX_LENGTH) : '';
 }
 
 function lobbyRooms_isExpired(member: LobbyRoomsMember, now: number): boolean {
@@ -169,8 +208,15 @@ function lobbyRooms_isExpired(member: LobbyRoomsMember, now: number): boolean {
 }
 
 function lobbyRooms_remove(room: LobbyRoomsRoom, memberId: string): void {
-  room.members = room.members.filter((m) => m.id !== memberId);
-  if (room.members.length === 0) roomsById.delete(room.id);
+  const member = room.members.find((m) => m.id === memberId);
+  if (room.loaded && member) {
+    member.online = false;
+    member.offlineSince = null;
+    member.reserved = true;
+  } else {
+    room.members = room.members.filter((m) => m.id !== memberId);
+  }
+  if (room.members.every((m) => m.reserved)) roomsById.delete(room.id);
   else lobbyRooms_fixHost(room);
 }
 
@@ -184,6 +230,11 @@ function lobbyRooms_fixHost(room: LobbyRoomsRoom): void {
 
 function lobbyRooms_newMember(name: string | null): LobbyRoomsMember {
   return { id: randomUUID().slice(0, 8), rejoinToken: randomUUID(), name, online: true, offlineSince: null, reserved: false };
+}
+
+/** 31 bits, like the game's own (gameRandom_newSeed). */
+function lobbyRooms_newSeed(): number {
+  return randomInt(0x7fffffff);
 }
 
 function lobbyRooms_newRoomId(): string {

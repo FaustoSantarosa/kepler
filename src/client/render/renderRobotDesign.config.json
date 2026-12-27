@@ -1,0 +1,199 @@
+{
+  "unit": 0.3,
+  "clearance": 0.05,
+  "lights": {
+    "edge": 0.03,
+    "energy": {
+      "size": [0.4, 0.7],
+      "gapRatio": [0.25, 1]
+    },
+    "computation": {
+      "size": [0.45, 0.6],
+      "gapRatio": [0.25, 1],
+      "enhance": [0, 2],
+      "offset": [0.08, 0.12],
+      "plateHeight": [0.05, 0.3],
+      "cylinderHeight": [0.03, 0.15]
+    }
+  },
+  "design": {
+    "baseAngle": [15, 90],
+    "ringGap": [0, 0]
+  },
+  "join": {
+    "lineAngle": [60, 120],
+    "balance": [0.5, 1],
+    "stackStep": 0.1,
+    "maxStack": 4
+  },
+  "count": {
+    "energy": [1, 3],
+    "computation": [1, 3],
+    "grabbing": [0, 3],
+    "laser": [0, 2],
+    "storage": [0, 2],
+    "wheels": [0, 12],
+    "helix": [0, 12]
+  },
+  "level": {
+    "energy": [3, 6],
+    "computation": [1, 3],
+    "wheels": [1, 4],
+    "helix": [1, 4]
+  },
+  "part": {
+    "x": [0.75, 1.5],
+    "y": [0.75, 1.5],
+    "z": [0.75, 1.5],
+    "sides": [3, 8],
+    "taper": [0, 25],
+    "chamferA": [0, 20],
+    "chamferB": [0, 20]
+  },
+  "storage": {
+    "radiusX": [0.5, 1.5],
+    "radiusY": [0.5, 1.5],
+    "segments": [3, 8],
+    "wall": 0.06,
+    "capacityPerLevel": 2.5
+  },
+  "slowPerWeight": 0.05,
+  "weight": {
+    "energy": 1,
+    "computation": 1,
+    "grabbing": 1,
+    "laser": 1,
+    "sensor": 1,
+    "storage": 1,
+    "wheels": 1,
+    "helix": 1
+  },
+  "lightLine": {
+    "bend": [30, 270]
+  },
+  "joint": {
+    "prisms": [1, 3],
+    "segments": [3, 5],
+    "radius": [0.08, 0.15],
+    "spread": [0.15, 0.35]
+  },
+  "arm": {
+    "extra": [0.02, 0.08],
+    "length": [0.35, 0.7],
+    "radius": [0.05, 0.12],
+    "segments": [3, 8],
+    "taper": [0.5, 2],
+    "elbow": [0.06, 0.16],
+    "lengthVariance": [0.7, 1.3],
+    "radiusVariance": [0.7, 1.3],
+    "segmentVariance": [-2, 2],
+    "taperVariance": [0.7, 1.3],
+    "restShoulder": [0, 30],
+    "restElbow": [45, 100]
+  },
+  "grabber": {
+    "wrist": [0.06, 0.14],
+    "fingers": [2, 5],
+    "segments": [3, 6],
+    "radius": [0.02, 0.045],
+    "wristTaper": [0.6, 1.4],
+    "tipTaper": [0.2, 1],
+    "length": [0.15, 0.35],
+    "tilt": [10, 40],
+    "ring": [25, 60],
+    "open": 25,
+    "close": 30
+  },
+  "laser": {
+    "sides": [3, 8],
+    "base": {
+      "x": [0.12, 0.28],
+      "y": [0.12, 0.28],
+      "z": [0.08, 0.25]
+    },
+    "lens": {
+      "x": [0.06, 0.2],
+      "y": [0.06, 0.2],
+      "z": [0.05, 0.18]
+    },
+    "halo": 2
+  },
+  "solder": {
+    "length": 0.08,
+    "margin": 0.02
+  },
+  "growth": {
+    "length": 0.2,
+    "sideAngle": 90
+  },
+  "endRange": 0.75,
+  "sensor": {
+    "reach": [0.35, 0.7],
+    "count": [3, 36],
+    "height": [0.5, 1.4],
+    "gap": [0.05, 0.25],
+    "sides": [3, 8],
+    "lean": [10, 35],
+    "distance": [0, 0.1],
+    "spin": [0.1, 0.5],
+    "plate": 0.05
+  },
+  "locomotion": {
+    "wheels": {
+      "distance": [0, 0.1],
+      "reach": [0.45, 2],
+      "plates": [1, 2],
+      "depth": [0.25, 0.6],
+      "blades": [0, 5],
+      "bladeTilt": [0, 90],
+      "bladeTaper": [0.05, 1.5],
+      "center": {
+        "1": [0.55, 0.85],
+        "2": [0.45, 0.75],
+        "3": [0.35, 0.65],
+        "4": [0.25, 0.45],
+        "5": [0.2, 0.3]
+      },
+      "jointMax": 1,
+      "speedPerLevel": 0.5,
+      "speedPerRadius": 0.5
+    },
+    "helix": {
+      "distance": [0, 0.1],
+      "reach": [0.45, 2],
+      "depth": [0.25, 0.6],
+      "blades": [2, 5],
+      "bladeTilt": [20, 45],
+      "bladeTaper": [0.05, 1.5],
+      "center": {
+        "2": [0.12, 0.3],
+        "3": [0.1, 0.26],
+        "4": [0.08, 0.22],
+        "5": [0.05, 0.15]
+      },
+      "jointMax": 0.5,
+      "speedPerBlade": 2,
+      "maxTilt": 45,
+      "fullSpeed": 2,
+      "hoverSpin": 1,
+      "spinPerSpeed": 0.5
+    }
+  },
+  "materials": {
+    "1": {
+      "hue": [0, 359],
+      "sat": [5, 45],
+      "light": [55, 85]
+    },
+    "2": {
+      "hue": [0, 359],
+      "sat": [5, 45],
+      "light": [35, 65]
+    },
+    "3": {
+      "hue": [200, 230],
+      "sat": [3, 15],
+      "light": [22, 40]
+    }
+  }
+}

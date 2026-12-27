@@ -1,0 +1,12 @@
+{
+  "lightNight": 0.18,
+  "lightNightAlpha": 0.3,
+  "lightSkyTint": 0.3,
+  "boltLight": 2.2,
+  "boltReach": 2.6,
+  "boltFlash": 0.3,
+  "lampLight": 3,
+  "lampReach": 7,
+  "glint": 0.8,
+  "sparkle": 1.2
+}

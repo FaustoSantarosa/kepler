@@ -85,8 +85,8 @@ function renderMotion_length(gap: number): number {
   return gap > MAX_GAP ? DEFAULT_GLIDE : Math.max(MIN_GLIDE, gap);
 }
 
-/** A new target position: glide there from where the glide is now. `pace`: seconds this hop lasts (0 = not known). */
-export function renderMotion_moveTo(motion: RenderMotion, position: THREE.Vector3, now: number, pace = 0): void {
+/** A new target position: glide there from where the glide is now. `pace`: seconds this hop lasts (0 = not known); `steady`: so does going up or down without a hop (flyers that land). */
+export function renderMotion_moveTo(motion: RenderMotion, position: THREE.Vector3, now: number, pace = 0, steady = false): void {
   motion.target.copy(position);
   if (motion.plain) push.copy(position);
   else push.copy(position).normalize();
@@ -102,15 +102,15 @@ export function renderMotion_moveTo(motion: RenderMotion, position: THREE.Vector
   motion.heightFrom = THREE.MathUtils.lerp(motion.heightFrom, motion.heightTo, renderMotion_progress(now, motion.heightStart, motion.heightLength));
   motion.heightTo = height;
   // Up or down a slope as long as the hop; in the air every tick brings a new height.
-  motion.heightLength = hops ? motion.length : renderMotion_length(now - motion.heightChanged);
+  motion.heightLength = hops ? motion.length : steady && pace > 0 ? pace : renderMotion_length(now - motion.heightChanged);
   motion.heightStart = motion.heightChanged = now;
 }
 
-/** A new target rotation: turn there at a steady rate from the current rotation. */
-export function renderMotion_turnTo(motion: RenderMotion, quaternion: THREE.Quaternion, now: number): void {
+/** A new target rotation: turn there at a steady rate from the current rotation. `pace`: seconds it lasts (0 = not known). */
+export function renderMotion_turnTo(motion: RenderMotion, quaternion: THREE.Quaternion, now: number, pace = 0): void {
   motion.turnFrom.slerpQuaternions(motion.turnFrom, motion.turnTo, renderMotion_progress(now, motion.turnStart, motion.turnLength));
   motion.turnTo.copy(quaternion);
-  motion.turnLength = motion.changed === now ? motion.length : renderMotion_length(now - motion.turned); // a hop also tilts it: as long as the hop
+  motion.turnLength = motion.changed === now ? motion.length : pace > 0 ? Math.max(MIN_GLIDE, pace) : renderMotion_length(now - motion.turned); // a hop also tilts it: as long as the hop
   motion.turnStart = motion.turned = now;
 }
 

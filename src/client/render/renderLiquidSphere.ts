@@ -1,11 +1,35 @@
 // @file The liquid shader's parts for a whole planet's sea (renderLiquidShader with SPHERE): the vertex main (tide, waves
 // over the sphere, planet-frame varyings) and the fragment's chart blend. Spliced into renderLiquidShader.
 
+/**
+ * GLSL: how far up the ice's sheet (renderIce) stands at a point `degrees` under freezing: 1 = frozen, at the height it is walked on; 0 = open sea,
+ * the sheet out of sight under the water. Between a frozen cell and an open one the ice slopes into the sea; freezing, it rises.
+ */
+export const renderLiquidSphere_ICE_RISE = /* glsl */ `float ice_rise(float degrees) { return smoothstep(-1.0, 0.2, degrees); }`;
+
+/** GLSL: the fragment's part of the ice (nothing without ICE): no sea under it, from a little in from its bank. */
+export const renderLiquidSphere_ICE_GLSL = /* glsl */ `#ifdef ICE
+varying float vIceRise;
+#endif
+
+`;
+export const renderLiquidSphere_ICE_MAIN = /* glsl */ `#ifdef ICE
+  if (vIceRise > 0.98) discard;
+#endif
+`;
+
 /** GLSL: the SPHERE vertex main (uses the vertex shader's uniforms, `aDepth` and varyings). */
 export const renderLiquidSphere_VERTEX_MAIN = /* glsl */ `
 // Depth × this for color, foam and calm (the shore stays where the water meets the ground): planets' seas are a few
 // z units deep, the presets are tuned for the lab's basin.
 uniform float uDepthScale;
+#ifdef ICE
+// Degrees under freezing (renderIce): the sea lies calm toward its ice.
+attribute vec2 aIce;
+uniform float uIceSeason;
+varying float vIceRise;
+${renderLiquidSphere_ICE_RISE}
+#endif
 // One wave running over the sphere: a plane wave through the planet along a 3D heading; height and slope only.
 void liquid_sphereWave(vec3 dir, float len, float amp, vec3 p, inout float height, inout vec3 slope) {
   float k = 6.2831853 / max(len, 0.05);
@@ -28,6 +52,11 @@ void main() {
   tide *= uTideResponse;
   float depth = (aDepth + tide) * uDepthScale;
   float h = uWaveHeight * (uShoreCalm > 0.0 ? smoothstep(0.0, uShoreCalm, depth) : 1.0);
+#ifdef ICE
+  float ice = aIce.x - aIce.y * uIceSeason;
+  vIceRise = ice_rise(ice);
+  h *= 1.0 - smoothstep(-6.0, 0.0, ice);
+#endif
   float a = uWaveDirection;
   float height = 0.0;
   vec3 slope = vec3(0.0);

@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import config from './renderLiquid.config.json';
 import { renderHalo_uniforms } from './renderHalo';
+import { renderLiquidPlain_uniforms } from './renderLiquidPlain';
 import { renderLiquidShader_FRAGMENT, renderLiquidShader_VERTEX } from './renderLiquidShader';
 import { renderSkyDome_uniforms } from './renderSkyDome';
 
@@ -95,7 +96,7 @@ export function renderLiquid_material(look: RenderLiquidLook): THREE.ShaderMater
     fragmentShader: renderLiquidShader_FRAGMENT,
     // The sky's and halo's uniforms are shared objects: one renderSkyDome_update or renderHalo_setLook reaches every liquid.
     // uTideResponse is each liquid's own: how strongly it answers the shared tide (1 = fully; lava little).
-    uniforms: { ...renderSkyDome_uniforms, ...renderHalo_uniforms, ...tide, uTideResponse: { value: 1 }, uTime: time },
+    uniforms: { ...renderSkyDome_uniforms, ...renderHalo_uniforms, ...renderLiquidPlain_uniforms, ...tide, uTideResponse: { value: 1 }, uTime: time },
     transparent: true,
   });
   renderLiquid_setLook(material, look);

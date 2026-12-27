@@ -22,8 +22,6 @@ interface RenderCaveRoomWorld {
 }
 
 let world: RenderCaveRoomWorld | null = null;
-/** How far out the camera may stand now (0..1 of the way from the astronaut): in at once, out slowly. */
-let reach = 1;
 const probe = new THREE.Vector3();
 const local = new THREE.Vector3();
 const sideways = new THREE.Vector3();
@@ -32,7 +30,6 @@ const inverse = new THREE.Matrix3();
 /** A new planet. */
 export function renderCaveRoom_setWorld(input: RenderTerrainInput): void {
   world = null;
-  reach = 1;
   const cave = input.cave;
   if (!cave) return;
   const n = cave.kind.length;
@@ -78,31 +75,19 @@ function renderCaveRoom_open(point: THREE.Vector3, margin: number): boolean {
   return false;
 }
 
-/**
- * Pulls the camera's spot in along the line from the astronaut's `head` until it stands clear of the rock (scene
- * space; `frame` = the planet's frame). Eases back out at `outRate` (per s).
- */
-export function renderCaveRoom_keep(head: THREE.Vector3, spot: THREE.Vector3, frame: THREE.Object3D, outRate: number, dt: number): void {
-  if (!world) return;
+/** Share (0..1) of the way from the astronaut's `head` to the camera's `spot` that stands clear of the rock (scene space; `frame` = the planet's frame). */
+export function renderCaveRoom_free(head: THREE.Vector3, spot: THREE.Vector3, frame: THREE.Object3D): number {
   const length = head.distanceTo(spot);
-  if (length < STEP) return;
+  if (!world || length < STEP) return 1;
   sideways.subVectors(spot, head).cross(head).setLength(SIDE);
   let free = 0;
   for (let d = STEP; d < length + STEP; d += STEP) {
     const at = Math.min(1, d / length);
-    let clear = true;
     for (const side of [0, 1, -1]) {
       probe.lerpVectors(head, spot, at).addScaledVector(sideways, side);
-      if (!renderCaveRoom_open(frame.worldToLocal(probe), side === 0 ? MARGIN : 0)) clear = false;
+      if (!renderCaveRoom_open(frame.worldToLocal(probe), side === 0 ? MARGIN : 0)) return free;
     }
-    if (!clear) break;
     free = at;
   }
-  reach = free < reach ? free : reach + (free - reach) * (1 - Math.exp(-outRate * dt));
-  spot.lerpVectors(head, spot, reach);
-}
-
-/** Out of the caves: the next one starts with the camera all the way out. */
-export function renderCaveRoom_leave(): void {
-  reach = 1;
+  return free;
 }

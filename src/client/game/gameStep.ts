@@ -8,12 +8,17 @@ import { gameControls_apply } from './gameControls';
 import { gameEvents_KIND } from './gameEvents';
 import { gameMove_fall, gameMove_hop, gameMove_walk } from './gameMove';
 import { gamePush_collide, gamePush_tick } from './gamePush';
+import { gameDome_control, gameDome_is } from './gameDome';
+import { gameOxygen_tick } from './gameOxygen';
+import { gameFlare_tick } from './gameFlare';
+import { gameFruit_tick } from './gameFruit';
 import { gameHands_hit } from './gameHands';
 import { hexGrid_closestSlot } from './hexGrid';
 import { thingTypes_get } from './thingTypes';
 import { gameRules_damage, gameRules_tryFusion } from './gameRules';
 import { gameState_SLOT, gameState_at, gameState_blocked, gameState_event, gameState_groundAt } from './gameState';
 import { gameShip_control, gameShip_tick } from './gameShip';
+import { gameShipDoor_started, gameShipDoor_tick } from './gameShipDoor';
 import { gameRobot_tick } from './gameRobot';
 import { lifeBrain_hovers, lifeBrain_tick } from './lifeBrain';
 import { lifeCrew_tick } from './lifeCrew';
@@ -21,10 +26,16 @@ import { lifeHumans_tick } from './lifeHumans';
 import { lifePack_tick } from './lifePack';
 import { lifeRobots_tick } from './lifeRobots';
 import { lifeSleep_tick } from './lifeSleep';
+import { gameNature_tick } from './gameNature';
 import { gameStory_tick } from './gameStory';
+import { gameWeather_tick } from './gameWeather';
+import { gameTalk_control } from './gameTalk';
+import { gameSuitBroken_held } from './gameSuitBroken';
 import { gameSurvival_tick } from './gameSurvival';
 import { gameLiquid_burn } from './gameLiquid';
+import { gameMusic_count, gameMusic_tick } from './gameMusic';
 import { gameInfinite_tick } from './gameInfinite';
+import { gameIntro_tick } from './gameIntro';
 import { gamePause_tick } from './gamePause';
 import { gamePlanets_enter, gamePlanets_simulated } from './gamePlanets';
 
@@ -32,10 +43,17 @@ import { gamePlanets_enter, gamePlanets_simulated } from './gamePlanets';
 const FALL_HURT_SPEED = 22;
 
 export function gameStep_tick(state: GameState): void {
+  const from = state.events.length;
+  gameStep_run(state);
+  gameMusic_tick(state, from); // also while paused or over: the radio plays on
+}
+
+function gameStep_run(state: GameState): void {
   state.header.tick++;
   if (state.header.gameOver) return; // frozen: the end stays on screen
-  if (gamePause_tick(state)) return;
+  if (gamePause_tick(state) || gameIntro_tick(state)) return;
   state.header.activeTicks++;
+  gameMusic_count(state);
 
   const planets = gamePlanets_simulated(state);
   for (const body of planets) {
@@ -44,11 +62,13 @@ export function gameStep_tick(state: GameState): void {
     gameStep_players(state);
   }
   for (const player of state.players.values()) player.prevKeys = player.keys;
+  gameShipDoor_tick(state);
   gameShip_tick(state); // may land the ship on another planet: that one is simulated from now on
   for (const body of gamePlanets_simulated(state)) {
     gamePlanets_enter(state, body);
     gameStep_planet(state);
   }
+  gameNature_tick(state);
   gameStory_tick(state);
   gameInfinite_tick(state); // test flag ?infinite
 }
@@ -60,15 +80,19 @@ function gameStep_players(state: GameState): void {
     if (!thing || thing.body !== state.here) continue;
     const ship = thing && thing.holder !== 0 ? state.things.get(thing.holder) : undefined;
     if (thing && ship && thing.health > 0 && thing.slot === gameState_SLOT.aboard) {
-      gameShip_control(state, player, thing, ship);
+      if (gameDome_is(ship)) gameDome_control(state, player, thing, ship);
+      else gameShip_control(state, player, thing, ship);
     } else if (thing && thing.health > 0) {
       const suit = state.suits.get(thing.id);
-      const canAct = (!suit || suit.immobile === 0) && !thing.asleep;
-      gameControls_apply(state, player, thing, canAct);
+      const talking = !!suit && gameTalk_control(state, player, thing, suit); // it stands still, its keys are the conversation's
+      const canAct = !talking && (!suit || (suit.immobile === 0 && suit.passage === 0)) && !thing.asleep && thing.exchange === 0;
+      if (suit && canAct) gameShipDoor_started(suit, player.keys);
+      const held = gameSuitBroken_held(state, thing); // a robot mends its suit
+      gameControls_apply(state, player, thing, canAct, held);
       const exitTop = suit && canAct ? gameCaveExit_top(state, thing, suit) : null;
-      // Turn only (Q/E): ducked, or rising out of a cave and still below the ground round the hole (a hop would land on the rim).
-      gameMove_walk(state, thing, player.keys, canAct, suit, !!suit && (suit.ducking !== 0 || (exitTop !== null && thing.z < exitTop)));
-      if (exitTop !== null) gameCaveExit_push(state, thing, player.keys, exitTop);
+      // Turn only (Q/E): held still, ducked, or rising out of a cave and still below the ground round the hole (a hop would land on the rim).
+      gameMove_walk(state, thing, player.keys, canAct, suit, !!suit && (held || suit.ducking !== 0 || (exitTop !== null && thing.z < exitTop)));
+      if (suit && exitTop !== null) gameCaveExit_push(state, thing, suit, player.keys, exitTop);
     }
   }
 }
@@ -76,6 +100,7 @@ function gameStep_players(state: GameState): void {
 /** Everything else on the entered planet: life, other humans, the robot, thrown and falling things, survival. */
 function gameStep_planet(state: GameState): void {
   const gravity = state.header.tick % state.planet.gravityEvery === 0 ? state.planet.gravity : 0;
+  gameOxygen_tick(state);
   lifeBrain_tick(state);
   lifeHumans_tick(state);
   lifeCrew_tick(state);
@@ -98,7 +123,10 @@ function gameStep_planet(state: GameState): void {
   }
 
   gameLiquid_burn(state);
+  gameWeather_tick(state);
   gameSurvival_tick(state);
+  gameFlare_tick(state);
+  gameFruit_tick(state);
 }
 
 /** A thrown thing moves one cell a tick along its facing; hitting something stops it and hurts what it hit. */

@@ -5,7 +5,7 @@
 //                     give distortion, a broken one gives silence; interference jitters it.
 // Either helmet off -> no radio between them: plain voice, heard only nearby (full within 3 cells, silent at 10).
 // No flight (waiting room) or an astronaut missing from the state -> plain voice, full volume.
-// Interference comes from the planet (its core, 0-3) plus a storm (+1), scaled to 0..1; none in open space.
+// Interference comes from the planet (its core, 0-3) plus a weather storm or blizzard near a crew member (+1, gameWeather), scaled to 0..1; none in open space.
 // Plain voice never crosses a ship hull or reaches another planet (parked astronauts).
 import type { GameState, GameStateThing } from '../game/gameState';
 import { gameShip_isAboard } from '../game/gameShip';
@@ -55,9 +55,7 @@ function appVoiceMix_health(state: GameState, astronaut: GameStateThing, shift: 
 }
 
 function appVoiceMix_nearVolume(state: GameState, a: GameStateThing, b: GameStateThing): number {
-  const aboardA = gameShip_isAboard(state, a);
-  const aboardB = gameShip_isAboard(state, b);
-  if (aboardA || aboardB) return aboardA && aboardB ? 1 : 0;
+  if (a.holder !== 0 || b.holder !== 0) return a.holder === b.holder ? 1 : 0; // in a ship: heard only in the same one
   if (a.body !== b.body || a.layer !== b.layer) return 0;
   const cells = appVoiceMix_cellsApart(state, a.cell, b.cell);
   if (cells <= appVoiceMix_NEAR_CELLS) return 1;

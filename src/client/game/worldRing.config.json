@@ -1,0 +1,12 @@
+{
+  "chance": 20,
+  "clear": [15, 40],
+  "skipUnder": 20,
+  "thickness": [10, 40],
+  "inner": [110, 150],
+  "outer": [160, 250],
+  "last": [50, 400],
+  "polygonChance": 25,
+  "polygonSides": [6, 9],
+  "lockedTwilightChance": 50
+}

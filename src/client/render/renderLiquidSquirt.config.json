@@ -1,0 +1,16 @@
+{
+  "radius": 0.035,
+  "speedLeast": 1.3,
+  "speedMost": 4.4,
+  "gravity": 5,
+  "rate": 40,
+  "spread": 0.05,
+  "breakSeconds": 0.7,
+  "pinch": 0.9,
+  "lump": 9,
+  "splash": 0.6,
+  "splashSpeed": 1,
+  "puddle": 0.26,
+  "puddleSeconds": 5,
+  "miniature": 0.7
+}

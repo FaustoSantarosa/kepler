@@ -1,17 +1,21 @@
-// @file The ship's robot: asks for materials and a battery, repairs the ship step by step, then offers to craft.
+// @file The ship's robot as the crew's helper: where it starts, what it takes from players, what it says; and for every robot, what of its ship is broken and what repairing it takes.
 //
-// LIFE.md §8. Players give it things by tapping a hand key with the thing held while facing the robot (gameHands_tap).
-// Given things go into its storage. Charge = batteries given (each battery is used up for gameRobot_TUNING.repairsPerBattery
-// repairs). Each step mends 1 chassis health; with the chassis whole, each step fixes one broken ship device
-// (gameShipDevices, in HUD order). Once the ship is whole it crafts from what it holds, using the same recipes as players (gameRecipes).
+// LIFE.md §8, §17. Its load goes to its ship first (the crew's, or its own mission's or people's): a broken system
+// (gameShipDevices, in repair order) costs one iron, one copper and one battery level, and takes its laser (gameRobotMend).
 // It speaks through 'say' events (phrase ids in gameRobot_PHRASE; the UI turns them into bubbles in the player's language).
-import type { GameState, GameStateThing } from './gameState';
-import { gameState_SLOT, gameState_event, gameState_heldBy, gameState_remove, gameState_setHolder, gameState_spawn } from './gameState';
+import type { GameComposition } from './gameComposition';
+import { gameComposition_none, gameComposition_of } from './gameComposition';
 import { gameCrew_list } from './gameCrew';
 import { gameEvents_KIND } from './gameEvents';
-import { gameRecipes_CRAFTS } from './gameRecipes';
-import { gameShipDevices_firstBroken, gameShipDevices_repair } from './gameShipDevices';
-import { hexGrid_distance2, hexGrid_ring } from './hexGrid';
+import { gameMaterials_id } from './gameMaterials';
+import { gameRobotCharge_NEW } from './gameRobotCharge';
+import { gameRobotKit_of } from './gameRobotKit';
+import { gameRobotLoad_takes, gameRobotLoad_units } from './gameRobotLoad';
+import { gameShipDevices_firstBroken, gameShipDevices_works } from './gameShipDevices';
+import { gameShipFront_side } from './gameShipFront';
+import type { GameState, GameStateThing } from './gameState';
+import { gameState_SLOT, gameState_event, gameState_setHolder, gameState_spawn } from './gameState';
+import { hexGrid_distance2 } from './hexGrid';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
 /** Phrases (say events, b = phrase, c = a thing type when the phrase names one). Shared by robots and intelligent beings. */
@@ -28,121 +32,94 @@ export const gameRobot_PHRASE = {
   friendly: 10,
   greeting: 11,
   cannotUse: 12,
+  /** What its radiation sensor tells on arrival (lifeRobotsSearch); 13–29 are the ship's and other humans'. */
+  uraniumHere: 30,
+  uraniumNone: 31,
+  /** Mending suits (gameRobotSuit). */
+  repairingSuit: 32,
+  suitRepaired: 33,
 } as const;
 
 export const gameRobot_TUNING = {
-  /** Things the robot repairs the ship with. */
-  materials: ['copper', 'beam', 'wood', 'rock'] as readonly string[],
-  /** Ticks between repair steps, and ship health per step. */
-  repairTicks: 60,
-  repairsPerBattery: 3,
   /** Ticks between things it says while the crew is near; how near (rings). */
   sayTicks: 160,
   hearRings: 4,
-  /** Ticks between crafting attempts once the ship is whole. */
-  craftTicks: 100,
 };
 
-/** One robot next to the ship at the start (ring 3, first free cell in neighbor order). */
+/** One robot next to the ship at the start, at a side of its door: never between the first camera and the door. */
 export function gameRobot_place(state: GameState): void {
   const ship = gameRobot_ship(state, state.here);
   if (!ship) return;
-  const cell = hexGrid_ring(state.grid, ship.cell, 3).find((c) => !hexGrid_ring(state.grid, ship.cell, 2).includes(c)) ?? ship.cell;
-  gameState_spawn(state, thingTypes_id('robot'), cell, { facing: 0, value: 0 });
+  const { cell, facing } = gameShipFront_side(state, ship);
+  gameState_spawn(state, thingTypes_id('robot'), cell, { facing, value: 0, charge: gameRobotCharge_NEW });
 }
 
-/** Whether the robot takes this thing from a player (a material, a battery, or anything while it can craft with it). */
-export function gameRobot_wants(robot: GameStateThing, item: GameStateThing): boolean {
-  if (thingTypes_get(robot.type).key !== 'robot' || robot.health <= 0) return false;
-  const key = thingTypes_get(item.type).key;
-  if (key === 'battery' || gameRobot_TUNING.materials.includes(key)) return true;
-  return gameRecipes_CRAFTS.some((r) => r.tool === key || r.component === key);
+/** Whether the crew's robot takes this from a player over its room: what mends the ship, iron or copper; with no storage, what one is made of too. */
+export function gameRobot_wants(state: GameState, robot: GameStateThing, item: GameStateThing): boolean {
+  if (thingTypes_get(robot.type).key !== 'robot' || robot.health <= 0 || !gameRobotLoad_takes(state, item)) return false;
+  const units = gameComposition_of(state, item);
+  const sulfur = gameRobotKit_of(state, robot).stores.length === 0 ? units[gameMaterials_id('sulfur')] : 0;
+  return units[gameMaterials_id('iron')] + units[gameMaterials_id('copper')] + sulfur > 0;
 }
 
 /** A player hands the robot something (it goes into its storage). */
 export function gameRobot_receive(state: GameState, giver: GameStateThing, robot: GameStateThing, item: GameStateThing): void {
-  if (!gameRobot_wants(robot, item)) {
+  if (!gameRobot_wants(state, robot, item)) {
     gameState_event(state, gameEvents_KIND.say, robot.id, gameRobot_PHRASE.cannotUse, item.type);
     return;
   }
   gameState_setHolder(state, item, robot.id, gameState_SLOT.storage, robot.cell);
+  item.bay = 0;
   item.prevOwner = giver.id;
   gameState_event(state, gameEvents_KIND.give, item.id, giver.id, robot.id);
   gameState_event(state, gameEvents_KIND.say, robot.id, gameRobot_PHRASE.thanks, item.type);
 }
 
+/** This robot's ship (the crew's, or its own group's) on its CB, landed, when there is something to repair. */
+export function gameRobot_broken(state: GameState, robot: GameStateThing): GameStateThing | undefined {
+  const ship = gameRobot_ownShip(state, robot);
+  return ship && gameShipDevices_firstBroken(ship) !== null ? ship : undefined;
+}
+
+/** Materials one repair uses. */
+export function gameRobot_mendCost(): GameComposition {
+  const units = gameComposition_none();
+  units[gameMaterials_id('iron')] = units[gameMaterials_id('copper')] = 1;
+  return units;
+}
+
+/** Whether it has what a repair needs: a laser, battery and the materials. */
+export function gameRobot_canMend(state: GameState, robot: GameStateThing): boolean {
+  if (robot.charge < 1 || gameRobotKit_of(state, robot).laser === 0) return false;
+  const load = gameRobotLoad_units(state, robot);
+  return gameRobot_mendCost().every((n, i) => load[i] >= n);
+}
+
+/** Battery levels it spends on nothing else: one, to repair the reactor that charges it, while its ship's is broken. */
+export function gameRobot_reserve(state: GameState, robot: GameStateThing): number {
+  const ship = gameRobot_ownShip(state, robot);
+  return ship && !gameShipDevices_works(ship, 'reactor') ? 1 : 0;
+}
+
+/** What it says while the crew is near. */
 export function gameRobot_tick(state: GameState): void {
-  const tick = state.header.tick;
+  const { tick } = state.header;
   const robotType = thingTypes_id('robot');
   for (const robot of state.things.values()) {
-    if (robot.type !== robotType || robot.health <= 0 || robot.holder !== 0 || robot.body !== state.here) continue;
-    const ship = gameRobot_ship(state, robot.body);
-    const broken = ship ? ship.health < thingTypes_get(ship.type).maxHealth || gameShipDevices_firstBroken(ship) !== null : false;
-    if (ship && broken && (tick + robot.id) % gameRobot_TUNING.repairTicks === 0) gameRobot_repair(state, robot, ship);
-    if (!broken && (tick + robot.id) % gameRobot_TUNING.craftTicks === 0) gameRobot_craft(state, robot);
-    if ((tick + robot.id) % gameRobot_TUNING.sayTicks === 0 && gameRobot_crewNear(state, robot)) {
-      const stored = gameState_heldBy(state, robot.id);
-      const hasMaterial = stored.some((t) => gameRobot_TUNING.materials.includes(thingTypes_get(t.type).key));
-      const phrase = !broken
-        ? gameRobot_PHRASE.offerCraft
-        : !hasMaterial
-          ? gameRobot_PHRASE.needMaterials
-          : robot.value <= 0 && !stored.some((t) => thingTypes_get(t.type).key === 'battery')
-            ? gameRobot_PHRASE.needBattery
-            : gameRobot_PHRASE.repairing;
-      gameState_event(state, gameEvents_KIND.say, robot.id, phrase, phrase === gameRobot_PHRASE.needMaterials ? thingTypes_id('copper') : 0);
-    }
+    if (robot.type !== robotType || robot.health <= 0 || robot.holder !== 0 || robot.body !== state.here || robot.craft > 0) continue;
+    if ((tick + robot.id) % gameRobot_TUNING.sayTicks !== 0 || robot.search > tick || !gameRobot_crewNear(state, robot)) continue;
+    const ship = gameRobot_broken(state, robot);
+    const phrase = robot.charge === 0 ? gameRobot_PHRASE.needBattery : !ship ? gameRobot_PHRASE.offerCraft : gameRobot_canMend(state, robot) ? gameRobot_PHRASE.repairing : gameRobot_PHRASE.needMaterials;
+    gameState_event(state, gameEvents_KIND.say, robot.id, phrase, 0);
   }
 }
 
-/** One repair step: needs charge (a stored battery is used up for several steps) and one material. */
-function gameRobot_repair(state: GameState, robot: GameStateThing, ship: GameStateThing): void {
-  const stored = gameState_heldBy(state, robot.id);
-  if (robot.value <= 0) {
-    const battery = stored.find((t) => thingTypes_get(t.type).key === 'battery');
-    if (!battery) return;
-    gameState_remove(state, battery.id);
-    gameState_event(state, gameEvents_KIND.removed, battery.id);
-    robot.value = gameRobot_TUNING.repairsPerBattery;
-  }
-  const material = stored.find((t) => gameRobot_TUNING.materials.includes(thingTypes_get(t.type).key));
-  if (!material) return;
-  gameState_remove(state, material.id);
-  gameState_event(state, gameEvents_KIND.removed, material.id);
-  robot.value--;
-  const max = thingTypes_get(ship.type).maxHealth;
-  const device = ship.health >= max ? gameShipDevices_firstBroken(ship) : null;
-  if (device) gameShipDevices_repair(ship, device);
-  else ship.health = Math.min(max, ship.health + 1);
-  const whole = ship.health === max && gameShipDevices_firstBroken(ship) === null;
-  gameState_event(state, gameEvents_KIND.say, robot.id, whole ? gameRobot_PHRASE.shipRepaired : gameRobot_PHRASE.repairing);
-}
-
-/** Crafts the first recipe it can with what it holds (empty-hand recipes are left to players); drops the result next to it. */
-function gameRobot_craft(state: GameState, robot: GameStateThing): void {
-  const stored = gameState_heldBy(state, robot.id);
-  for (const recipe of gameRecipes_CRAFTS) {
-    if (!recipe.tool) continue;
-    const tool = stored.find((t) => gameRobot_keyOf(t) === recipe.tool);
-    const component = stored.find((t) => gameRobot_keyOf(t) === recipe.component && t !== tool);
-    if (!tool || !component) continue;
-    for (const used of [recipe.consumesComponent ? component : null, recipe.consumesTool ? tool : null]) {
-      if (!used) continue;
-      gameState_remove(state, used.id);
-      gameState_event(state, gameEvents_KIND.removed, used.id);
-    }
-    for (const result of recipe.results) {
-      const cell = hexGrid_ring(state.grid, robot.cell, 1).find((c) => c !== robot.cell) ?? robot.cell;
-      gameState_spawn(state, thingTypes_id(result), cell, { prevOwner: robot.id });
-    }
-    gameState_event(state, gameEvents_KIND.craft, thingTypes_id(recipe.results[0]), robot.id);
-    gameState_event(state, gameEvents_KIND.say, robot.id, gameRobot_PHRASE.crafted, thingTypes_id(recipe.results[0]));
-    return;
-  }
-}
-
-function gameRobot_keyOf(thing: GameStateThing): string {
-  return thingTypes_get(thing.type).key;
+/** The landed ship on its CB it takes care of. */
+function gameRobot_ownShip(state: GameState, robot: GameStateThing): GameStateThing | undefined {
+  if (thingTypes_get(robot.type).key === 'robot') return state.header.shipMode === 0 ? gameRobot_ship(state, robot.body) : undefined;
+  const type = thingTypes_id('otherShip');
+  for (const thing of state.things.values()) if (thing.type === type && thing.body === robot.body && thing.species === robot.species) return thing;
+  return undefined;
 }
 
 /** The ship, when it is on this planet (body index + 1). */

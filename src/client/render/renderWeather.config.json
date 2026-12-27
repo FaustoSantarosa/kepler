@@ -1,6 +1,7 @@
 {
   "spread": 1.6,
   "rainGrow": 1.35,
+  "veilGap": 1.3,
   "densityDark": 0.35,
   "rainDark": 0.6,
   "darkCap": 0.82,
@@ -9,6 +10,42 @@
   "dropLength": 0.55,
   "dropWidth": 0.025,
   "dropSpeed": 9,
-  "rainColor": 10469580,
-  "rainOpacity": 0.45
+  "stormDrops": 2.2,
+  "stormDark": 0.15,
+  "rainTilt": 0.8,
+  "snowPerSize": 120,
+  "blizzardFlakes": 2.5,
+  "flakeSize": 0.07,
+  "snowSpeed": 1.6,
+  "snowSway": 0.12,
+  "snowSwayRate": 2.2,
+  "snowTilt": 1.8,
+  "lowNear": 5,
+  "lowDensity": 0.7,
+  "lowCap": 300,
+  "curtainOpacity": 0.9,
+  "curtainColumns": 6,
+  "curtainDots": 5,
+  "lowBudget": 900,
+  "maxDrops": 3000,
+  "maxFlakes": 3000,
+  "wind": {
+    "from": 0.5,
+    "color": 16777215,
+    "opacity": [0.25, 0.65],
+    "streaks": [14, 110],
+    "lowShare": 0.5,
+    "speed": [6, 13],
+    "length": [0.8, 2.2],
+    "width": 0.02,
+    "life": [0.5, 1.1],
+    "reach": 8,
+    "height": [0.15, 3.5]
+  },
+  "falls": {
+    "water": { "rainColor": 10469580, "rainOpacity": 0.45, "snowColor": 15988991, "snowOpacity": 0.9 },
+    "methane": { "rainColor": 14203274, "rainOpacity": 0.5, "snowColor": 15918792, "snowOpacity": 0.85 },
+    "ammonia": { "rainColor": 11587776, "rainOpacity": 0.4, "snowColor": 15136236, "snowOpacity": 0.88 },
+    "carbon": { "rainColor": 13159636, "rainOpacity": 0.3, "snowColor": 16777215, "snowOpacity": 0.97 }
+  }
 }

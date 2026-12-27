@@ -25,7 +25,9 @@ export interface RenderSunLook {
   boil: number;
 }
 
-const LOOK = config as RenderSunLook;
+/** The loaded numbers (the glare lab edits them in place; a sun made after a change shows it). */
+export const renderSun_CONFIG = config as RenderSunLook;
+const LOOK = renderSun_CONFIG;
 const time = { value: 0 };
 /** How white the light is where the ball meets its halo. */
 const DEFINES = { RIM_WHITE: '0.3' };
@@ -119,10 +121,13 @@ void main() {
   gl_FragColor.a = min(glow, 1.0) * uCover;
 }`;
 
+/** One ball for all suns: working it out takes long, and suns are made anew between sky and space. Freed with a sun, it is uploaded again. */
+const ballGeometry = new THREE.IcosahedronGeometry(1, 12);
+
 /** A sun of radius 1 (scale it) with its halo as its child. */
 export function renderSun_create(color: THREE.ColorRepresentation): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const uColor = { value: new THREE.Color(color) };
-  const ball = new THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>(new THREE.IcosahedronGeometry(1, 12), new THREE.ShaderMaterial({
+  const ball = new THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>(ballGeometry, new THREE.ShaderMaterial({
     vertexShader: BALL_VERTEX, fragmentShader: BALL_FRAGMENT, defines: DEFINES,
     uniforms: {
       uColor, uTime: time, uWhite: { value: LOOK.coreWhite }, uGrain: { value: LOOK.grain }, uGrainSize: { value: LOOK.grainSize }, uSpots: { value: LOOK.spots },

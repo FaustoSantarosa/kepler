@@ -4,6 +4,8 @@
 // worldSystem_position). Plain data, no rules.
 import type { GameState } from './gameState';
 import type { WorldSystem } from './worldSystem';
+import type { WorldRing } from './worldRing';
+import { worldRing_of } from './worldRing';
 import { worldSystem_tag } from './worldSystem';
 
 export interface GameViewSkyBody {
@@ -31,6 +33,8 @@ export interface GameViewSkyBody {
   label: string;
   /** Destroyed (exploded): not drawn. */
   gone: boolean;
+  /** Its ring (tenths of a world unit), kept when the body is destroyed. */
+  ring: WorldRing | null;
 }
 
 export interface GameViewSkyOrbits {
@@ -65,6 +69,7 @@ export function gameViewSky_fromSystem(system: WorldSystem, here: number, destro
       isStar: b.kind === 'star',
       label: worldSystem_tag(b),
       gone: !!(destroyed & (1 << b.index)),
+      ring: worldRing_of(system, b.index),
     })),
   };
 }

@@ -1,13 +1,17 @@
 // @file The test readouts drawn over the game each frame: the fps meter (?fps) and the current body's info (?info:
-// caves, tide lock, habitable, with the numbers behind them; live: orbit and spin %, the astronaut's cell). Both read
+// caves, tide lock, habitable, with the numbers behind them; live: orbit and spin %, the astronaut's cell, the stock of a dome nearby). Both read
 // only; the flags decide whether they show.
+import { config_DOME_CAPACITY } from '../../shared/config';
+import { gameDome_is, gameDome_stock } from '../game/gameDome';
+import { gameNatureMood_nearest } from '../game/gameNatureMood';
+import { hexGrid_distance2 } from '../game/hexGrid';
 import type { GameState } from '../game/gameState';
 import { gameState_skyTick } from '../game/gameState';
 import { gameTrig_FINE, gameTrig_STEPS, gameTrig_angleAt, gameTrig_angleAtFine } from '../game/gameTrig';
 import { worldBodyGame_of } from '../game/worldBodyGame';
 import { worldBody_CONFIG } from '../game/worldBody';
 import { worldSystem_tag } from '../game/worldSystem';
-import { renderWorld_scale } from '../render/renderWorld';
+import { renderQuality_label, renderQuality_scale } from '../render/renderQuality';
 import { fpsMeter_frame } from '../ui/fpsMeter';
 import { infoPanel_show } from '../ui/infoPanel';
 import { appFlight_myId, appFlight_state } from './appFlight';
@@ -22,7 +26,7 @@ const LIVE_MS = 250;
 
 /** Each frame: the readouts the page's flags ask for. */
 export function appInfo_frame(time: number, dt: number): void {
-  if (flags.fps) fpsMeter_frame(time, dt, renderWorld_scale());
+  if (flags.fps) fpsMeter_frame(time, dt, renderQuality_scale(), renderQuality_label());
   if (!flags.info) return;
   const state = appFlight_state();
   const key = state ? `${state.header.seed}/${state.planet.bodyIndex}` : '';
@@ -48,7 +52,11 @@ export function appInfo_live(state: GameState): string[] {
   const me = state.players.get(appFlight_myId());
   const thing = me ? state.things.get(me.thingId) : undefined;
   const cell = !thing ? 'none' : `${thing.cell} · layer ${thing.layer}${thing.holder !== 0 ? ` (held by ${thing.holder})` : ''}`;
-  return [`orbit: ${orbit} · spin: ${spin}`, `cell: ${cell}`];
+  const dome = thing && [...state.things.values()].find((t) => gameDome_is(t) && t.body === thing.body && (t.id === thing.holder || hexGrid_distance2(state.grid, t.cell, thing.cell) < 16 * 256));
+  const stock = dome ? gameDome_stock(state, dome) : [];
+  const domeLine = dome ? [`dome: ${stock.map(([material, level]) => `${material} ${level}`).join(', ') || 'empty'} · ${stock.reduce((sum, [, level]) => sum + level, 0)} of ${config_DOME_CAPACITY}`] : [];
+  const animal = thing ? gameNatureMood_nearest(state, thing) : '';
+  return [`orbit: ${orbit} · spin: ${spin}`, `cell: ${cell}`, ...domeLine, ...(animal ? [animal] : [])];
 }
 
 /** An angle as % of a full turn, one decimal ("37.5 %"). */
@@ -79,7 +87,7 @@ export function appInfo_lines(state: GameState): string[] {
     `caves: ${v.caves ? `yes, ${v.holes} holes → ${caveSystems} system${caveSystems === 1 ? '' : 's'}` : 'no'}${v.lavaWorld ? ' · lava world' : ''}${v.need ? ` · rolled to have ${v.need === 'habitable' ? 'a habitable zone' : 'an atmosphere'}` : ''}`,
     `locked: ${body.tideLocked ? `yes, to ${lockedTo}${v.hotSide !== 0 ? ', hot and cold faces' : ''}` : 'no'}`,
     `habitable: ${h.habitable ? 'yes' : 'no'} · gravity ${v.gravityMagnetism} ${h.gravityOk ? 'ok' : `out of ${H.gravity[0]}–${H.gravity[1]}`} · oxygen zones ${h.cells} cells + ${h.caves} caves (${H.temperature[0]}…${H.temperature[1]}°)`,
-    `air: ${v.air ? `${v.air}, height ${v.airHeight} (r10), pressure ${v.pressure}` : 'none'} · ${game.temperature}° mean · swing ±${v.swingDay} day/night, ±${v.swingSeason} seasons at the poles`,
+    `air: ${v.air ? `${v.air}, height ${v.airHeight} (r10), morph ${v.airMorph}, pressure ${v.pressure}` : 'none'} · ${game.temperature}° mean · swing ±${v.swingDay} day/night, ±${game.climate.swingSeason} seasons at the poles`,
     ...game.caves.map((zone, i) => {
       const pocket = game.map.pockets[i];
       const system = game.map.caves[pocket.system];

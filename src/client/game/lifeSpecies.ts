@@ -5,8 +5,10 @@
 // (intelligent species visit other bodies; suits where the air is not like home). Here only the look is rolled, from
 // lifeSpecies.config.json. Species become generated thing types (key "sp:<name>"), appended after the fixed types in
 // species order, so the same seed gives the same type ids.
+import { gameMaterials_LIST } from './gameMaterials';
 import { gameRandom_PURPOSE, gameRandom_range } from './gameRandom';
 import type { StoryTypesRun } from '../story/storyTypes';
+import { lifeNature_species } from './lifeNature';
 import { gameStoryPlan_all, gameStoryPlan_num, gameStoryPlan_text } from './gameStoryPlan';
 import type { ThingTypesDef } from './thingTypes';
 import { thingTypes_WEIGHT_FIXED, thingTypes_defaults, thingTypes_setGenerated } from './thingTypes';
@@ -15,7 +17,7 @@ import type { WorldSystem } from './worldSystem';
 
 export type LifeSpeciesHabitat = 'land' | 'sea' | 'air';
 /** How it multiplies (lifeBirth): tied: spread (roots), seeds; free: split, eggs, live. */
-export type LifeSpeciesReproduction = 'spread' | 'seeds' | 'split' | 'eggs' | 'live';
+export type LifeSpeciesReproduction = 'spread' | 'seeds' | 'fruit' | 'split' | 'eggs' | 'live';
 /** sun = tied life (lives on light); plants = eats plants; meat = eats animals; all = both. */
 export type LifeSpeciesDiet = 'sun' | 'plants' | 'meat' | 'all';
 
@@ -27,6 +29,12 @@ export interface LifeSpeciesDef {
   typeKey: string;
   /** Body index of its home planet. */
   home: number;
+  /** Its number in its home's ecosystem (lifeNature), which then feeds, breeds and moves it (gameNature); missing: a people that came from outside, or a flight without a past. */
+  nature?: number;
+  /** What one of an ecosystem is made of: units of each ingredient (ecoMatter_LIST: the nine materials, then gases and liquids). */
+  units?: readonly number[];
+  /** A people: the societies of the history that are of it (their entities), at home and on the bodies it visits. */
+  societies?: number[];
   /** Rooted (a plant, whatever its level) or free. */
   tied: boolean;
   /** Level 1..3 (LIFE.md §13): remembers; also shares it in packs; also uses tools and speaks. */
@@ -85,10 +93,25 @@ const HABITATS: readonly LifeSpeciesHabitat[] = ['land', 'sea', 'air'];
 const REPRODUCTIONS: readonly LifeSpeciesReproduction[] = ['spread', 'seeds', 'split', 'eggs', 'live'];
 const DIETS: readonly LifeSpeciesDiet[] = ['sun', 'plants', 'meat', 'all'];
 
-/** All species of the run, from its story (same seed → same list). */
-export function lifeSpecies_generate(run: StoryTypesRun, system: WorldSystem): LifeSpeciesDef[] {
+/** Everything alive in the run: the ecosystems' species, native peoples among them, then who came from outside (same seed and past → same list). */
+export function lifeSpecies_all(run: StoryTypesRun, system: WorldSystem): LifeSpeciesDef[] {
+  const nature = [...lifeNature_species(system)];
+  const others: LifeSpeciesDef[] = [];
+  const peoples = gameStoryPlan_all(run, 'species');
+  lifeSpecies_generate(run, system, nature).forEach((people, i) => {
+    // A native people is one of its ecosystem's species: that body and that way of life, and what the history made of it.
+    const at = peoples[i].facts.nature === undefined ? -1 : nature.findIndex((s) => s.home === people.home && s.nature === gameStoryPlan_num(peoples[i], 'nature'));
+    if (at < 0) return void others.push({ ...people, index: nature.length + others.length });
+    const { name, typeKey, intelligence, anger, empathy, crewRelation, visits, suited, assets, outposts, societies } = people;
+    nature[at] = { ...nature[at], name, typeKey, intelligence, anger, empathy, crewRelation, visits, suited, assets, outposts, societies };
+  });
+  return [...nature, ...others];
+}
+
+/** The species of a story, numbered after those of `before`. */
+export function lifeSpecies_generate(run: StoryTypesRun, system: WorldSystem, before: readonly LifeSpeciesDef[] = []): LifeSpeciesDef[] {
   const seed = run.seed;
-  const used = new Set<string>();
+  const used = new Set<string>(before.map((s) => s.name));
   const visits = gameStoryPlan_all(run, 'visit');
   return gameStoryPlan_all(run, 'species').map((entity, index) => {
     let counter = 0;
@@ -105,7 +128,7 @@ export function lifeSpecies_generate(run: StoryTypesRun, system: WorldSystem): L
     const mine = visits.filter((v) => v.parent === entity);
     const outposts = mine.filter((v) => gameStoryPlan_text(v, 'outpost') === 'dome');
     return {
-      index,
+      index: before.length + index,
       name,
       typeKey: `sp:${name}`,
       home,
@@ -128,6 +151,7 @@ export function lifeSpecies_generate(run: StoryTypesRun, system: WorldSystem): L
         shipSeed: lifeSpecies_num('shipSeed'), suitSeed: lifeSpecies_num('suitSeed'), domeSeed: lifeSpecies_num('domeSeed'),
       },
       outposts: outposts.map((v) => gameStoryPlan_num(v.target, 'bodyIndex')),
+      ...(entity.facts.chronicle === undefined ? {} : { societies: [entity, ...mine].map((e) => gameStoryPlan_num(e, 'chronicle')) }),
       look: lifeSpecies_look(tied, intelligence, system.bodies[home]?.hue ?? 0, lifeSpecies_roll),
     };
   });
@@ -165,9 +189,11 @@ export function lifeSpecies_type(species: LifeSpeciesDef): ThingTypesDef {
     heldAction: plant ? 'eat' : 'hit',
     turnSteps: 12,
     floats: false, // sea life swims at its depth (lifeBrain), it does not float up
-    deathResult: plant ? (species.anger > 4 ? 'redBerry' : 'fruit') : 'dust',
+    deathResult: plant ? (species.anger > 4 ? 'redBerry' : 'fruit') : '', // an animal leaves its raw matter (gameRules_leftover)
     deathCount: 1,
     hitDamage: species.bite,
+    // One of an ecosystem: its solids there. Any other life is carbon, more of it the bigger it is; what moves has some sodium, what bites iron.
+    composition: species.units ? Object.fromEntries(gameMaterials_LIST.map((key, i) => [key, species.units![i]])) : { carbon: 1 + Math.floor(size / 40), ...(plant ? {} : { sodium: 1 }), ...(species.bite > 1 ? { iron: 1 } : {}) },
     feeding: plant ? 200 + size * 4 : 0,
     healing: plant && species.anger > 5 ? -1 : 0,
   };

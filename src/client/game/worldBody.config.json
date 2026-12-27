@@ -23,6 +23,7 @@
     "fullGravity": 500,
     "chanceAtMin": 20,
     "height": [5, 40],
+    "morph": [0, 100],
     "heightScale": 3,
     "heightLift": 40,
     "densityDivisor": 3,
@@ -55,11 +56,11 @@
     "margin": 40,
     "holesRadius": 30,
     "holeCells": [3, 10],
-    "pocketCells": [8, 60],
-    "joinRings": [1, 2],
-    "roundness": 6,
+    "pocketCells": [10, 70],
+    "joinRings": [1, 3],
+    "roundness": 5,
     "roof": 40,
-    "stalactiteDepth": 48,
+    "stalactiteDepth": 40,
     "floorNoise": 40,
     "minClear": 170,
     "floorBelowCore": 15,
@@ -91,7 +92,8 @@
   "freezing": {
     "water": 0,
     "ammonia": -8,
-    "methane": -16
+    "methane": -16,
+    "carbon": -24
   },
   "tides": {
     "referenceGravity": 200,

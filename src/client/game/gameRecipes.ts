@@ -11,7 +11,7 @@ export interface GameRecipesFusion {
 }
 
 export interface GameRecipesCraft {
-  /** What is held in the acting hand ('' = empty hand). */
+  /** What is held in the acting hand ('' = empty hand): a type, or the material of a rock (gameRules_craftOf). */
   tool: string;
   /** The thing near the actor (lying in the world) or held in the other hand. */
   component: string;
@@ -24,13 +24,12 @@ export interface GameRecipesCraft {
 
 export const gameRecipes_FUSIONS: readonly GameRecipesFusion[] = [
   { a: 'wood', b: 'spark', results: ['torch'] },
-  { a: 'dust', b: 'oxygenBubble', results: ['dust'] },
 ];
 
 export const gameRecipes_CRAFTS: readonly GameRecipesCraft[] = [
   { tool: 'rock', component: 'wood', results: ['spark'], consumesComponent: false, consumesTool: false },
   { tool: '', component: 'tree', results: ['fruit'], consumesComponent: false, consumesTool: false },
-  { tool: 'rock', component: 'copper', results: ['battery'], consumesComponent: true, consumesTool: false },
+  { tool: 'iron', component: 'lithium', results: ['battery'], consumesComponent: true, consumesTool: true },
   { tool: 'wood', component: 'wood', results: ['beam'], consumesComponent: true, consumesTool: true },
 ];
 
@@ -38,6 +37,7 @@ export function gameRecipes_fusion(a: string, b: string): GameRecipesFusion | un
   return gameRecipes_FUSIONS.find((f) => (f.a === a && f.b === b) || (f.a === b && f.b === a));
 }
 
-export function gameRecipes_craft(tool: string, component: string): GameRecipesCraft | undefined {
-  return gameRecipes_CRAFTS.find((c) => c.tool === tool && c.component === component);
+/** `tool`, `component`: the names each goes by (its type; a rock's material too). */
+export function gameRecipes_craft(tool: readonly string[], component: readonly string[]): GameRecipesCraft | undefined {
+  return gameRecipes_CRAFTS.find((c) => tool.includes(c.tool) && component.includes(c.component));
 }

@@ -1,0 +1,164 @@
+{
+  "opening": {
+    "balanced": [
+      [
+        "Dear crew, I'm afraid there was some kind of trouble on our journey. We passed through some kind of space-time anomaly. Unfortunately, I don't have enough information to tell where (or when) we are.",
+        "Querida tripulación, me temo que hemos tenido algún problema en el viaje. Hemos atravesado una especie de anomalía espaciotemporal. Por desgracia, no tengo información suficiente para decir dónde (o cuándo) estamos."
+      ],
+      [
+        "Crew, please listen. Something went wrong on the way: we crossed what looks like a space-time anomaly. Unfortunately, I don't have enough information to tell where (or when) we are.",
+        "Tripulación, escuchad, por favor. Algo salió mal en el camino: cruzamos lo que parece una anomalía espaciotemporal. Por desgracia, no tengo información suficiente para decir dónde (o cuándo) estamos."
+      ],
+      [
+        "Good morning, crew. Our journey did not go as planned. Some kind of anomaly in space and time took us off our course. Unfortunately, I don't have enough information to tell where (or when) we are.",
+        "Buenos días, tripulación. El viaje no ha ido según lo previsto. Una especie de anomalía en el espacio y el tiempo nos sacó de nuestro rumbo. Por desgracia, no tengo información suficiente para decir dónde (o cuándo) estamos."
+      ]
+    ],
+    "tragicHumor": [
+      [
+        "Dear crew, I have good news and bad news. The bad news: we passed through some kind of space-time anomaly, and I don't have enough information to tell where (or when) we are. The good news: I have finished telling you the bad news.",
+        "Querida tripulación, tengo una noticia buena y una mala. La mala: hemos atravesado una especie de anomalía espaciotemporal y no tengo información suficiente para decir dónde (o cuándo) estamos. La buena: ya he terminado de contar la mala."
+      ],
+      [
+        "Dear crew, there was a small problem on our journey. By small I mean a space-time anomaly. I have compared the sky with all my maps, and I can say with confidence that, unfortunately, I don't have enough information to tell where (or when) we are.",
+        "Querida tripulación, ha habido un pequeño problema en el viaje. Con pequeño quiero decir una anomalía espaciotemporal. He comparado el cielo con todos mis mapas y puedo afirmar con seguridad que, por desgracia, no tengo información suficiente para decir dónde (o cuándo) estamos."
+      ],
+      [
+        "Wake up, crew. You slept through some kind of space-time anomaly; I did not have that luck. Unfortunately, I don't have enough information to tell where (or when) we are. My navigation system suggests we ask someone.",
+        "Despertad, tripulación. Habéis pasado durmiendo una especie de anomalía espaciotemporal; yo no tuve esa suerte. Por desgracia, no tengo información suficiente para decir dónde (o cuándo) estamos. Mi sistema de navegación sugiere preguntarle a alguien."
+      ]
+    ],
+    "dark": [
+      [
+        "Crew. Something happened on our journey. We fell through some kind of space-time anomaly. Unfortunately, I don't have enough information to tell where (or when) we are. No signal I know reaches this place.",
+        "Tripulación. Algo ocurrió en el viaje. Caímos a través de una especie de anomalía espaciotemporal. Por desgracia, no tengo información suficiente para decir dónde (o cuándo) estamos. Ninguna señal que yo conozca llega hasta aquí."
+      ],
+      [
+        "Dear crew, I would have preferred not to wake you with this. A space-time anomaly swallowed us on the way. I have searched the sky for one star I know. Unfortunately, I don't have enough information to tell where (or when) we are.",
+        "Querida tripulación, habría preferido no despertaros con esto. Una anomalía espaciotemporal nos tragó en el camino. He buscado en el cielo una estrella conocida. Por desgracia, no tengo información suficiente para decir dónde (o cuándo) estamos."
+      ],
+      [
+        "Crew, our journey is broken. We went through something: an anomaly in space and in time. My clocks don't agree with each other. Unfortunately, I don't have enough information to tell where (or when) we are.",
+        "Tripulación, nuestro viaje se ha roto. Atravesamos algo: una anomalía en el espacio y en el tiempo. Mis relojes no coinciden entre sí. Por desgracia, no tengo información suficiente para decir dónde (o cuándo) estamos."
+      ]
+    ],
+    "hopeful": [
+      [
+        "Dear crew, you are awake, and that is what matters most. There was trouble on our journey: we passed through some kind of space-time anomaly. Unfortunately, I don't have enough information yet to tell where (or when) we are, but together we will find out.",
+        "Querida tripulación, estáis despiertos, y eso es lo más importante. Hubo un problema en el viaje: atravesamos una especie de anomalía espaciotemporal. Por desgracia, todavía no tengo información suficiente para decir dónde (o cuándo) estamos, pero lo averiguaremos juntos."
+      ],
+      [
+        "Dear crew, we have come through some kind of space-time anomaly, and we are still here. Unfortunately, I don't have enough information to tell where (or when) we are. It is a sky nobody has drawn on a map.",
+        "Querida tripulación, hemos atravesado una especie de anomalía espaciotemporal y seguimos aquí. Por desgracia, no tengo información suficiente para decir dónde (o cuándo) estamos. Es un cielo que nadie ha dibujado en un mapa."
+      ],
+      [
+        "Good morning, crew. The journey had a surprise for us: some kind of space-time anomaly. Unfortunately, I don't have enough information to tell where (or when) we are, but the ship held on, and so did we.",
+        "Buenos días, tripulación. El viaje nos guardaba una sorpresa: una especie de anomalía espaciotemporal. Por desgracia, no tengo información suficiente para decir dónde (o cuándo) estamos, pero la nave aguantó, y nosotros también."
+      ]
+    ]
+  },
+  "place": {
+    "landed": ["We landed in a solar system with {planets} and {suns}.", "Hemos aterrizado en un sistema solar con {planets} y {suns}."],
+    "crashed": ["We crash-landed in a solar system with {planets} and {suns}.", "Nos hemos estrellado en un sistema solar con {planets} y {suns}."],
+    "planets": [["1 planet", "{n} planets"], ["1 planeta", "{n} planetas"]],
+    "suns": [["1 star", "{n} stars"], ["1 estrella", "{n} estrellas"]],
+    "onPlanet": ["We are now on the {planet} planet.", "Ahora estamos en el {planet} planeta."],
+    "onMoon": ["We are now on the {moon} moon of the {planet} planet.", "Ahora estamos en la {moon} luna del {planet} planeta."],
+    "nth": [
+      ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"],
+      ["primer", "segundo", "tercer", "cuarto", "quinto", "sexto", "séptimo", "octavo", "noveno", "décimo"]
+    ],
+    "nthMoon": [
+      ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"],
+      ["primera", "segunda", "tercera", "cuarta", "quinta", "sexta", "séptima", "octava", "novena", "décima"]
+    ]
+  },
+  "life": {
+    "none": ["I detect no life on this celestial body.", "No detecto vida en este cuerpo celeste."],
+    "one": ["This celestial body seems to be inhabited by at least 1 species.", "Este cuerpo celeste parece estar habitado por al menos 1 especie."],
+    "many": ["This celestial body seems to be inhabited by at least {n} different species.", "Este cuerpo celeste parece estar habitado por al menos {n} especies diferentes."]
+  },
+  "ship": {
+    "whole": ["The ship suffered no damage.", "La nave no ha sufrido daños."],
+    "damage": [
+      ["The ship suffered some damage", "The ship suffered damage", "The ship suffered serious damage", "The ship suffered severe damage"],
+      ["La nave ha sufrido algunos daños", "La nave ha sufrido daños", "La nave ha sufrido daños serios", "La nave ha sufrido daños graves"]
+    ],
+    "broken": [[": {list} is broken.", ": {list} are broken."], [": no funciona {list}.", ": no funcionan {list}."]],
+    "repair": ["To repair it I will need {list}.", "Para repararla necesitaré {list}."],
+    "forDevice": ["{recipe} for {device}", "{recipe} para {device}"],
+    "forEach": ["{recipe} for each broken system", "{recipe} para cada sistema averiado"],
+    "unit": ["{n}u of {material}", "{n}u de {material}"],
+    "devices": {
+      "thrusters": ["the propulsion system", "el sistema de propulsión"],
+      "lifeSupport": ["the life support system", "el sistema de soporte vital"],
+      "reactor": ["the reactor", "el reactor"],
+      "negativeEnergy": ["the negative energy system", "el sistema de energía negativa"]
+    },
+    "materials": {
+      "iron": ["iron", "hierro"], "copper": ["copper", "cobre"], "carbon": ["carbon", "carbono"], "silicon": ["silicon", "silicio"], "sulfur": ["sulfur", "azufre"],
+      "uranium": ["uranium", "uranio"], "lithium": ["lithium", "litio"], "sodium": ["sodium", "sodio"], "nickel": ["nickel", "níquel"]
+    }
+  },
+  "robot": {
+    "lost": ["I have suffered some damage too: I have lost {list}.", "Yo también he sufrido algunos daños: he perdido {list}."],
+    "without": {
+      "laser": ["Without a laser I cannot repair the ship, craft parts or cut rocks.", "Sin láser no puedo reparar la nave, fabricar piezas ni cortar rocas."],
+      "storage": ["Without storage I cannot gather the materials for the repairs.", "Sin unidad de almacenaje no puedo reunir los materiales para las reparaciones."],
+      "moves": ["And I cannot move by myself.", "Y no puedo moverme por mi cuenta."]
+    },
+    "crucial": ["It is crucial that you find what I lost: it must be near the ship.", "Es crucial que encontréis lo que he perdido: tiene que estar cerca de la nave."],
+    "useful": ["What I lost must be near the ship. Please bring it to me.", "Lo que he perdido tiene que estar cerca de la nave. Traédmelo, por favor."],
+    "parts": {
+      "battery": [["a battery", "{n} batteries"], ["una batería", "{n} baterías"]],
+      "wheels": [["a set of wheels", "{n} sets of wheels"], ["un juego de ruedas", "{n} juegos de ruedas"]],
+      "helix": [["a propeller", "{n} propellers"], ["una hélice", "{n} hélices"]],
+      "light": [["a light sensor", "{n} light sensors"], ["un sensor de luz", "{n} sensores de luz"]],
+      "magnetism": [["a magnetic sensor", "{n} magnetic sensors"], ["un sensor magnético", "{n} sensores magnéticos"]],
+      "radiation": [["a radiation sensor", "{n} radiation sensors"], ["un sensor de radiación", "{n} sensores de radiación"]],
+      "storage": [["a storage unit", "{n} storage units"], ["una unidad de almacenaje", "{n} unidades de almacenaje"]],
+      "grabbing": [["an arm", "{n} arms"], ["un brazo", "{n} brazos"]],
+      "laser": [["a laser", "{n} lasers"], ["un láser", "{n} láseres"]],
+      "computation": [["a computation unit", "{n} computation units"], ["una unidad de cálculo", "{n} unidades de cálculo"]]
+    }
+  },
+  "suits": {
+    "damaged": ["Some of your suits' instruments are damaged too.", "También hay instrumentos dañados en vuestros trajes."],
+    "whose": ["{name}: {list}.", "{name}: {list}."],
+    "instruments": {
+      "ambient": ["the ambient sensor", "el sensor ambiental"],
+      "gps": ["the map", "el mapa"],
+      "receiver": ["the comm receiver", "el receptor de comunicación"],
+      "emitter": ["the comm emitter", "el emisor de comunicación"],
+      "translator": ["the translator", "el traductor"],
+      "battery": ["the battery sensor", "el sensor de batería"]
+    },
+    "afterShip": ["The ship comes first. Once it is repaired I will fix them, with {recipe} for each one: I will come to you, and you must hold still.", "La nave es lo primero. Cuando esté reparada los arreglaré, con {recipe} para cada uno: iré hasta vosotros y tendréis que quedaros quietos."],
+    "now": ["I will fix them, with {recipe} for each one: I will come to you, and you must hold still.", "Los arreglaré, con {recipe} para cada uno: iré hasta vosotros y tendréis que quedaros quietos."]
+  },
+  "outside": {
+    "air": ["The atmosphere outside is mainly {air}.", "La atmósfera exterior es principalmente de {air}."],
+    "noAir": ["There is no atmosphere outside.", "En el exterior no hay atmósfera."],
+    "airs": {
+      "nitrogen": ["nitrogen", "nitrógeno"], "oxygen": ["oxygen", "oxígeno"], "methane": ["methane", "metano"], "co2": ["carbon dioxide", "dióxido de carbono"], "helium": ["helium", "helio"]
+    },
+    "soil": ["The soil around the ship is mostly {ground}, and on the surface I detect {materials}.", "El suelo alrededor de la nave es sobre todo {ground}, y en la superficie detecto {materials}."],
+    "soilOnly": ["The soil around the ship is mostly {ground}.", "El suelo alrededor de la nave es sobre todo {ground}."],
+    "grounds": {
+      "soil": ["loose earth", "tierra suelta"], "sand": ["sand", "arena"], "rock": ["bare rock", "roca desnuda"], "snow": ["snow", "nieve"], "seabed": ["silt", "limo"], "ash": ["ash", "ceniza"],
+      "iceWater": ["water ice", "hielo de agua"], "iceMethane": ["methane ice", "hielo de metano"], "iceAmmonia": ["ammonia ice", "hielo de amoníaco"]
+    },
+    "temperature": ["The temperature is now about {degrees}°.", "La temperatura es ahora de unos {degrees}°."]
+  },
+  "helmet": {
+    "air": ["Wear your space helmets out there: you cannot breathe without them.", "Llevad puesto el casco espacial ahí fuera: sin él no podéis respirar."],
+    "cold": ["Wear your space helmets out there: there is oxygen, but the air is too cold to breathe.", "Llevad puesto el casco espacial ahí fuera: hay oxígeno, pero el aire está demasiado frío para respirarlo."],
+    "hot": ["Wear your space helmets out there: there is oxygen, but the air is too hot to breathe.", "Llevad puesto el casco espacial ahí fuera: hay oxígeno, pero el aire está demasiado caliente para respirarlo."],
+    "laterCold": ["Keep your space helmets with you: you can breathe the air now, but not all day. It gets as cold as {degrees}°, and then you will need them on.", "Llevad con vosotros el casco espacial: ahora el aire se puede respirar, pero no todo el día. La temperatura baja hasta los {degrees}°, y entonces tendréis que llevarlo puesto."],
+    "laterHot": ["Keep your space helmets with you: you can breathe the air now, but not all day. It gets as hot as {degrees}°, and then you will need them on.", "Llevad con vosotros el casco espacial: ahora el aire se puede respirar, pero no todo el día. La temperatura sube hasta los {degrees}°, y entonces tendréis que llevarlo puesto."],
+    "none": ["You can breathe the air out there day and night, so you don't need your space helmets. I suggest you leave them at the ship.", "Ahí fuera el aire se puede respirar de día y de noche, así que no necesitáis el casco espacial. Os sugiero dejarlo junto a la nave."],
+    "without": ["But bear in mind: without a helmet you cannot use the comm system or see live data, and with it on you cannot eat.", "Pero tened en cuenta que sin casco no podéis usar el sistema de comunicación ni ver los datos en directo, y con el casco puesto no podéis comer."],
+    "radiation": ["The radiation is dangerous too: never take them off out there.", "La radiación también es peligrosa: no os lo quitéis nunca ahí fuera."]
+  },
+  "and": ["and", "y"]
+}

@@ -6,10 +6,12 @@
 // hue: "hue" takes it, "tint" shifts the stored hue by a little of it (skin).
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import config from './renderModels.config.json';
 import { renderHalo_create } from './renderHalo';
 import { renderModelPaint_paint } from './renderModelPaint';
+import { renderRockShape_DEFAULTS, renderRockShape_geometry } from './renderRockShape';
+import { renderSeeThrough_add } from './renderSeeThrough';
 
 /** A color group: base color, optional glow and see-through, optionally following the crew's hue. */
 export interface RenderModelColor {
@@ -39,6 +41,8 @@ export interface RenderModelPart {
   light?: string;
   /** The light's color group while it is off (or broken); none: hidden while off. */
   off?: string;
+  /** A box that can be pulled out along its height, its lower end staying (renderModel_stretch): how many times its length at most. */
+  stretch?: number;
 }
 
 export interface RenderModelModel {
@@ -68,7 +72,8 @@ const data = config as unknown as RenderModelData;
 
 /** Every shape type with its numbers and their starting values (the lab's "add part"). */
 export const renderModel_SHAPES: Record<string, Record<string, number>> = {
-  box: { width: 0.3, height: 0.3, depth: 0.3 },
+  /** `sharp` 1: flat faces with hard edges instead of the soft look. */
+  box: { width: 0.3, height: 0.3, depth: 0.3, sharp: 0 },
   chamferedBox: { width: 0.4, height: 0.4, depth: 0.2, chamfer: 0.06, half: 0 },
   cylinder: { radiusTop: 0.1, radiusBottom: 0.1, height: 0.4, radialSegments: 8 },
   cone: { radius: 0.15, height: 0.4, radialSegments: 8 },
@@ -78,8 +83,12 @@ export const renderModel_SHAPES: Record<string, Record<string, number>> = {
   icosahedron: { radius: 0.2, detail: 0 },
   octahedron: { radius: 0.2, detail: 0 },
   torus: { radius: 0.15, tube: 0.04, radialSegments: 6, tubularSegments: 12 },
+  /** A circular crown (flat ring) extruded along z, centered; its rims are always hard edges. */
+  crown: { radius: 0.2, inner: 0.12, depth: 0.1, segments: 12 },
   /** A flat hexagon facing +z (flat top and bottom): disc lights. */
   disc: { radius: 0.03 },
+  /** The parametric rock (renderRockShape: hulls of a point set; origin at its feet). */
+  rock: { ...renderRockShape_DEFAULTS },
 };
 
 /** The live data (the lab edits it in place). */
@@ -103,7 +112,7 @@ export function renderModel_material(color: number, options: { emissive?: number
       material.opacity = options.opacity;
       material.depthWrite = false;
     }
-    materialCache.set(key, material);
+    materialCache.set(key, renderSeeThrough_add(material));
   }
   return material;
 }
@@ -152,13 +161,23 @@ export function renderModel_geometry(shape: RenderModelShape): THREE.BufferGeome
     case 'dodecahedron': g = new THREE.DodecahedronGeometry(renderModel_n('radius'), renderModel_i('detail')); break;
     case 'icosahedron': g = new THREE.IcosahedronGeometry(renderModel_n('radius'), renderModel_i('detail')); break;
     case 'octahedron': g = new THREE.OctahedronGeometry(renderModel_n('radius'), renderModel_i('detail')); break;
+    case 'crown': g = renderModel_crown(renderModel_n('radius'), renderModel_n('inner'), renderModel_n('depth'), Math.max(3, renderModel_i('segments'))); break;
     case 'disc': g = new THREE.CircleGeometry(renderModel_n('radius'), 6); break;
+    case 'rock': g = renderRockShape_geometry(Object.fromEntries(Object.keys(renderRockShape_DEFAULTS).map((k) => [k, renderModel_n(k)]))); break;
     case 'torus': g = new THREE.TorusGeometry(renderModel_n('radius'), renderModel_n('tube'), Math.max(2, renderModel_i('radialSegments')), Math.max(3, renderModel_i('tubularSegments'))); break;
     default: g = new THREE.BoxGeometry(0.2, 0.2, 0.2);
   }
-  const smooth = renderModel_smooth(g);
+  const smooth = shape.type === 'crown' || renderModel_n('sharp') > 0 ? g : renderModel_smooth(g);
+  smooth.deleteAttribute('uv');
   smooth.userData.shape = { ...shape };
   return smooth;
+}
+
+/** A flat ring between two radii, extruded along z: each side of a rectangle turned around the z axis on its own, so the rims stay sharp. */
+function renderModel_crown(radius: number, inner: number, depth: number, segments: number): THREE.BufferGeometry {
+  const profile = [[inner, -1], [radius, -1], [radius, 1], [inner, 1], [inner, -1]].map(([r, side]) => new THREE.Vector2(r, (side * depth) / 2));
+  const sides = profile.slice(1).map((to, i) => new THREE.LatheGeometry([profile[i], to], segments));
+  return mergeGeometries(sides).rotateX(Math.PI / 2);
 }
 
 /** Puts an object where a part says (position, rotation in degrees, scale). */
@@ -166,6 +185,17 @@ export function renderModel_place(object: THREE.Object3D, part: RenderModelPart)
   object.position.fromArray(part.position);
   object.rotation.set(...(part.rotation.map((d) => THREE.MathUtils.degToRad(d)) as [number, number, number]));
   object.scale.fromArray(part.scale);
+}
+
+/** Pulls a model's stretching parts out: `amount` 0 (as built) to 1 (all the way). Their lower end stays where it is. */
+export function renderModel_stretch(object: THREE.Object3D, amount: number): void {
+  object.traverse((o) => {
+    const s = o.userData.stretch as { most: number; half: number; scale: number; rest: THREE.Vector3 } | undefined;
+    if (!s) return;
+    const times = 1 + (s.most - 1) * THREE.MathUtils.clamp(amount, 0, 1);
+    o.scale.y = s.scale * times;
+    o.position.set(0, s.half * (times - 1), 0).applyQuaternion(o.quaternion).add(s.rest);
+  });
 }
 
 /** A new object for a fixed model key (null if the data has none). Local +Y is up, +Z facing; origin at its feet. */
@@ -179,6 +209,7 @@ export function renderModel_build(key: string, hue = 0): THREE.Group | null {
     const mesh = new THREE.Mesh(renderModel_geometry(part.shape));
     mesh.name = part.name;
     renderModel_place(mesh, part);
+    if (part.stretch) mesh.userData.stretch = { most: part.stretch, half: (mesh.scale.y * Number(part.shape.height ?? renderModel_SHAPES.box.height)) / 2, scale: mesh.scale.y, rest: mesh.position.clone() };
     renderModelPaint_paint(mesh, [part.color ?? Object.keys(model.colors)[0]], model.faces[part.name], renderModel_materialOf, model.triangles?.[part.name]);
     mesh.userData.edit = { model: key, path: part.name, part: index } satisfies RenderModelEdit;
     if (part.light) {

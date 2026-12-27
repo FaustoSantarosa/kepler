@@ -4,7 +4,8 @@
 // never brightens), with a line from where each star was on screen the frame before, so fast stars leave whole
 // streaks, not dots; still stars leave none. When the view stops widening the trails have faded: every star is in
 // its place. The picture is the scene's background (stars are always behind everything), so nothing else is
-// touched. Afterwards it fades out while the normal star field shows again. Half floats: faint trails fade to zero.
+// touched. It fades to the background color, never past it, so the sky behind the stars keeps one color all along;
+// afterwards the last trails fade out while the normal star field shows again. Half floats: faint trails fade out fully.
 import * as THREE from 'three';
 import { renderStars_MAX_BLEND, renderStars_trailMaterial } from './renderStars';
 
@@ -41,37 +42,40 @@ const FADE_VERTEX = /* glsl */ `
 
 const FADE_FRAGMENT = /* glsl */ `
   uniform float keep;
+  uniform vec3 base;
   void main() {
-    gl_FragColor = vec4(0.0, 0.0, 0.0, keep);
+    gl_FragColor = vec4(base * (1.0 - keep), keep);
   }
 `;
 
 let target: THREE.WebGLRenderTarget | null = null;
-/** A full-screen quad that multiplies the picture by `keep`. */
+/** A full-screen quad that fades the picture toward the background color (`keep` = what is left of the trails). */
 let fade: THREE.Mesh | null = null;
 let lines: THREE.LineSegments | null = null;
 let pointsMaterial: THREE.ShaderMaterial | null = null;
-/** Drawing trails now; the picture's strength (1 while drawing, fading after); the stars' screen matrix last frame. */
+/** Drawing trails now; how much of the trails is left (1 while drawing, fading after); the stars' screen matrix last frame. */
 let drawing = false;
 let strength = 0;
 let hasPrevious = false;
 const size = new THREE.Vector2();
 const now = new THREE.Matrix4();
 
-/** The picture's strength now (scene.backgroundIntensity while it is the background). */
-export function renderStarTrails_strength(): number {
-  return strength;
-}
-
 /**
  * Each frame, before the scene is drawn: `on` = trails now (a warp, while the view widens). Returns the picture to use as the
- * background (null = none: the plain background color); while `on`, the star field itself must be hidden.
+ * background (null = none: the plain background color `base`); while `on`, the star field itself must be hidden.
  */
-export function renderStarTrails_update(renderer: THREE.WebGLRenderer, stars: THREE.Points, camera: THREE.Camera, on: boolean, dt: number): THREE.Texture | null {
+export function renderStarTrails_update(renderer: THREE.WebGLRenderer, stars: THREE.Points, camera: THREE.Camera, on: boolean, dt: number, base: THREE.Color): THREE.Texture | null {
   if (!on) {
     drawing = false;
     strength = Math.max(0, strength - dt * FADE);
-    return strength > 0 && target ? target.texture : null;
+    if (strength <= 0 || !target || !fade) return null;
+    const shown = { target: renderer.getRenderTarget(), autoClear: renderer.autoClear };
+    renderer.setRenderTarget(target);
+    renderer.autoClear = false;
+    renderStarTrails_fade(renderer, camera, FADE, dt, base);
+    renderer.autoClear = shown.autoClear;
+    renderer.setRenderTarget(shown.target);
+    return target.texture;
   }
   renderer.getDrawingBufferSize(size);
   if (!target || !pointsMaterial) {
@@ -87,7 +91,6 @@ export function renderStarTrails_update(renderer: THREE.WebGLRenderer, stars: TH
   }
   const before = {
     target: renderer.getRenderTarget(), autoClear: renderer.autoClear, material: stars.material, visible: stars.visible,
-    clear: renderer.getClearColor(new THREE.Color()), clearAlpha: renderer.getClearAlpha(),
   };
   if (target.width !== size.x || target.height !== size.y) {
     target.setSize(size.x, size.y);
@@ -95,17 +98,18 @@ export function renderStarTrails_update(renderer: THREE.WebGLRenderer, stars: TH
   }
   renderer.setRenderTarget(target);
   if (!drawing) {
-    renderer.setClearColor(0x000000, 1);
+    const clear = renderer.getClearColor(new THREE.Color());
+    const alpha = renderer.getClearAlpha();
+    renderer.setClearColor(0x000000, 1); // for its alpha: the fade below keeps it
     renderer.clear(true, false, false);
+    renderer.setClearColor(clear, alpha);
     hasPrevious = false;
-    drawing = true;
   }
   strength = 1;
   renderer.autoClear = false;
-  if (fade) {
-    (fade.material as THREE.ShaderMaterial).uniforms.keep.value = Math.exp(-TRAIL_FADE * Math.min(dt, 0.1));
-    renderer.render(fade, camera);
-  }
+  // The first frame keeps nothing of the old picture: the plain background color.
+  renderStarTrails_fade(renderer, camera, drawing ? TRAIL_FADE : Infinity, dt, base);
+  drawing = true;
   camera.updateMatrixWorld();
   stars.visible = true;
   stars.material = pointsMaterial;
@@ -122,22 +126,30 @@ export function renderStarTrails_update(renderer: THREE.WebGLRenderer, stars: TH
   stars.material = before.material;
   stars.visible = before.visible;
   renderer.autoClear = before.autoClear;
-  renderer.setClearColor(before.clear, before.clearAlpha);
   renderer.setRenderTarget(before.target);
   return target.texture;
 }
 
-/** The quad that fades the picture: its colors × keep (blending: zero × new + source alpha × old), its alpha kept. */
+/** Fades the picture (the current render target) toward `base`, at `rate` per s (Infinity = all of it). */
+function renderStarTrails_fade(renderer: THREE.WebGLRenderer, camera: THREE.Camera, rate: number, dt: number, base: THREE.Color): void {
+  if (!fade) return;
+  const u = (fade.material as THREE.ShaderMaterial).uniforms;
+  u.keep.value = rate === Infinity ? 0 : Math.exp(-rate * Math.min(dt, 0.1));
+  (u.base.value as THREE.Color).copy(base);
+  renderer.render(fade, camera);
+}
+
+/** The quad that fades the picture: old × keep + base × (1 − keep) (blending: one × new + source alpha × old), its alpha kept. */
 function renderStarTrails_fadeQuad(): THREE.Mesh {
   const material = new THREE.ShaderMaterial({
     vertexShader: FADE_VERTEX,
     fragmentShader: FADE_FRAGMENT,
-    uniforms: { keep: { value: 1 } },
+    uniforms: { keep: { value: 1 }, base: { value: new THREE.Color() } },
     depthTest: false,
     depthWrite: false,
     blending: THREE.CustomBlending,
     blendEquation: THREE.AddEquation,
-    blendSrc: THREE.ZeroFactor,
+    blendSrc: THREE.OneFactor,
     blendDst: THREE.SrcAlphaFactor,
     // Alpha stays 1: the background is drawn with blending, a faded alpha would let the clear color through.
     blendEquationAlpha: THREE.AddEquation,

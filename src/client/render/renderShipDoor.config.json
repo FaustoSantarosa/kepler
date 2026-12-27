@@ -1,0 +1,18 @@
+{
+  "clearWidth": 0.8,
+  "clearHeight": 1.4,
+  "maxAngle": 130,
+  "wall": 0.04,
+  "seconds": [0.7, 2.4],
+  "follow": [0.15, 1],
+  "column": 0.72,
+  "light": {
+    "hue": [0, 359],
+    "sat": [70, 100],
+    "light": [55, 70],
+    "whiten": 0.7,
+    "strength": 7,
+    "reach": 7,
+    "halo": 1.6
+  }
+}
