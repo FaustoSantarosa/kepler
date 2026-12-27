@@ -50,6 +50,8 @@ export interface ChronicleTypesCard {
   weight: number;
   /** Who notices: 0 only those it happens to, 1 whoever is on that CB, 2 also from its planet or moons, and with instruments from anywhere. */
   public?: 0 | 1 | 2;
+  /** Not even those it happens to know it: only the ground tells it. Told whenever its cause is. */
+  secret?: boolean;
   mood?: ChronicleTypesMood;
   /** Breaks a rule of the game: never during play. */
   pastOnly?: boolean;
@@ -103,6 +105,7 @@ export interface ChronicleTypesEvent {
   then: Record<string, StoryTypesFact>;
   weight: number;
   public: 0 | 1 | 2;
+  secret?: boolean;
 }
 
 /** saw: was there; sky: something odd in the sky; instruments: measured from afar; own: it happened to them; record: logged; dug: worked out by their scholars from what is left. */
@@ -118,8 +121,8 @@ export interface ChronicleTypesCycle {
 
 /** Someone or something that can tell a part of the history. */
 export interface ChronicleTypesTeller {
-  /** people, astronaut, robot, immortal; recordings: blackBox, deadRobot, paint, carving; ground: the layers of a CB, for what nobody saw; book: the chronicle of a people; archive: the recorded history of its makers that a robot built by aliens keeps. Of how life works, not of the history (`cycle`): treatise, a book; lesson, a robot. */
-  kind: 'people' | 'astronaut' | 'robot' | 'immortal' | 'blackBox' | 'deadRobot' | 'paint' | 'carving' | 'ground' | 'book' | 'archive' | 'treatise' | 'lesson';
+  /** people, astronaut, robot, immortal; recordings: blackBox, deadRobot, paint, carving; ground: the layers of a CB, for what nobody saw; book: the chronicle of a people; archive: the recorded history of its makers that a robot built by aliens keeps. Of how life works, not of the history (`cycle`): treatise, a book; lesson, a robot. And who leads the crew on (gameClue): clue, notes by the ship; errand, what a people asks for. */
+  kind: 'people' | 'astronaut' | 'robot' | 'immortal' | 'blackBox' | 'deadRobot' | 'paint' | 'carving' | 'ground' | 'book' | 'archive' | 'treatise' | 'lesson' | 'clue' | 'errand';
   /** Its row in the config's `telling`. */
   temper: string;
   who: StoryTypesEntity;
@@ -132,6 +135,10 @@ export interface ChronicleTypesTeller {
   knows: { event: number; how: ChronicleTypesHow }[];
   /** What a treatise or a lesson explains instead. */
   cycle?: ChronicleTypesCycle;
+  /** What a clue tells: whose notes, the CB they point to, who lives there and materials it has that this one lacks. */
+  clue?: { author: string; aim: StoryTypesEntity; people: StoryTypesEntity | null; ores: string[] };
+  /** What a people asks for, and gives in return (a thing type). */
+  errand?: { ore: string; gift: string };
 }
 
 export interface ChronicleTypesRun {

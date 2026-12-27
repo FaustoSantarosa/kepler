@@ -26,13 +26,14 @@ import { renderActor_night } from '../render/renderActor';
 import { speechBubble_isNight } from '../ui/speechBubble';
 import { hudDraw_CONFIG } from '../ui/hudDraw';
 import { hudScreen_mapReach } from '../ui/hudScreen';
+import { appBubbles_words } from './appBubbles';
 import { appBeat_now } from './appBeat';
 import { appHudKeys_of } from './appHudKeys';
+import { appHudMissions_bars } from './appHudMissions';
 import { appHudRobots_comm, appHudRobots_heard, appHudRobots_needs } from './appHudRobots';
 import { appHudSystem_build, appHudSystem_move } from './appHudSystem';
 import type { HudView, HudViewComm, HudViewKey, HudViewMap, HudViewPlace, HudViewSystem } from '../ui/hudView';
 import { appTranslate_words } from './appTranslate';
-import { uiPhrases_text } from '../ui/uiPhrases';
 import { uiText_t, uiText_thing } from '../ui/uiText';
 
 const KEYS: HudViewKey[] = ['forward', 'back', 'left', 'right', 'turnLeft', 'turnRight', 'leftHand', 'rightHand', 'jump', 'pause'];
@@ -47,9 +48,8 @@ let slow: { at: number; inside: string; map: HudViewMap | null; system: HudViewS
 
 /** A crew NPC or any robot said something: it rolls in its comm bar. */
 export function appHudView_said(state: GameState, event: PeerProtocolEvent): void {
-  const name = event.c ? uiText_thing(thingTypes_get(event.c).key) : '';
-  const text = uiPhrases_text(event.b, name);
-  appHudView_told(state, event.a, text);
+  const { text, ms } = appBubbles_words(state, event);
+  appHudView_told(state, event.a, text, ms);
 }
 
 /** The same with its words ready (told history, appTales). Nothing for anyone without a comm bar, or for players. */
@@ -77,7 +77,8 @@ export function appHudView_build(state: GameState, myId: string, minutes: number
   const gpsOff = (suit.instruments & gameView_GPS) !== 0 || batteryDead;
   const around = gameViewPlace_list(state, LEAD_TICKS);
   const inside = around.find((p) => p.members.includes(astro.id))?.kind ?? '';
-  const places = around.map((p) => appHudView_place(state, p));
+  const missions = appHudMissions_bars(state);
+  const places = [...around.map((p) => appHudView_place(state, p)), ...missions.places];
   // A ship or dome has instruments of its own.
   const blind = gpsOff && !inside;
   if (now - slow.at > SLOW_MS || inside !== slow.inside) {
@@ -121,7 +122,7 @@ export function appHudView_build(state: GameState, myId: string, minutes: number
     jetBlink: raw.jetting === 1,
     ship: flight && { fuel: flight.fuel / flight.fuelMax, oxygen: flight.lifeSupport ? flight.oxygen / flight.oxygenMax : 0, battery: flight.battery / flight.batteryMax, reactor: flight.reactor, lights: flight.lights },
     map: slow.map,
-    comm: appHudView_comm(state, myId, places),
+    comm: [...appHudView_comm(state, myId, places), ...missions.comm],
     places,
     ambient: { broken: (suit.instruments & 9) !== 0 || batteryDead, ambient: suit.ambientOutside, temperature: suit.temperatureOutside, radiation: suit.radiation, habitable: worldBody_CONFIG.habitable.temperature as [number, number], heights: gameViewHeights_of(state) },
   };

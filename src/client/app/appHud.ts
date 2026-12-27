@@ -21,7 +21,7 @@ import { appHurt_frame, appHurt_note } from './appHurt';
 import { appOutside_frame } from './appOutside';
 import { appMusic_setVolume, appMusic_volumes } from './appMusic';
 import { appBubbles_say } from './appBubbles';
-import { appTales_tell } from './appTales';
+import { appTales_meet, appTales_tell } from './appTales';
 import { appHudView_build, appHudView_said } from './appHudView';
 import { appIntro_frame } from './appIntro';
 import { localMemory_getBindings, localMemory_getInvertPitch, localMemory_setBindings, localMemory_setInvertPitch } from './localMemory';
@@ -166,8 +166,9 @@ export function appHud_minutes(state: GameState): number {
 /** Events the HUD reacts to: speech goes to the bubbles and to the comm bars of the crew's NPCs and of every robot. */
 function appHud_event(state: GameState, event: PeerProtocolEvent): void {
   if (event.kind === gameEvents_KIND.comm) return appHudView_said(state, event);
+  if (event.kind === gameEvents_KIND.meet) return appTales_meet(state, event);
   if (event.kind !== gameEvents_KIND.say && event.kind !== gameEvents_KIND.tell) return;
   if (event.kind === gameEvents_KIND.tell) return appTales_tell(state, event);
-  appBubbles_say(event);
+  appBubbles_say(state, event);
   appHudView_said(state, event);
 }

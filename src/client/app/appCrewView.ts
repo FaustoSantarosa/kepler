@@ -1,6 +1,7 @@
 // @file The waiting room as this browser's member sees it: who is in, what they may edit, the launch button or whom they wait for.
 import { crewColors_ROBOT, crewColors_of } from '../../shared/crewColors';
 import type { ProtocolRoomState } from '../../shared/protocol';
+import { renderQuality_mode } from '../render/renderQuality';
 import { uiText_t } from '../ui/uiText';
 import type { WaitingScreenView } from '../ui/waitingScreen';
 import { appSave_isMissing, appSave_seatToken } from './appSave';
@@ -30,6 +31,7 @@ export function appCrewView_of(crew: ProtocolRoomState, myId: string): WaitingSc
     crewName: crew.crewName,
     difficulty: crew.difficulty,
     seed: appStart_crewSeed(crew),
+    quality: renderQuality_mode(),
     canNameRobot: iAmHost,
     canEditCrew: iAmHost && !crew.loaded,
     loaded: crew.loaded,

@@ -6,6 +6,7 @@ import { renderDwelling_build } from './renderDwelling';
 import { renderGrass_build } from './renderGrass';
 import { renderModel_build, renderModel_data } from './renderModel';
 import { renderRobotGame_build, renderRobotGame_memory, renderRobotGame_piece } from './renderRobotGame';
+import { renderImmortal_build } from './renderImmortal';
 import { renderKinds_build, renderKinds_is, renderKinds_key } from './renderKinds';
 import { renderShipGame_build } from './renderShipGame';
 import { renderSuitLights_add } from './renderSuitLights';
@@ -18,7 +19,7 @@ export type RenderShapesLook = RenderSpeciesLook;
 export const renderShapes_FIXED_KEYS = Object.keys(renderModel_data()).filter((key) => key !== 'astronaut');
 
 /** Type keys drawn as generated models (decisions 0024, 0025, 0026), and what glows with a halo: not instanced, one object each. */
-export const renderShapes_GENERATED = ['ship', 'otherShip', 'base', 'robot', 'otherRobot', 'dwelling', 'robotPart', 'blackBox', 'deadRobot', 'book'];
+export const renderShapes_GENERATED = ['ship', 'otherShip', 'base', 'robot', 'otherRobot', 'dwelling', 'robotPart', 'blackBox', 'deadRobot', 'book', 'immortal'];
 
 /** A new object for a type key. Its local +Y is up, +Z is facing; origin at its feet. `group`: whose model (another mission's, an alien species'; renderAssets); `part`: which loose part of that robot; `fitted`: a robot's fitted parts (renderRobotGame_build). */
 export function renderShapes_build(typeKey: string, look?: RenderShapesLook, group = 0, part = 0, fitted: readonly number[] = []): THREE.Object3D {
@@ -28,6 +29,7 @@ export function renderShapes_build(typeKey: string, look?: RenderShapesLook, gro
   if (typeKey === 'robot' || typeKey === 'otherRobot') return renderRobotGame_build(group, fitted); // generated robot (decision 0032): the crew's, a variation (decision 0026), or an alien design
   if (typeKey === 'robotPart') return renderRobotGame_piece(group, part); // a loose part of that robot (gameRobotKit_part)
   if (typeKey === 'blackBox' || typeKey === 'deadRobot') return renderRobotGame_memory(group, typeKey === 'deadRobot'); // records (gameTales_drawn)
+  if (typeKey === 'immortal') return renderImmortal_build(group);
   if (typeKey === 'book') return renderBook_build(group);
   if (typeKey === 'dwelling') return renderDwelling_build(group); // placeholder alien dwelling (decision 0025)
   if (renderKinds_is(typeKey)) return renderKinds_build(typeKey); // one of the entered CB's kinds: rocks, trees, fruit… (renderKinds_key)

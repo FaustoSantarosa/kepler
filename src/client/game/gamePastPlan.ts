@@ -92,7 +92,7 @@ function gamePastPlan_missions(chronicle: ChronicleTypesRun, game: StoryTypesEnt
     Object.assign(game.facts, {
       era: people ? 'during' : 'after', colony: bodyOf(colony)!, colonyMission: colony.id, colonyAgo: SETTLED_AGO, colonists: people, survivors: 0, ruinHealth: 4,
       colonyDeparture: Number(colony.facts.departure) || 0, colonyShipVariant: seedOf(colony, 1), colonyDomeVariant: seedOf(colony, 2), colonyRobotVariant: seedOf(colony, 3),
-      colonyRobot: Number(colony.facts.robot) > 0 ? 1 : 0,
+      colonyRobot: Number(colony.facts.robot) > 0 ? 1 : 0, colonyShipDamage: gamePastPlan_damage(colony),
     });
   }
   // The last robot of a people that is gone stands by one of their ships.
@@ -101,8 +101,13 @@ function gamePastPlan_missions(chronicle: ChronicleTypesRun, game: StoryTypesEnt
     const { facts } = mission;
     add('crew', null, null, {
       chronicle: mission.id, index, body: bodyOf(mission)!, ago: facts.camp ? SETTLED_AGO : STRANDED_AGO, size: Math.min(MOST_CREW, Number(facts.astronauts) || 0),
-      shipDamage: Math.min(WORST, Math.ceil(((100 - (Number(facts.ship) || 0)) * WORST) / 100)), hasDome: facts.camp ? 1 : 0, robots: Number(facts.robot) > 0 || facts.lastRobot ? 1 : 0,
+      shipDamage: gamePastPlan_damage(mission), hasDome: facts.camp ? 1 : 0, robots: Number(facts.robot) > 0 || facts.lastRobot ? 1 : 0,
       departure: Number(facts.departure) || 0, shipVariant: seedOf(mission, 1), domeVariant: facts.camp ? seedOf(mission, 2) : 0, robotVariant: seedOf(mission, 3),
     });
   });
+}
+
+/** How bad the state of a mission's ship is, as a landing (0 whole … WORST). */
+function gamePastPlan_damage(mission: StoryTypesEntity): number {
+  return Math.min(WORST, Math.ceil(((100 - (Number(mission.facts.ship) || 0)) * WORST) / 100));
 }

@@ -1,0 +1,127 @@
+{
+  "note": "What lies by the ship at every landing (decision 0125): notes left by somebody, that point to another CB (chronicleClue.ts), [English, Spanish]. {cb} where it lies, {aim} the CB it points to, {who} the people who live there, {ores} materials that lie there and not here, {boss} a name, {word} a word to say there. Pages in order: title (books only), opening, reason, people or empty, ores, farewell. And errands: what a people asks of whoever comes ({ore}, {gift}), and what it says once it has it.",
+  "authors": {
+    "visitor": {
+      "title": [["Notes of a Guest", "Notas de alguien que pasaba"], ["Field Diary, Eleventh Star", "Diario de campo, undécima estrella"], ["Do Not Disturb Them", "No los molestes"]],
+      "opening": [
+        ["If you can read this, you also came from another star, and you are as far from home as I was", "Si puedes leer esto, también vienes de otra estrella, y estás tan lejos de casa como lo estuve yo"],
+        ["I came from a star you cannot see from here. I set my camp on {cb} because nobody lives near this place, and I did not want to be found", "Vengo de una estrella que desde aquí no se ve. Acampé en {cb} porque cerca de este lugar no vive nadie, y yo no quería que me encontraran"]
+      ],
+      "reason": [
+        ["I stayed for forty winters to study the life around this star. I had orders to say hello. I never did, and I will explain why", "Me quedé cuarenta inviernos a estudiar la vida que hay alrededor de esta estrella. Tenía órdenes de saludar. Nunca lo hice, y voy a explicar por qué"],
+        ["My people send one of us to every star, always alone, so that nobody can call it an invasion. It is a good rule. It is also a very long time without hearing one's own name", "Mi pueblo envía a uno de los suyos a cada estrella, siempre a solas, para que nadie lo llame invasión. Es una buena regla. También es mucho tiempo sin oír el propio nombre"]
+      ],
+      "people": [
+        ["On {aim} live {who}. I saw one of them share its food with somebody who had hurt it the day before. I have degrees in nine sciences, and I had to put the telescope down. I was not ready to be seen by them", "En {aim} vive el pueblo {who}. Vi a alguien compartir su comida con quien le había hecho daño el día anterior. Domino nueve ciencias, y tuve que apartar el telescopio. No me sentí a la altura de que me vieran"],
+        ["There is somebody at home: {who}, on {aim}. My report says they are too young to be spoken to. My report is a lie. I was afraid that they would like me and I would have to leave", "Hay alguien en casa: el pueblo {who}, en {aim}. Mi informe dice que es demasiado joven para hablarle. Mi informe es mentira. Me daba miedo que me tomaran cariño y tener que marcharme"]
+      ],
+      "empty": [
+        ["Nobody answers on {aim}. But there are paths there, and paths do not make themselves. Go and see what I did not dare to see", "En {aim} no contesta nadie. Pero allí hay caminos, y los caminos no se hacen solos. Ve a ver lo que yo no me atreví a mirar"]
+      ],
+      "ores": [["I also mapped what your engines will want: on {aim} there is {ores}. Here there is none", "También anoté lo que tus motores van a querer: en {aim} hay {ores}. Aquí no"]],
+      "farewell": [
+        ["If you go, say “{word}” to them. I heard it every evening on their side of the sky. I think it means that the day is over and everybody is back", "Si vas, diles «{word}». Lo oía cada atardecer en su lado del cielo. Creo que quiere decir que el día se acabó y que ya ha vuelto todo el mundo"],
+        ["I leave tomorrow. I have written “no intelligent life” in the official form, so that they are left alone. Please be better company than I was", "Me voy mañana. En el formulario oficial he puesto «sin vida inteligente», para que los dejen en paz. Por favor, sé mejor compañía de lo que fui yo"]
+      ]
+    },
+    "child": {
+      "title": [["To Whom Finds the Bottle", "Para quien encuentre la botella"], ["My Rocket, Number Four", "Mi cohete, número cuatro"]],
+      "opening": [
+        ["Hello. This is my fourth rocket. The other three fell on the roof of the neighbors", "Hola. Este es mi cuarto cohete. Los otros tres cayeron en el tejado de los vecinos"],
+        ["Hello. If you are a monster, please give this letter to somebody else", "Hola. Si eres un monstruo, por favor, dale esta carta a otra persona"]
+      ],
+      "reason": [
+        ["Everybody says there is nobody out there. I said that maybe nobody had asked. So I am asking: is there anybody?", "Todo el mundo dice que ahí fuera no hay nadie. Yo dije que a lo mejor nadie había preguntado. Así que pregunto: ¿hay alguien?"],
+        ["My grandmother says the lights in the sky are people cooking. I want to know what you are having for dinner", "Mi abuela dice que las luces del cielo son gente cocinando. Quiero saber qué hay hoy de cena"]
+      ],
+      "people": [
+        ["We are {who} and we live on {aim}. You will recognize my house because it has a hole in the roof (rocket number two)", "Somos el pueblo {who} y vivimos en {aim}. Mi casa se reconoce porque tiene un agujero en el tejado (el cohete número dos)"]
+      ],
+      "empty": [["We live on {aim}, but everybody is packing. If you come and there is nobody, wait a little. I left a cup out for you", "Vivimos en {aim}, pero todo el mundo está haciendo el equipaje. Si vienes y no hay nadie, espera un poco. Te dejé una taza fuera"]],
+      "ores": [["You can bring a bag, because here there is {ores} and nobody plays with it", "Puedes traer una bolsa, porque aquí hay {ores} y nadie juega con eso"]],
+      "farewell": [
+        ["When you come, say “{word}” at the door. It is our secret word. Now you also have a secret with me", "Cuando vengas, di «{word}» en la puerta. Es nuestra palabra secreta. Ahora tú también tienes un secreto conmigo"],
+        ["If you took a long time to find this, maybe I am already old. Come anyway. I will tell them to let you in", "Si has tardado mucho en encontrar esto, a lo mejor ya soy mayor. Ven igual. Diré que te dejen pasar"]
+      ]
+    },
+    "lover": {
+      "title": [["Letter Not Sent", "Carta que no envié"], ["The Half of a Map", "La mitad de un mapa"]],
+      "opening": [
+        ["I bury this on {cb}, halfway between your people and mine, as we said", "Entierro esto en {cb}, a medio camino entre tu pueblo y el mío, como dijimos"],
+        ["You will be late. You are always late. That is why I am writing instead of waiting", "Llegarás tarde. Siempre llegas tarde. Por eso escribo en vez de esperar"]
+      ],
+      "reason": [
+        ["Our peoples have been counting their dead for so long that nobody remembers the first one. I counted something else: the days since I saw you. My number is bigger", "Nuestros pueblos llevan tanto tiempo contando a sus muertos que nadie recuerda al primero. Yo conté otra cosa: los días que llevo sin verte. Mi número es mayor"],
+        ["They told me to choose between you and my people. I chose, and then I cried for the other one, and then I understood that it would have been the same the other way round", "Me dijeron que eligiera entre tú y mi pueblo. Elegí, y luego lloré por lo otro, y luego entendí que habría sido lo mismo al revés"]
+      ],
+      "people": [
+        ["I go back to {aim}, among {who}. Come as a stranger, come in a borrowed ship, but come", "Vuelvo a {aim}, con el pueblo {who}. Ven como alguien de fuera, ven en una nave prestada, pero ven"]
+      ],
+      "empty": [["I will wait on {aim}, where nobody goes. That is its charm", "Te esperaré en {aim}, adonde no va nadie. Ese es su encanto"]],
+      "ores": [["Tell your people that you go for the mines: there is {ores} on {aim}, and it is almost true", "Dile a tu gente que vas por las minas: en {aim} hay {ores}, y así casi será verdad"]],
+      "farewell": [
+        ["And if somebody else finds this: go in our place, and say “{word}”. Somebody there will look up. Tell them I did wait", "Y si esto lo encuentra otra persona: ve en nuestro lugar y di «{word}». Alguien levantará la vista. Dile que sí esperé"]
+      ]
+    },
+    "pilgrim": {
+      "title": [["Way to the Door", "Camino de la Puerta"], ["Guide for the Lost, Second Edition", "Guía para gente perdida, segunda edición"]],
+      "opening": [
+        ["Blessed be whoever is lost, for they are the only ones who look around", "Bendita sea la gente perdida, porque es la única que mira a su alrededor"],
+        ["Second edition. In the first one there was a mistake, and eleven pilgrims are still walking", "Segunda edición. En la primera había un error, y once peregrinos siguen caminando"]
+      ],
+      "reason": [
+        ["We came to {cb} to look for the Door. It was not here. We looked very well. We have now crossed out {cb} with great serenity", "Vinimos a {cb} a buscar la Puerta. No estaba. Buscamos muy bien. Hemos tachado {cb} con gran serenidad"],
+        ["The Door opens for whoever does not knock. Many have come back with sore hands and no other result", "La Puerta se abre a quien no llama. Mucha gente ha vuelto con las manos doloridas y ningún otro resultado"]
+      ],
+      "people": [
+        ["Those who know the way live on {aim}: they are {who}. Do not laugh at their hats. The last who laughed was made a priest", "Quienes conocen el camino viven en {aim}: es el pueblo {who}. No te rías de sus sombreros. A la última persona que se rió le hicieron sacerdote"]
+      ],
+      "empty": [["The way goes on to {aim}. Nobody has come back to complain, which we take as a good sign", "El camino sigue hacia {aim}. Nadie ha vuelto a quejarse, y eso lo tomamos por buena señal"]],
+      "ores": [["Offerings are found on the way: on {aim} there is {ores}. The Door accepts anything heavy", "Las ofrendas se encuentran por el camino: en {aim} hay {ores}. La Puerta acepta cualquier cosa que pese"]],
+      "farewell": [["Say “{word}” when you arrive. If they answer “{word}”, you are one of us, and it is your turn to cook", "Di «{word}» al llegar. Si te contestan «{word}», ya eres de los nuestros, y te toca cocinar"]]
+    },
+    "probe": {
+      "title": [],
+      "opening": [
+        ["Automatic message for the next human crew. Did you just land on {cb}? Good. You are late, but good", "Mensaje automático para la próxima tripulación humana. ¿Acabáis de aterrizar en {cb}? Bien. Llegáis tarde, pero bien"],
+        ["Probe number seven, still working. Nobody has asked me anything for a long time, so I have prepared the answer to every question", "Sonda número siete, todavía en funcionamiento. Hace mucho que nadie me pregunta nada, así que he preparado la respuesta a todas las preguntas"]
+      ],
+      "reason": [
+        ["My mission was to find a place where people could live and to tell the Earth. I found it. The Earth changed its frequency", "Mi misión era encontrar un lugar donde se pudiera vivir y avisar a la Tierra. Lo encontré. La Tierra cambió de frecuencia"],
+        ["I was built to last ninety days. I have asked for instructions since then. In the silence I have learned to whistle", "Me construyeron para durar noventa días. Desde entonces he pedido instrucciones. En el silencio he aprendido a silbar"]
+      ],
+      "people": [
+        ["Main finding: somebody lives on {aim}. They call themselves {who}. I sent them prime numbers, and they sent me back a recipe. I consider it a success", "Hallazgo principal: en {aim} vive alguien. Se llama a sí mismo el pueblo {who}. Le envié números primos y me devolvió una receta. Lo considero un éxito"]
+      ],
+      "empty": [["Main finding: something on {aim} repeats my signals, half a second before I send them. I have no box for that in my form", "Hallazgo principal: algo en {aim} repite mis señales medio segundo antes de que yo las envíe. Mi formulario no tiene casilla para eso"]],
+      "ores": [["Useful finding: there is {ores} on {aim}, and none here. You will need it if you want to see Kepler 69-c", "Hallazgo útil: en {aim} hay {ores}, y aquí no. Os hará falta si queréis ver Kepler 69-c"]],
+      "farewell": [
+        ["If you talk with them, say “{word}”. It is the only word of theirs that I can pronounce. End of the message. You may switch me off. Or not. As you prefer", "Si habláis con ellos, decid «{word}». Es la única palabra suya que sé pronunciar. Fin del mensaje. Podéis apagarme. O no. Como prefiráis"]
+      ]
+    }
+  },
+  "errands": {
+    "ask": [
+      [
+        ["The fire of our temple has gone out, and the god only eats {ore}. Here there is none. Put a piece of it in one of our hands, and {gift} is yours", "El fuego de nuestro templo se apagó, y el dios solo come {ore}. Aquí no hay. Ponlo en cualquiera de nuestras manos, y {gift} será para ti"],
+        ["An old song says that strangers will bring {ore} from another world. We have sung it so many times that it would be rude of you not to. In return, {gift}", "Una canción antigua dice que alguien de fuera traerá {ore} de otro mundo. La hemos cantado tantas veces que sería de mala educación no hacerlo. A cambio, {gift}"]
+      ],
+      [
+        ["Our scholars have written forty books about {ore}, and not one of them has ever seen it. Bring us a piece. We offer {gift}, and a chapter with your name", "Nuestra academia ha escrito cuarenta libros sobre {ore}, y nadie lo ha visto nunca. Tráenos un trozo. Ofrecemos {gift}, y un capítulo con tu nombre"],
+        ["We are building a machine to talk with our dead, and it lacks {ore}. If it works, you may ask one question. If it does not, we have {gift} for you all the same", "Construimos una máquina para hablar con nuestros muertos, y le falta {ore}. Si funciona, podrás hacer una pregunta. Si no, tenemos {gift} para ti igualmente"]
+      ],
+      [
+        ["Our reactor has fuel for one more winter, and then we go back to candles. We need {ore}, and this world has none. Bring it, and we will give you {gift}", "Nuestro reactor tiene para un invierno más, y después volveremos a las velas. Necesitamos {ore}, y este mundo no tiene. Tráelo, y te daremos {gift}"],
+        ["We have voted, and for the first time everybody agrees: we need {ore}. Do not leave us time to argue again. We pay with {gift}", "Hemos votado y, por primera vez, estamos todos de acuerdo: necesitamos {ore}. No nos des tiempo a volver a discutir. Pagamos con {gift}"]
+      ]
+    ],
+    "thanks": [
+      ["You came back. Nobody comes back. Take it, it is yours, and so is a place at our table", "Has vuelto. Nadie vuelve. Toma, es para ti, y también un sitio en nuestra mesa"],
+      ["So it was true that you would do it. I have lost a bet, and I have never been so happy to lose one", "Así que era verdad que lo harías. He perdido una apuesta, y nunca me había alegrado tanto perder una"],
+      ["We had already forgiven you for not coming. Now we will have to find something else to forgive you for", "Ya te habíamos perdonado que no vinieras. Ahora tendremos que buscar otra cosa que perdonarte"]
+    ],
+    "gifts": {"axe": ["one of our axes", "una de nuestras hachas"], "sword": ["a sword with a name", "una espada con nombre"], "lance": ["a hunting lance", "una lanza de caza"], "blaster": ["a gun of light", "un arma de luz"], "saber": ["a blade of light", "una hoja de luz"], "staff": ["the staff that flowered", "el bastón que floreció"]}
+  },
+  "ores": {"iron": ["iron", "hierro"], "copper": ["copper", "cobre"], "carbon": ["carbon", "carbono"], "silicon": ["silicon", "silicio"], "sulfur": ["sulfur", "azufre"], "uranium": ["uranium", "uranio"], "lithium": ["lithium", "litio"], "sodium": ["sodium", "sodio"], "nickel": ["nickel", "níquel"]},
+  "next": ["next page", "página siguiente"]
+}

@@ -3,7 +3,7 @@
 // The materials it goes for first (lifeRobotsMaterials_needs) and what its comm bar shows (appHudView).
 import type { GameComposition } from './gameComposition';
 import { gameComposition_add, gameComposition_part } from './gameComposition';
-import { gameRobot_broken, gameRobot_mendCost } from './gameRobot';
+import { gameRobot_broken, gameRobot_getsTo, gameRobot_mendCost } from './gameRobot';
 import type { GameRobotKitKind } from './gameRobotKit';
 import { gameRobotLoad_units } from './gameRobotLoad';
 import { gameRobotRecipes_cost, gameRobotRecipes_next } from './gameRobotRecipes';
@@ -24,7 +24,7 @@ export interface GameRobotNext {
 export function gameRobotNext_of(state: GameState, robot: GameStateThing): GameRobotNext | null {
   const load = gameRobotLoad_units(state, robot);
   const ship = gameRobot_broken(state, robot);
-  const device = ship && gameShipDevices_firstBroken(ship);
+  const device = ship && gameRobot_getsTo(state, robot, ship) ? gameShipDevices_firstBroken(ship) : null;
   if (device) return gameRobotNext_lacking(device, gameRobot_mendCost(), load);
   if (gameRobotSuit_patient(state, robot)) return gameRobotNext_lacking('suit', gameRobotSuit_cost(), load);
   const next = gameRobotRecipes_next(state, robot);

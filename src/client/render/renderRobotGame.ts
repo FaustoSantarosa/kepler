@@ -14,6 +14,7 @@ import { renderRobotDesign_params, renderRobotDesign_used } from './renderRobotD
 import type { RenderRobotBuildPart } from './renderRobotBuild';
 import type { RenderRobotFirstKind, RenderRobotFirstLeast } from './renderRobotFirst';
 import { renderRobotFirst_kind, renderRobotFirst_roll } from './renderRobotFirst';
+import { renderMerged_split } from './renderMerged';
 import { renderSnap_beat } from './renderSnap';
 import type { RenderRobotMotionFound, RenderRobotMotionSensorFound } from './renderRobotMotion';
 import { config_ROBOT_REF } from '../../shared/config';
@@ -162,6 +163,7 @@ export function renderRobotGame_print(robot: THREE.Object3D): RenderRobotGamePri
   const id = place < config_ROBOT_REF ? renderRobotGame_made(motion.group).ids[place - 1] : config_ROBOT_REF + thing;
   const piece = body.children.find((o) => o.userData.partId === id);
   if (!piece) return null;
+  const renderRobotGame_merge = renderMerged_split(robot); // the parts move as this one makes room
   robot.updateWorldMatrix(true, true);
   for (const solder of body.children.filter((o) => o.userData.solderTo === id)) piece.attach(solder);
   const was = renderRobotShape_build(CONFIG, before, renderRobotGame_values(motion.group)).children[0];
@@ -179,7 +181,7 @@ export function renderRobotGame_print(robot: THREE.Object3D): RenderRobotGamePri
   motion.units = units.filter(renderRobotGame_still);
   motion.sensors = sensors.filter(renderRobotGame_still);
   const renderRobotGame_settle = (share: number) => moved.forEach(({ object, from, to }) => object.position.lerpVectors(from, to, share));
-  return { piece, settle: renderRobotGame_settle, end: () => (renderRobotGame_settle(1), void Object.assign(motion, { units, sensors })) };
+  return { piece, settle: renderRobotGame_settle, end: () => (renderRobotGame_settle(1), Object.assign(motion, { units, sensors }), renderRobotGame_merge()) };
 }
 
 /** Tells each storage which one it is for the game (renderRobotLoad): those it was built with in the order it loses them, then the fitted ones. */

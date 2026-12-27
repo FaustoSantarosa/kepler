@@ -10,6 +10,9 @@ import { renderBiota_clear, renderBiota_drawn, renderBiota_overHorizon, renderBi
 import type { RenderBiotaSkinPose } from './renderBiotaSkin';
 import { renderBiotaSkin_room, renderBiotaSkin_send, renderBiotaSkin_write } from './renderBiotaSkin';
 import { renderLight_solidCaster } from './renderLight';
+import { renderPlainShape_use } from './renderPlainShape';
+import { renderQuality_on } from './renderQuality';
+import { renderStill_hold } from './renderStill';
 import type { RenderShapesLook } from './renderShapes';
 import { renderShapes_build } from './renderShapes';
 import { type RenderKindsKind, renderKinds_build, renderKinds_is } from './renderKinds';
@@ -30,6 +33,8 @@ interface RenderBatchesBatch {
   capacity: number;
   /** The things drawn last time, in instance order. */
   shown: THREE.Object3D[];
+  /** Drawn with few triangles (toaster quality). */
+  plain: boolean;
 }
 
 /** The shapes whose individuals move by themselves (renderBiotaSkin). */
@@ -76,7 +81,8 @@ const renderBatches_stockKey = (typeKey: string, key: string): string => (render
 export function renderBatches_prepare(typeKey: string, key: string, count: number, look: RenderShapesLook | undefined, holder: THREE.Object3D, kind?: RenderKindsKind): void {
   const at = renderBatches_stockKey(typeKey, key);
   if (stock.has(at)) return;
-  const batch: RenderBatchesBatch = { parts: renderBatches_parts(kind ? renderKinds_build(kind) : renderShapes_build(typeKey, look)), meshes: [], capacity: 0, shown: [] };
+  const batch: RenderBatchesBatch = { parts: renderBatches_parts(kind ? renderKinds_build(kind) : renderShapes_build(typeKey, look)), meshes: [], capacity: 0, shown: [], plain: false };
+  renderBatches_detail(batch);
   renderBatches_grow(batch, count, holder);
   stock.set(at, batch);
 }
@@ -132,6 +138,7 @@ export function renderBatches_draw(items: readonly { typeKey: string; object: TH
   }
   for (const [typeKey, { objects, dirty }] of byType) {
     const batch = renderBatches_batch(typeKey, objects.length);
+    renderBatches_detail(batch);
     renderBiota_drawn(`batch:${typeKey}`, objects.length, totals.get(typeKey) ?? 0);
     const same = batch.shown.length === objects.length && objects.every((o, i) => batch.shown[i] === o);
     let wrote = false;
@@ -151,6 +158,14 @@ export function renderBatches_draw(items: readonly { typeKey: string; object: TH
       mesh.instanceMatrix.needsUpdate = true;
     }
   }
+}
+
+/** Its shapes in full or plain, by the quality now. */
+function renderBatches_detail(batch: RenderBatchesBatch): void {
+  const plain = !renderQuality_on('fullShapes');
+  if (batch.plain === plain) return;
+  batch.plain = plain;
+  for (const part of batch.parts) renderPlainShape_use(part.geometry, plain);
 }
 
 /** A species' own materials (not the shared ones). */
@@ -182,10 +197,10 @@ export const renderBatches_posedPart = (): RenderBatchesPart | undefined => [...
 function renderBatches_batch(typeKey: string, needed: number): RenderBatchesBatch {
   let batch = batches.get(typeKey);
   if (!batch) {
-    batch = (cb ? stock.get(renderBatches_stockKey(typeKey, cb)) : undefined) ?? { parts: renderBatches_parts(renderShapes_build(typeKey, looks.get(typeKey))), meshes: [], capacity: 0, shown: [] };
+    batch = (cb ? stock.get(renderBatches_stockKey(typeKey, cb)) : undefined) ?? { parts: renderBatches_parts(renderShapes_build(typeKey, looks.get(typeKey))), meshes: [], capacity: 0, shown: [], plain: false };
     if (cb) stock.set(renderBatches_stockKey(typeKey, cb), batch);
     batch.shown = [];
-    for (const mesh of batch.meshes) parent.add(mesh); // built ahead, or left at the last landing
+    for (const mesh of batch.meshes) (parent.add(mesh), renderStill_hold(mesh)); // built ahead, or left at the last landing
     batches.set(typeKey, batch);
     renderBiota_set({
       key: `batch:${typeKey}`, family: 'batch', total: needed,
@@ -216,6 +231,7 @@ function renderBatches_grow(batch: RenderBatchesBatch, needed: number, under: TH
     mesh.frustumCulled = false;
     mesh.boundingSphere = everywhere;
     under.add(mesh);
+    renderStill_hold(mesh);
     return mesh;
   });
 }

@@ -11,7 +11,7 @@
 //   &infinite    every half second, everything that can be full refills: crew health, food, battery,
 //                oxygen tank, jetpack, and the crew ship's systems, fuel and warp battery; the host's flag counts for the crew
 //   &nobounce    no ground bounce light from chest lamps (renderActorBounce): to compare looks and cost
-//   &quality=<q> graphics quality high, low or auto for this page, over the player's saved choice (appQuality)
+//   &quality=<q> graphics quality high, low, auto or toaster for this page, over the player's saved choice (appQuality)
 //   &fps         show frames per second, the slowest frame and the render scale under the score and version
 //   &info        show the current planet or moon's facts under them: caves, tide lock, habitable (and why)
 //   &intro       the robot's introduction also with &out, &aboard or &cave, which skip it: every other new flight has it
@@ -76,7 +76,7 @@ export interface UrlFlags {
   /** A saved game's seat token, or null. */
   seat: string | null;
   /** Graphics quality for this page, or null for the player's own choice. */
-  quality: 'high' | 'low' | 'auto' | null;
+  quality: 'high' | 'low' | 'auto' | 'toaster' | null;
   /** Show the frame-rate meter. */
   fps: boolean;
   /** Show the current body's info (caves, locked, habitable). */
@@ -94,7 +94,7 @@ export function urlFlags_read(): UrlFlags {
   const room = params.get('room');
   const solo = params.has('solo') || room === 'solo';
   const quality = params.get('quality');
-  return { quality: quality === 'high' || quality === 'low' || quality === 'auto' ? quality : null, roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), fps: params.has('fps'), info: params.has('info'), noBounce: params.has('nobounce'), log: params.has('log'), bench: params.has('bench') };
+  return { quality: quality === 'high' || quality === 'low' || quality === 'auto' || quality === 'toaster' ? quality : null, roomId: room && room !== 'solo' ? room : null, solo, seat: params.get('seat'), fps: params.has('fps'), info: params.has('info'), noBounce: params.has('nobounce'), log: params.has('log'), bench: params.has('bench') };
 }
 
 /** The start parameters in a query string, read. */

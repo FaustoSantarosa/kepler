@@ -10,7 +10,7 @@
 // robot.craft = 1 while it does (0 = no), robot.craftTick = the tick it started; the piece says what it is.
 import { config_ROBOT_CRAFT } from '../../shared/config';
 import type { GameComposition } from './gameComposition';
-import { gameComposition_none } from './gameComposition';
+import { gameComposition_none, gameComposition_of } from './gameComposition';
 import { gameCave_opening } from './gameCave';
 import { gameEvents_KIND } from './gameEvents';
 import { gameIce_roof } from './gameIce';
@@ -25,6 +25,7 @@ import { gameRobotRecipes_cost, gameRobotRecipes_plan } from './gameRobotRecipes
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_at, gameState_blocked, gameState_event, gameState_inSlot, gameState_setHolder, gameState_spawn } from './gameState';
 import { gameRobot_PHRASE } from './gameRobot';
+import { gameWeapons_key } from './gameWeapons';
 import { hexGrid_closestSlot, hexGrid_neighborAngle, hexGrid_wrap } from './hexGrid';
 import { lifeMind_ACTION } from './lifeMind';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
@@ -88,7 +89,7 @@ export function gameRobotCraft_start(state: GameState, robot: GameStateThing, pl
 function gameRobotCraft_new(state: GameState, robot: GameStateThing, plan: GameRobotRecipesPlan, cell: number): GameStateThing {
   if (plan.from) gameRobotBreak_scrap(state, robot, plan.from);
   const own = plan.loose ? {} : { species: gameRobotKit_group(robot), value: gameRobotKit_value(plan.kind, plan.level), goal: Math.max(0, plan.place) };
-  return gameState_spawn(state, thingTypes_id(plan.loose ? 'battery' : 'robotPart'), cell, {
+  return gameState_spawn(state, thingTypes_id(plan.weapon ?? (plan.loose ? 'battery' : 'robotPart')), cell, {
     ...own, holder: robot.id, slot: plan.place > 0 ? gameState_SLOT.printing : gameState_SLOT.making,
     layer: robot.layer, body: robot.body, prevOwner: robot.id,
   });
@@ -126,17 +127,18 @@ export function gameRobotCraft_tick(state: GameState, robot: GameStateThing): vo
   else gameState_setHolder(state, piece, 0, 0, piece.cell);
   robot.craft = robot.craftTick = 0;
   gameState_event(state, gameEvents_KIND.craft, piece.type, robot.id);
-  if (thingTypes_get(robot.type).key === 'robot') gameState_event(state, gameEvents_KIND.say, robot.id, gameRobot_PHRASE.crafted, piece.type);
+  if (thingTypes_get(robot.type).key === 'robot') gameState_event(state, gameEvents_KIND.say, robot.id, gameWeapons_key(piece) ? gameRobot_PHRASE.weapon : gameRobot_PHRASE.crafted, piece.type);
 }
 
-/** What a piece costs as: a loose battery, as a part of level 1. */
+/** What a piece costs as: a loose battery, as a part of level 1; a weapon, a battery level like it, and what it is made of. */
 function gameRobotCraft_made(piece: GameStateThing): GameRobotKitPart | undefined {
-  return thingTypes_get(piece.type).key === 'battery' ? { kind: 'battery', level: 1 } : gameRobotKit_part(piece) ?? undefined;
+  return thingTypes_get(piece.type).key === 'battery' || gameWeapons_key(piece) ? { kind: 'battery', level: 1 } : gameRobotKit_part(piece) ?? undefined;
 }
 
 /** The units the craft under way uses up. */
 function gameRobotCraft_cost(state: GameState, robot: GameStateThing): GameComposition {
   const piece = robot.craft === 0 ? undefined : gameRobotCraft_piece(state, robot);
+  if (gameWeapons_key(piece)) return gameComposition_of(state, piece!);
   const part = piece && gameRobotCraft_made(piece);
   return part ? gameRobotRecipes_cost(part.kind, part.level) : gameComposition_none();
 }

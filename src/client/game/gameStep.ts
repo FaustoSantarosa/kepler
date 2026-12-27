@@ -27,6 +27,8 @@ import { lifePack_tick } from './lifePack';
 import { lifeRobots_tick } from './lifeRobots';
 import { lifeSleep_tick } from './lifeSleep';
 import { gameNature_tick } from './gameNature';
+import { gameImmortal_tick } from './gameImmortal';
+import { gameArrival_tick } from './gameArrival';
 import { gameStory_tick } from './gameStory';
 import { gameWeather_tick } from './gameWeather';
 import { gameTalk_control } from './gameTalk';
@@ -69,6 +71,8 @@ function gameStep_run(state: GameState): void {
     gameStep_planet(state);
   }
   gameNature_tick(state);
+  gameArrival_tick(state);
+  gameImmortal_tick(state);
   gameStory_tick(state);
   gameInfinite_tick(state); // test flag ?infinite
 }

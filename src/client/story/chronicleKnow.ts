@@ -38,6 +38,7 @@ function chronicleKnow_stays(run: ChronicleTypesRun, who: StoryTypesEntity): { f
 }
 
 function chronicleKnow_how(e: ChronicleTypesEvent, who: StoryTypesEntity, at: StoryTypesEntity | null, tech: number): ChronicleTypesHow | null {
+  if (e.secret) return null;
   if (e.who === who || e.target === who || e.made === who) return 'own';
   if (!at || !e.body) return null;
   if (e.body === at) return e.public >= 1 ? 'saw' : null;
@@ -70,7 +71,7 @@ function chronicleKnow_list(config: ChronicleTypesConfig, run: ChronicleTypesRun
     if (e.id > end) break;
     if (e.id < start) continue;
     const stay = stays.filter((s) => s.from <= e.minute).pop();
-    const how = chronicleKnow_how(e, who, stay?.body ?? null, techThen(e.minute)) ?? (past && e.minute < past.minute && e.who === past.who ? 'own' : null);
+    const how = chronicleKnow_how(e, who, stay?.body ?? null, techThen(e.minute)) ?? (past && !e.secret && e.minute < past.minute && e.who === past.who ? 'own' : null);
     if (how) (told.has(e.id) || (cares[e.card] ?? 0) >= 4 ? knows : spare).push({ event: e.id, how });
     else if (kind !== 'blackBox' && chronicleKnow_digs(e, who, chronicleKnow_body(who), tech)) dug.push({ event: e.id, how: 'dug' });
   }
@@ -153,7 +154,7 @@ export function chronicleKnow_tellers(config: ChronicleTypesConfig, run: Chronic
   // Recordings, wherever a story would be left without anyone it happened to.
   for (const who of run.entities) {
     if ((who.type !== 'mission' && who.type !== 'people') || out.some((t) => t.who === who)) continue;
-    const mine = run.events.filter((e) => (e.who === who || e.made === who || e.target === who) && e.body && run.told.includes(e.id));
+    const mine = run.events.filter((e) => (e.who === who || e.made === who || e.target === who) && e.body && !e.secret && run.told.includes(e.id));
     const last = mine[mine.length - 1];
     if (!last) continue;
     // They know nothing that came after them.

@@ -1,16 +1,23 @@
-// @file Graphics quality: high (everything on), low (every optional effect off) or auto (gives effects up one by one until frames reach 50 fps, back when there is room).
+// @file Graphics quality: high (everything on), low (every optional effect off), auto (gives effects up one by one until frames reach 50 fps, back when there is room) or toaster (for very slow computers: whatever is only there to look good is gone).
 //
 // The one owner of what is on: each effect asks renderQuality_on every frame, the renderer asks for its pixel ratio.
 // Looks only, per browser: never read into the game. Never given up (the user's rule): sun shadows (only their map gets
 // coarser), all grass, insects, rain and snow (far rain and snow may be faked: 'richFall'); nor what the player must see (clouds, storms, the sea, lamps, markers).
+// Toaster, which only the player chooses (auto never goes there), breaks that rule for shadows and part of the grass, but
+// takes nothing away from the game: every rock, alien, plant and item is drawn, and is where the others see it.
 import type * as THREE from 'three';
 
-export type RenderQualityMode = 'high' | 'low' | 'auto';
+export type RenderQualityMode = 'high' | 'low' | 'auto' | 'toaster';
 /** Optional effects: sun glare; the chest lamp's bounce light; every raining cloud's drops (off: near clouds only, far ones as curtains, renderWeatherFall); atmospheres' inner layer; their swirls (off: even air); the 2048² sun shadow map (off: 1024²); chest lamps' shadows; the ground's and caves' little hexagons (off: smooth, renderRelief); the full sea shader (off: renderLiquidPlain); things in front of the astronaut turning see-through (off: not drawn at all, renderPopOut). */
-export type RenderQualityEffect = 'glare' | 'bounce' | 'richFall' | 'innerAir' | 'airSwirls' | 'fineShadows' | 'lampShadows' | 'relief' | 'richSea' | 'seeThrough';
+export type RenderQualityEffect = 'glare' | 'bounce' | 'richFall' | 'innerAir' | 'airSwirls' | 'fineShadows' | 'lampShadows' | 'relief' | 'richSea' | 'seeThrough' | RenderQualityBasic;
+/** Given up by toaster alone: shadow maps (off: a dark spot under things, renderSpotShadow); shapes with all their triangles (off: renderPlainShape, simple grass, rounder clouds); every tuft of grass (off: about half, some on each grassy cell); planets and moons as they are in the sky seen from the ground (off: plain balls); star trails in a warp. */
+type RenderQualityBasic = 'shadowMaps' | 'fullShapes' | 'allTufts' | 'skyBodies' | 'starTrails';
 
 /** What auto gives up, in order, least missed first. A number = the resolution scale from there on. Costs: dev/docs/PERFORMANCE.md. */
 const STEPS: readonly (RenderQualityEffect | number)[] = ['glare', 'bounce', 'richFall', 'innerAir', 'airSwirls', 'seeThrough', 'fineShadows', 0.85, 'lampShadows', 0.7, 'relief', 'richSea', 0.55];
+const BASIC: ReadonlySet<string> = new Set<RenderQualityBasic>(['shadowMaps', 'fullShapes', 'allTufts', 'skyBodies', 'starTrails']);
+/** Toaster's resolution scale, and the most device pixels per CSS pixel it starts from. */
+const TOASTER = { scale: 0.5, ratio: 1 };
 /** Auto's aim: under it for SLOW_WINDOWS windows in a row gives one thing up; at ROOM_FPS or more for ROOM_SECONDS takes one back. */
 const TARGET_FPS = 50;
 const ROOM_FPS = 55;
@@ -53,7 +60,7 @@ export function renderQuality_set(next: RenderQualityMode, smooth = true, rememb
   mode = next;
   antialias = next === 'high' || (next === 'auto' && smooth);
   onSmoothing = remember;
-  step = next === 'low' ? STEPS.length : 0;
+  step = next === 'low' || next === 'toaster' ? STEPS.length : 0;
   slowWindows = roomSeconds = waitSeconds = 0;
   sinceBack = Infinity;
   nextWait = RETRY_SECONDS;
@@ -71,12 +78,14 @@ export function renderQuality_antialias(): boolean {
 
 /** Is this effect on now? */
 export function renderQuality_on(effect: RenderQualityEffect): boolean {
+  if (BASIC.has(effect)) return mode !== 'toaster';
   const at = STEPS.indexOf(effect);
   return at < 0 || at >= step;
 }
 
 /** The resolution scale now (1 = full). */
 export function renderQuality_scale(): number {
+  if (mode === 'toaster') return TOASTER.scale;
   for (let i = step - 1; i >= 0; i--) {
     const given = STEPS[i];
     if (typeof given === 'number') return given;
@@ -95,7 +104,7 @@ export function renderQuality_frame(renderer: THREE.WebGLRenderer): void {
   const scale = renderQuality_scale();
   if (scale === drawnScale) return;
   drawnScale = scale;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * scale);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, mode === 'toaster' ? TOASTER.ratio : 2) * scale);
 }
 
 function renderQuality_judge(now: number): void {

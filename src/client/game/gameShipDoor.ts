@@ -7,6 +7,7 @@
 // moves or turns on the ground: the camera stands in front of the ship until then (renderCameraStart).
 import { config_SHIP_DOOR } from '../../shared/config';
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
+import { gameArrival_out } from './gameArrival';
 import { gameCrew_isPlayer, gameCrew_list } from './gameCrew';
 import { gameEvents_KIND } from './gameEvents';
 import type { GameState, GameStateSuit, GameStateThing } from './gameState';
@@ -103,7 +104,7 @@ function gameShipDoor_ship(state: GameState, ship: GameStateThing): void {
   if (thingTypes_get(ship.type).key === 'ship') {
     wanted = gameRobotShip_tick(state, ship, landed);
     wanted = gameShipBond_tick(state, ship, landed) || wanted;
-  }
+  } else wanted = gameArrival_out(state, ship);
   for (const astro of gameCrew_list(state)) {
     const suit = state.suits.get(astro.id);
     if (!suit) continue;

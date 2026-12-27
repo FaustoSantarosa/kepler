@@ -9,6 +9,7 @@ import type { PeerProtocolEvents, PeerProtocolKeyframe, PeerProtocolMotion } fro
 import { peerProtocol_SUIT_FIELDS, peerProtocol_THING_FIELDS } from '../../shared/peerProtocol';
 import type { GameState } from './gameState';
 import { gameState_reindex } from './gameState';
+import { gameArrival_SKY } from './gameArrival';
 import { gameEvents_KIND } from './gameEvents';
 import { gameSetup_base } from './gameSetup';
 import { lifeOpinion_read, lifeOpinion_write } from './lifeOpinion';
@@ -18,9 +19,10 @@ import { gameMusic_follow, gameMusic_join, gameMusic_place, gameMusic_read, game
 
 /** Host side: when each thing/suit last changed, to send only recent changes. */
 export interface GameSyncTracker {
-  thingSig: Map<number, string>;
+  /** Every field as last seen (peerProtocol_THING_FIELDS, peerProtocol_SUIT_FIELDS). */
+  thingSig: Map<number, number[]>;
   thingChanged: Map<number, number>;
-  suitSig: Map<number, string>;
+  suitSig: Map<number, number[]>;
   suitChanged: Map<number, number>;
 }
 
@@ -55,17 +57,30 @@ export function gameSync_keyframe(state: GameState, whole = true): PeerProtocolK
   };
 }
 
+/** Keeps a thing's or suit's fields as they are now; true when one differs from what was kept, or nothing was. */
+function gameSync_note<Field extends string>(kept: Map<number, number[]>, id: number, now: Readonly<Record<Field, number>>, fields: readonly Field[]): boolean {
+  const was = kept.get(id);
+  if (!was) {
+    kept.set(id, fields.map((field) => now[field]));
+    return true;
+  }
+  let changed = false;
+  for (let i = 0; i < fields.length; i++) {
+    const value = now[fields[i]];
+    if (was[i] === value) continue;
+    was[i] = value;
+    changed = true;
+  }
+  return changed;
+}
+
 /** Host: notes what changed this tick and returns the motion packet (things/suits changed in the last few ticks). */
 export function gameSync_motion(state: GameState, tracker: GameSyncTracker): PeerProtocolMotion {
   const tick = state.header.tick;
   const since = tick - config_MOTION_REPEAT_TICKS + 1;
   const things = [];
   for (const thing of state.things.values()) {
-    const sig = peerProtocol_THING_FIELDS.map((f) => thing[f]).join(',');
-    if (tracker.thingSig.get(thing.id) !== sig) {
-      tracker.thingSig.set(thing.id, sig);
-      tracker.thingChanged.set(thing.id, tick);
-    }
+    if (gameSync_note(tracker.thingSig, thing.id, thing, peerProtocol_THING_FIELDS)) tracker.thingChanged.set(thing.id, tick);
     if ((tracker.thingChanged.get(thing.id) ?? -1) >= since) things.push({ ...thing });
   }
   for (const id of tracker.thingSig.keys()) {
@@ -76,11 +91,7 @@ export function gameSync_motion(state: GameState, tracker: GameSyncTracker): Pee
   }
   const suits = [];
   for (const suit of state.suits.values()) {
-    const sig = peerProtocol_SUIT_FIELDS.map((f) => suit[f]).join(',');
-    if (tracker.suitSig.get(suit.thingId) !== sig) {
-      tracker.suitSig.set(suit.thingId, sig);
-      tracker.suitChanged.set(suit.thingId, tick);
-    }
+    if (gameSync_note(tracker.suitSig, suit.thingId, suit, peerProtocol_SUIT_FIELDS)) tracker.suitChanged.set(suit.thingId, tick);
     if ((tracker.suitChanged.get(suit.thingId) ?? -1) >= since) suits.push({ ...suit });
   }
   return { t: 'motion', header: { ...state.header }, things, suits };
@@ -88,7 +99,7 @@ export function gameSync_motion(state: GameState, tracker: GameSyncTracker): Pee
 
 /** Host: the part of a motion packet a guest on planet `body` needs (things there and their suits). */
 export function gameSync_motionFor(state: GameState, motion: PeerProtocolMotion, body: number): PeerProtocolMotion {
-  const things = motion.things.filter((t) => t.body === body);
+  const things = motion.things.filter((t) => t.body === body || t.body === gameArrival_SKY); // and a ship coming down
   const suits = motion.suits.filter((s) => state.things.get(s.thingId)?.body === body);
   return { t: 'motion', header: motion.header, things, suits };
 }

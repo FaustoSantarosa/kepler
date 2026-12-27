@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { renderActor_setNight } from './renderActor';
 import { renderCaveLight_fill } from './renderCaveLight';
+import { renderQuality_on } from './renderQuality';
 
 export interface RenderLightRig {
   sun: THREE.DirectionalLight;
@@ -51,6 +52,8 @@ let sinceShadow = Infinity;
  * `night` (the sun is all but off there: no one sees the difference, and its shadows cost as much as by day).
  */
 export function renderLight_sunShadow(sun: THREE.DirectionalLight, fine: boolean, night: boolean, dt: number): void {
+  sun.castShadow = renderQuality_on('shadowMaps');
+  if (!sun.castShadow) return;
   const shadow = sun.shadow;
   const size = fine ? 2048 : 1024;
   sinceShadow += dt;

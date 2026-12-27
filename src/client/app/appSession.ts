@@ -17,7 +17,7 @@ import { appInfo_frame } from './appInfo';
 import { appLog_draw, appLog_frame, appLog_start } from './appLog';
 import { appLogTimes_run } from './appLogTimes';
 import { appLoading_frame } from './appLoading';
-import { appQuality_start } from './appQuality';
+import { appQuality_choose, appQuality_start } from './appQuality';
 import { menuScreen_mount, menuScreen_showCrew, menuScreen_showFlight, menuScreen_showMessage, menuScreen_showStart } from '../ui/menuScreen';
 import { uiServerText_of } from '../ui/uiServerText';
 import { uiText_t } from '../ui/uiText';
@@ -69,6 +69,7 @@ export function appSession_start(worldContainer: HTMLElement, uiContainer: HTMLE
     onAbort: () => appSession_end('abort'),
     onLoadFile: appSession_loadFile,
     onSetCrew: (crewName, difficulty, robotName) => lobbySocket_send({ t: 'setCrew', crewName, difficulty, robotName }),
+    onQuality: appQuality_choose,
     onSetSeed: (seed) => room && appStart_chooseSeed(room, seed ?? gameRandom_newSeed()),
   });
   hudScreen_mount(uiContainer);

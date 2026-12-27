@@ -46,10 +46,11 @@
       "list": 4,
       "difficulty": 5,
       "seed": 6,
-      "launch": 7,
-      "note": 8,
-      "copy": 9,
-      "leave": 10
+      "quality": 7,
+      "launch": 8,
+      "note": 9,
+      "copy": 10,
+      "leave": 11
     },
     "pause": {
       "text": 1,

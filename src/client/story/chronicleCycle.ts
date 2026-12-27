@@ -19,7 +19,7 @@ const ASK = texts.ask as unknown as Record<string, Text[]>;
 
 /** The last line a teller has: its last page, or its offer after what it knows. */
 export function chronicleCycle_last(teller: ChronicleTypesTeller): number {
-  return teller.cycle ? chronicleCycle_PAGES : teller.knows.length + 1;
+  return teller.cycle ? chronicleCycle_PAGES : teller.clue ? 4 : teller.errand ? 0 : teller.knows.length + 1;
 }
 
 export interface ChronicleCycleStory {

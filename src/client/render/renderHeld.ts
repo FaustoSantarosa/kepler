@@ -18,8 +18,8 @@ const SLOT_OFFSET: Record<number, [number, number, number]> = {
   6: [-0.075, 0.36, -0.268], // a backpack thing of its own (people at colonies, who have no jetpack)
 };
 
-/** Puts a worn or held thing on its holder (hidden while the holder is not drawn), or in a robot's storage (`load`). */
-export function renderHeld_place(object: THREE.Object3D, holder: THREE.Object3D | undefined, slot: number, load?: RenderRobotLoadThing | null): void {
+/** Puts a worn or held thing on its holder (hidden while the holder is not drawn), or in a robot's storage (`load`). `size`: of a living holder without hands to hold it by (renderCells_typeSize): beside its body, as big as suits it. */
+export function renderHeld_place(object: THREE.Object3D, holder: THREE.Object3D | undefined, slot: number, load?: RenderRobotLoadThing | null, size?: { height: number; footprint: number }): void {
   if (!holder) {
     object.visible = false;
     return;
@@ -47,11 +47,11 @@ export function renderHeld_place(object: THREE.Object3D, holder: THREE.Object3D 
     // bumps, leans and squashes instead of staying behind.
     const frame = (holder.userData.rig as { body?: THREE.Object3D } | undefined)?.body ?? holder;
     holder.updateMatrixWorld(true);
-    const offset = SLOT_OFFSET[slot] ?? [0, 1, 0];
+    const offset: [number, number, number] = size ? [size.footprint * 0.75, size.height * 0.5, size.footprint * 0.4] : SLOT_OFFSET[slot] ?? [0, 1, 0];
     object.position.copy(frame.localToWorld(new THREE.Vector3(...offset)));
     frame.getWorldQuaternion(object.quaternion);
   }
-  object.scale.setScalar(renderHeld_size(slot));
+  object.scale.setScalar(size ? Math.min(2, Math.max(0.6, size.height)) : renderHeld_size(slot));
 }
 
 const grips = new WeakMap<THREE.Object3D, THREE.Object3D | null>();

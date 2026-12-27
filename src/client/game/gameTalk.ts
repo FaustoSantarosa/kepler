@@ -4,14 +4,17 @@
 // (gameConversation), and the keys are its own: J one line back ("Sorry, what?"), K on, L leaves it;
 // J is there only with a line before, K only with one to come. Whoever has a part of
 // the history to tell gives its next line (gameTales), one per press; the rest answer with a phrase for how they are and
-// what they feel for the crew. A record told to its end starts again; robots with nothing left to tell are not offered.
-// suit.talkTeller = 1 + the teller whose line was said last (0 = a phrase), talkLine = that line (or the phrase).
+// what they feel for the crew. Whoever is not of the crew first asks who one is and says who it is (gameMeet, decision 0124). A record told to its end starts again; robots with nothing left to tell are not offered.
+// suit.talkTeller = 1 + the teller whose line was said last (0 = a phrase, below 0 = its first words), talkLine = that line (or the phrase).
 import { peerProtocol_KEY } from '../../shared/peerProtocol';
+import { gameBoss_silences } from './gameBoss';
 import { gameColony_isNpc } from './gameColony';
 import { gameConversation_end, gameConversation_leave, gameConversation_partner } from './gameConversation';
 import { gameCrew_is, gameCrew_isPlayer } from './gameCrew';
+import { gameErrand_open } from './gameErrand';
 import { gameEvents_KIND } from './gameEvents';
 import type { GameState, GameStatePlayer, GameStateSuit, GameStateThing } from './gameState';
+import { gameMeet_STAGE, gameMeet_answer, gameMeet_start } from './gameMeet';
 import { gameState_event } from './gameState';
 import { gameTales_again, gameTales_beside, gameTales_isBook, gameTales_next, gameTales_repeat, gameTales_step, gameTales_tell, gameTales_told, gameTales_worded } from './gameTales';
 import { hexGrid_ring } from './hexGrid';
@@ -29,7 +32,7 @@ const HEARS = config.astronauts.actions.talk.reach + 1;
 
 /** What the key says for this one ('' = it is not talked to): talk, or listen / read for whoever has a line of the history. */
 export function gameTalk_offer(state: GameState, thing: GameStateThing): '' | 'talk' | 'listen' | 'read' {
-  if (thing.health <= 0 || thing.asleep || thing.holder !== 0) return '';
+  if (thing.health <= 0 || thing.asleep || thing.holder !== 0 || thing.called < 0) return '';
   if (gameTales_next(state, thing) >= 0) return gameTales_isBook(state, thing) ? 'read' : 'listen';
   if (gameTales_again(state, thing) >= 0) return gameTales_isBook(state, thing) ? 'read' : 'listen';
   return gameTalk_chats(state, thing) ? 'talk' : '';
@@ -47,7 +50,7 @@ export function gameTalk_start(state: GameState, astro: GameStateThing, thing: G
   if (thingTypes_get(thing.type).key !== 'record') thing.facing = lifeWalk_faceToward(state, thing, astro.cell);
   gameConversation_leave(suit);
   suit.talkWith = thing.id;
-  if (gameTalk_next(state, suit, thing)) return;
+  if (gameMeet_start(state, suit, thing) || gameTalk_next(state, suit, thing)) return;
   const again = gameTales_again(state, thing);
   if (again < 0) return gameTalk_chat(state, suit, thing);
   suit.talkTeller = again + 1; // a record read to its end: from its first page
@@ -67,13 +70,19 @@ export function gameTalk_control(state: GameState, player: GameStatePlayer, astr
   const pressed = player.keys & ~player.prevKeys;
   if (pressed & peerProtocol_KEY.jump) gameConversation_leave(suit);
   else if (pressed & peerProtocol_KEY.leftHand) gameTalk_back(state, suit, thing);
-  else if (pressed & peerProtocol_KEY.rightHand) gameTalk_next(state, suit, thing);
+  else if (pressed & peerProtocol_KEY.rightHand) gameTalk_on(state, suit, thing);
   return true;
 }
 
 function gameTalk_lasts(state: GameState, astro: GameStateThing, thing: GameStateThing): boolean {
   if (thing.health <= 0 || thing.asleep || astro.asleep || thing.holder !== 0 || thing.exchange !== 0 || astro.exchange !== 0) return false;
   return thing.body === astro.body && thing.layer === astro.layer && hexGrid_ring(state.grid, astro.cell, HEARS).includes(thing.cell);
+}
+
+/** K: who the player is, then the history, or a phrase if there is none. */
+function gameTalk_on(state: GameState, suit: GameStateSuit, thing: GameStateThing): void {
+  if (suit.talkTeller === gameMeet_STAGE.ask) return gameMeet_answer(state, suit, thing);
+  if (!gameTalk_next(state, suit, thing) && suit.talkTeller < 0 && gameTalk_chats(state, thing)) gameTalk_chat(state, suit, thing);
 }
 
 /** Its next line, already told or not. False when there is none: nothing is said. */
@@ -89,6 +98,12 @@ function gameTalk_next(state: GameState, suit: GameStateSuit, thing: GameStateTh
 
 /** What it answers when it has nothing to tell. */
 function gameTalk_chat(state: GameState, suit: GameStateSuit, thing: GameStateThing): void {
+  const asks = gameErrand_open(state, thing);
+  if (asks >= 0 && !gameTalk_isHostile(state, thing)) { // what its people still waits for, again
+    [suit.talkTeller, suit.talkLine] = [asks + 1, 0];
+    return gameTales_repeat(state, thing, asks, 0);
+  }
+  suit.talkTeller = 0;
   suit.talkLine = gameTalk_isAlien(state, thing) ? lifeBrain_phrase(state, thing) : lifeHumans_answer(state, thing);
   gameState_event(state, gameEvents_KIND.say, thing.id, suit.talkLine);
 }
@@ -141,8 +156,10 @@ export function gameTalk_words(state: GameState, suit: GameStateSuit): { back: s
 /** What K says in this conversation (ui/uiText verb_…): by whether the next thing told happened after or before the last one; '' = that was the last line. */
 export function gameTalk_ask(state: GameState, suit: GameStateSuit): string {
   const thing = state.things.get(suit.talkWith);
+  if (suit.talkTeller === gameMeet_STAGE.ask) return 'talkName';
   const next = thing && gameTalk_ahead(state, suit, thing);
-  if (!next) return '';
+  if (!next) return thing && suit.talkTeller < 0 && gameTalk_chats(state, thing) ? 'talkHow' : '';
+  if (suit.talkTeller < 0) return 'talkTell';
   return next.teller === suit.talkTeller - 1 ? gameTales_step(state, next.teller, suit.talkLine, next.line) : 'talkMore';
 }
 
@@ -157,5 +174,5 @@ function gameTalk_isHuman(state: GameState, thing: GameStateThing): boolean {
 
 function gameTalk_isAlien(state: GameState, thing: GameStateThing): boolean {
   const species = lifeRelations_species(state, thing);
-  return species?.intelligence === 3 && thingTypes_get(thing.type).key !== 'egg';
+  return species?.intelligence === 3 && thingTypes_get(thing.type).key !== 'egg' && !gameBoss_silences(state, thing);
 }

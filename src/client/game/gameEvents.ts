@@ -51,6 +51,10 @@ export const gameEvents_KIND = {
   hit: 49, // a = thing hit (by a hand, what it holds or throws, or a creature's bite), b = by, c = a random number (0–999): which note it sounds, the same for everyone (lifeSound_hit)
   flare: 50, // a = astronaut whose emergency flare just left its backpack (gameFlare)
   comm: 51, // a = speaker, b = phrase id: only written in its comm bar, no bubble (an NPC mate unasked)
+  meet: 52, // a = speaker, b = 1 asks who you are / 2 says who it is / 3 greets again (gameMeet), c = the set and way of its words × 16 + the player's seat
+  shot: 53, // a = by, b = at whom: a blaster's beam (gameWeapons)
+  magic: 54, // a = by, b = whom a staff touches, or an immortal's power reaches (gameWeapons, gameImmortal)
+  dome: 55, // a = the crew's dome, just finished (gameDomeSite)
   stock: 45, // a = by, b = dome, c = material (its place in gameMaterials_LIST) stored
 } as const;
 

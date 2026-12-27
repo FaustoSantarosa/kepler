@@ -17,6 +17,9 @@ import { worldCave_KIND } from './worldCave';
 const RIM = 3;
 /** How many cells a search over the surface looks at (about 20 cells round). */
 const WAY_CELLS = 1500;
+/** Within so many hops it looks whether there is a way, over so many cells. */
+const SURE_HOPS = 7;
+const CAN_CELLS = 400;
 /** Each cave system's hole cells, worked out once per world. */
 const holes = new WeakMap<WorldCave, Map<number, number[]>>();
 
@@ -50,10 +53,16 @@ export function lifeRobotsWalk_reaches(state: GameState, robot: GameStateThing, 
   return lifeRobotsWalk_path(state, robot, (c) => lifeMind_hops(state, c, cell) <= 1) >= 0;
 }
 
-/** One hop of the shortest way over the surface to beside a cell, round whatever is in between (a search: only when it matters). False: no way within WAY_CELLS. */
-export function lifeRobotsWalk_way(state: GameState, robot: GameStateThing, cell: number, layer: number): boolean {
+/** Whether it can walk on its layer to `near` cells from this one. Far away: taken for granted (a search of the ground round it only). */
+export function lifeRobotsWalk_can(state: GameState, robot: GameStateThing, cell: number, near: number): boolean {
+  if (lifeMind_hops(state, robot.cell, cell) > SURE_HOPS) return true;
+  return lifeRobotsWalk_path(state, robot, (c) => lifeMind_hops(state, c, cell) <= near, CAN_CELLS) >= 0;
+}
+
+/** One hop of the shortest way over the surface to beside a cell, round whatever is in between (a search: only when it matters). False: no way within WAY_CELLS. `near`: how close is there. */
+export function lifeRobotsWalk_way(state: GameState, robot: GameStateThing, cell: number, layer: number, near = 1): boolean {
   if (robot.layer === gameCave_LAYER || layer === gameCave_LAYER || robot.cooldown > 0) return false;
-  const next = lifeRobotsWalk_path(state, robot, (c) => lifeMind_hops(state, c, cell) <= 1, WAY_CELLS);
+  const next = lifeRobotsWalk_path(state, robot, (c) => lifeMind_hops(state, c, cell) <= near, WAY_CELLS);
   if (next >= 0 && next !== robot.cell) lifeRobotsWalk_hop(state, robot, next);
   return next >= 0;
 }

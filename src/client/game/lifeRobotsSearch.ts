@@ -9,7 +9,7 @@ import { gameEvents_KIND } from './gameEvents';
 import { gameLiquid_lavaAt } from './gameLiquid';
 import { gameMaterials_id } from './gameMaterials';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
-import { gameRobot_PHRASE } from './gameRobot';
+import { gameRobot_PHRASE, gameRobot_reserve } from './gameRobot';
 import type { GameRobotKitSum } from './gameRobotKit';
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_event } from './gameState';
@@ -17,7 +17,7 @@ import { hexGrid_ring } from './hexGrid';
 import { lifeMind_hops } from './lifeMind';
 import config from './lifeRobots.config.json';
 import { lifeRobotsMaterials_accepts, lifeRobotsMaterials_inReach } from './lifeRobotsMaterials';
-import { lifeRobotsWalk_holes, lifeRobotsWalk_nearest, lifeRobotsWalk_reachable, lifeRobotsWalk_reaches, lifeRobotsWalk_to } from './lifeRobotsWalk';
+import { lifeRobotsWalk_can, lifeRobotsWalk_holes, lifeRobotsWalk_nearest, lifeRobotsWalk_reachable, lifeRobotsWalk_reaches, lifeRobotsWalk_to } from './lifeRobotsWalk';
 import { lifeWalk_step } from './lifeWalk';
 import { thingTypes_get } from './thingTypes';
 import type { WorldCave } from './worldCave';
@@ -47,11 +47,14 @@ function lifeRobotsSearch_able(state: GameState, robot: GameStateThing, kit: Gam
 export function lifeRobotsSearch_seen(state: GameState, robot: GameStateThing, kit: GameRobotKitSum, uranium: readonly GameStateThing[]): GameStateThing | undefined {
   if (uranium.length === 0 || !lifeRobotsSearch_able(state, robot, kit)) return undefined;
   const cave = robot.layer === gameCave_LAYER ? state.cave : null;
+  const cutter = robot.charge > gameRobot_reserve(state, robot) ? kit.laser : 0;
+  const lifeRobotsSearch_arm = (thing: GameStateThing) => (thingTypes_get(thing.type).size === 'large' ? cutter : kit.grabbing); // what it takes it with
   const near = uranium
+    .filter((thing) => lifeRobotsSearch_arm(thing) > 0 && (thing.layer === robot.layer || thingTypes_get(thing.type).size !== 'large'))
     .map((thing) => ({ thing, hops: lifeMind_hops(state, robot.cell, thing.cell) }))
     .filter(({ thing, hops }) => (thing.layer === robot.layer || lifeRobotsMaterials_inReach(state, robot, kit, thing)) && thing.holder === 0 && thing.flight === 0 && hops <= config.uranium.seeRings && (!cave || cave.system[thing.cell] === cave.system[robot.cell]))
     .sort((a, b) => a.hops - b.hops || a.thing.id - b.thing.id);
-  return near.find(({ thing, hops }) => lifeRobotsMaterials_inReach(state, robot, kit, thing) || (hops > 1 && kit.moves && (!cave || lifeRobotsWalk_reaches(state, robot, thing.cell))))?.thing;
+  return near.find(({ thing, hops }) => lifeRobotsMaterials_inReach(state, robot, kit, thing, lifeRobotsSearch_arm(thing)) || (hops > 1 && kit.moves && (cave ? lifeRobotsWalk_reaches(state, robot, thing.cell) : lifeRobotsWalk_can(state, robot, thing.cell, lifeRobotsSearch_arm(thing)))))?.thing;
 }
 
 /** Whether it is in its search time, with uranium still lying there, and could bring some. */

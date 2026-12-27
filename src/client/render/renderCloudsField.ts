@@ -9,14 +9,16 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { RenderCloudsCloud } from './renderClouds';
 import { renderClouds_CONFIG, renderClouds_GAS_FRAGMENT, renderClouds_UNIFORMS } from './renderClouds';
 import { renderPopOut_CLOUD_GLSL, renderPopOut_CLOUD_UNIFORMS } from './renderPopOut';
+import { renderQuality_on } from './renderQuality';
 import { renderSeeThrough_addCloud } from './renderSeeThrough';
 import { renderUpload_first } from './renderUpload';
 
 /** Most puffs a cloud can have (each is an attribute), and clouds on one body. */
 export const renderCloudsField_PUFFS = 8;
 const MOST = 128;
-/** Sphere detail of each puff (2 = 320 triangles). */
+/** Sphere detail of each puff (2 = 320 triangles), and in toaster quality (80): the model holds both, one is drawn. */
 const DETAIL = 2;
+const PLAIN_DETAIL = 1;
 
 type RenderCloudsFieldPuffs = RenderCloudsCloud['puffs'];
 
@@ -28,6 +30,8 @@ export interface RenderCloudsField {
   held: RenderCloudsFieldPuffs[];
   /** Shapes changed since the last upload. */
   changed: boolean;
+  /** Where the plain puffs begin in the model's index. */
+  plainFrom: number;
 }
 
 /** One cloud this frame (planet frame). */
@@ -105,32 +109,39 @@ function renderCloudsField_depth(): THREE.MeshDepthMaterial {
   return depth;
 }
 
-/** The model: every puff's sphere, each corner knowing its puff's number. */
-function renderCloudsField_model(): THREE.InstancedBufferGeometry {
-  const round = new THREE.IcosahedronGeometry(1, DETAIL);
+/** One puff's sphere. */
+function renderCloudsField_sphere(detail: number): { corners: number[]; index: number[] } {
+  const round = new THREE.IcosahedronGeometry(1, detail);
   round.deleteAttribute('normal');
   round.deleteAttribute('uv');
   const sphere = mergeVertices(round, 1e-4);
-  const corners = [...sphere.getAttribute('position').array];
-  const count = corners.length / 3;
-  const index = [...sphere.index!.array];
+  return { corners: [...sphere.getAttribute('position').array], index: [...sphere.index!.array] };
+}
+
+/** The model: every puff's sphere, each corner knowing its puff's number; then the same with plain spheres. */
+function renderCloudsField_model(): { model: THREE.InstancedBufferGeometry; plainFrom: number } {
+  const spheres = [DETAIL, PLAIN_DETAIL].map(renderCloudsField_sphere);
+  const starts = [0, (spheres[0].corners.length / 3) * numbers.length];
   const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(numbers.flatMap(() => corners), 3));
-  g.setAttribute('number', new THREE.Float32BufferAttribute(numbers.flatMap((k) => new Array<number>(count).fill(k)), 1));
-  g.setIndex(numbers.flatMap((k) => index.map((i) => i + k * count)));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(spheres.flatMap(({ corners }) => numbers.flatMap(() => corners)), 3));
+  g.setAttribute('number', new THREE.Float32BufferAttribute(spheres.flatMap(({ corners }) => numbers.flatMap((k) => new Array<number>(corners.length / 3).fill(k))), 1));
+  g.setIndex(spheres.flatMap(({ corners, index }, s) => numbers.flatMap((k) => index.map((i) => i + starts[s] + (k * corners.length) / 3))));
   for (const k of numbers) g.setAttribute(`puff${k}`, new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4));
   for (const name of ['aCenter', 'aTurn', 'aTint']) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4).setUsage(THREE.DynamicDrawUsage));
   g.instanceCount = 0;
-  return g;
+  const plainFrom = spheres[0].index.length * numbers.length;
+  g.setDrawRange(0, plainFrom);
+  return { model: g, plainFrom };
 }
 
 export function renderCloudsField_create(parent: THREE.Object3D): RenderCloudsField {
-  const mesh = new THREE.Mesh(renderCloudsField_model(), renderCloudsField_material());
+  const { model, plainFrom } = renderCloudsField_model();
+  const mesh = new THREE.Mesh(model, renderCloudsField_material());
   mesh.customDepthMaterial = renderCloudsField_depth();
   mesh.castShadow = true;
   mesh.frustumCulled = false;
   parent.add(mesh);
-  return { mesh, n: 0, held: [], changed: false };
+  return { mesh, n: 0, held: [], changed: false, plainFrom };
 }
 
 export function renderCloudsField_dispose(field: RenderCloudsField): void {
@@ -168,6 +179,8 @@ export function renderCloudsField_end(field: RenderCloudsField): void {
   const g = field.mesh.geometry;
   const a = g.attributes as Record<string, THREE.InstancedBufferAttribute>;
   g.instanceCount = field.n;
+  if (renderQuality_on('fullShapes')) g.setDrawRange(0, field.plainFrom);
+  else g.setDrawRange(field.plainFrom, Infinity);
   renderUpload_first(field.n, a.aCenter, a.aTurn, a.aTint);
   if (!field.changed) return;
   field.changed = false;

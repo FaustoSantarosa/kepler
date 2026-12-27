@@ -1,4 +1,4 @@
-// @file Other humans (VISION.md §1, §6; ROADMAP phase 10): the colony and other crews by the crew's arrival time, a new crew landing.
+// @file Other humans (VISION.md §1, §6; ROADMAP phase 10): the colony and other crews by the crew's arrival time, what a landing crew brings (how it lands: gameArrival).
 //
 // The time-space anomaly decides WHEN the crew arrived: before the colony (none yet), during it (a living colony), or
 // long after it (a ruin with a few desperate survivors). Other crews may already be stranded somewhere, and a new human
@@ -9,14 +9,14 @@
 // thing.relation their relation to the player crew, thing.hunger their desperation. Their behavior is in lifeHumans.ts.
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_blocked, gameState_event, gameState_remove, gameState_setHolder, gameState_spawn } from './gameState';
-import { gameColonySite_beside, gameColonySite_clear, gameColonySite_clearSite, gameColonySite_find } from './gameColonySite';
+import { gameColonySite_beside, gameColonySite_clearSite, gameColonySite_find } from './gameColonySite';
 import { gameDifficulty_dislike } from './gameDifficulty';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRandom_PURPOSE, gameRandom_below, gameRandom_range } from './gameRandom';
 import { gameStoryPlan_all, gameStoryPlan_body, gameStoryPlan_num, gameStoryPlan_of, gameStoryPlan_text } from './gameStoryPlan';
 import { gameRobot_PHRASE } from './gameRobot';
 import { gameRobotCharge_NEW } from './gameRobotCharge';
-import { gameShipDevices_start } from './gameShipDevices';
+import { gameShipDevices_break, gameShipDevices_start } from './gameShipDevices';
 import { gameWorld_FULL } from './gameWorld';
 import { hexGrid_ring } from './hexGrid';
 import { gameCrew_is } from './gameCrew';
@@ -141,6 +141,7 @@ export function gameColony_populate(state: GameState): void {
   const T = gameColony_TUNING;
   const body = state.here;
   const salt = body * 1000;
+  const gameColony_gone = (group: number) => (state.header.visitors & (1 << group)) !== 0; // flew to the crew: its dome stands empty
   if (plan.colonyBody === body) {
     const cell = gameColonySite_find(state, salt + 1);
     if (cell >= 0) {
@@ -148,10 +149,11 @@ export function gameColony_populate(state: GameState): void {
       gameColonySite_clearSite(state, cell);
       const base = gameState_spawn(state, thingTypes_id('base'), cell, { species: gameColony_GROUP.colony });
       if (ruin) base.health = gameStoryPlan_num(gameStoryPlan_of(state).game, 'ruinHealth') || T.ruinHealth;
-      const ship = gameColony_beside(state, base, 'otherShip', gameColony_GROUP.colony, salt + 4); // before the people and supplies around the dome
-      if (ship) gameShipDevices_start(state, ship, state.header.difficulty, ruin ? T.ruinShipDamage : 0, 3);
-      if (gameStoryPlan_num(gameStoryPlan_of(state).game, 'colonyRobot')) gameColony_robot(state, ship ?? base, gameColony_GROUP.colony);
-      gameColony_people(state, base, gameColony_GROUP.colony, plan.colonyPeople, ruin ? plan.colonyAgo : 0, ruin ? -T.ruinRelationDrop : 0); // a living colony is not desperate
+      const here = !gameColony_gone(gameColony_GROUP.colony);
+      const ship = here ? gameColony_beside(state, base, 'otherShip', gameColony_GROUP.colony, salt + 4) : null; // before the people and supplies around the dome
+      if (ship) gameColony_shipState(state, ship, ruin ? T.ruinShipDamage : gameStoryPlan_num(gameStoryPlan_of(state).game, 'colonyShipDamage'));
+      if (here && gameStoryPlan_num(gameStoryPlan_of(state).game, 'colonyRobot')) gameColony_robot(state, ship ?? base, gameColony_GROUP.colony);
+      if (here) gameColony_people(state, base, gameColony_GROUP.colony, plan.colonyPeople, ruin ? plan.colonyAgo : 0, ruin ? -T.ruinRelationDrop : 0); // a living colony is not desperate
       const supplies = ruin ? ['beam', 'beam', 'copper', 'tank'] : ['tank', 'tank', 'tank', 'battery', 'battery', 'fruit', 'fruit', 'fruit'];
       gameColony_scatter(state, base, supplies, ruin ? 0 : gameWorld_FULL.oxygen, salt + 3);
     }
@@ -161,12 +163,23 @@ export function gameColony_populate(state: GameState): void {
     const cell = gameColonySite_find(state, salt + 10 * crew.group);
     if (cell < 0) continue;
     gameColonySite_clearSite(state, cell);
+    if (gameColony_gone(crew.group)) {
+      if (crew.dome) gameState_spawn(state, thingTypes_id('base'), cell, { species: crew.group });
+      continue;
+    }
     const ship = gameState_spawn(state, thingTypes_id('otherShip'), cell, { species: crew.group });
-    gameShipDevices_start(state, ship, state.header.difficulty, crew.shipDamage, 3); // same landing rules as the crew's ship
+    gameColony_shipState(state, ship, crew.shipDamage);
     if (crew.dome) gameColony_beside(state, ship, 'base', crew.group, salt + 13 * crew.group); // their home, so their people gather there
     if (crew.robots) gameColony_robot(state, ship, crew.group);
     gameColony_people(state, ship, crew.group, crew.size, crew.ago, 0);
   }
+}
+
+/** A ship the history left whole works; any other took the same landing as the crew's, and does not fly. */
+function gameColony_shipState(state: GameState, ship: GameStateThing, damage: number): void {
+  if (damage <= 0) return;
+  gameShipDevices_start(state, ship, state.header.difficulty, damage, 3);
+  gameShipDevices_break(ship, 'thrusters');
 }
 
 /** A mission's robot (or an alien species'), its group's model, by a structure (ring 3, first free cell in neighbor order). */
@@ -182,33 +195,6 @@ export function gameColony_radio(state: GameState): void {
   const kind = plan.era === gameColony_ERA.before ? gameColony_RADIO.noColony : plan.era === gameColony_ERA.during ? gameColony_RADIO.colony : gameColony_RADIO.ruin;
   gameState_event(state, gameEvents_KIND.radio, kind, Math.max(0, plan.colonyBody - 1));
   for (const crew of plan.crews) gameState_event(state, gameEvents_KIND.radio, gameColony_RADIO.otherCrew, crew.body - 1);
-}
-
-/** A new human crew lands (or crash-lands) near a crew member on the entered planet. Returns false when no place was found. */
-export function gameColony_newCrew(state: GameState, minute: number, near: GameStateThing): boolean {
-  const T = gameColony_TUNING;
-  const seed = state.header.seed;
-  const plan = gameColony_plan(state);
-  const outer = gameStoryPlan_num(gameStoryPlan_of(state).game, 'newCrewRings') || T.newCrewRings[1];
-  const disk = hexGrid_ring(state.grid, near.cell, Math.max(outer, T.newCrewRings[0] + 1));
-  const inner = 1 + 3 * T.newCrewRings[0] * (T.newCrewRings[0] + 1); // cells within the inner rings come first
-  const ring = disk.slice(inner);
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const cell = ring[gameRandom_below(ring.length, seed, minute, attempt, gameRandom_PURPOSE.colony)];
-    if (!gameColonySite_clear(state, cell)) continue;
-    const crashed = plan.newCrewCrash;
-    gameColonySite_clearSite(state, cell);
-    const ship = gameState_spawn(state, thingTypes_id('otherShip'), cell, { species: gameColony_GROUP.newCrew });
-    gameShipDevices_start(state, ship, state.header.difficulty, crashed ? plan.newCrewShipDamage : 0, 4);
-    gameColony_robot(state, ship, gameColony_GROUP.newCrew);
-    state.header.newCrew = minute;
-    for (const npc of gameColony_people(state, ship, gameColony_GROUP.newCrew, Math.max(1, plan.newCrewSize), 0, 0)) {
-      if (crashed) npc.health -= plan.newCrewHurt;
-    }
-    gameState_event(state, gameEvents_KIND.arrival, ship.id, crashed ? 1 : 0);
-    return true;
-  }
-  return false;
 }
 
 /** A player gives an NPC astronaut what they hold: food is eaten, oxygen tanks and batteries are kept. */
@@ -238,26 +224,31 @@ export function gameColony_takes(item: GameStateThing): boolean {
   return (type.feeding > 0 && type.healing >= 0) || ['tank', 'battery'].includes(type.key);
 }
 
-/** NPC astronauts around a base or ship, with tank, helmet and backpack (no suit record: they do not run the survival meters). */
+/** NPC astronauts around a base or ship, with tank, helmet and backpack; value = 1 + their place in the mission, for their name (gameMissions_astronaut); no suit record: they do not run the survival meters. */
 function gameColony_people(state: GameState, home: GameStateThing, group: number, count: number, ago: number, relationBonus: number): GameStateThing[] {
-  const T = gameColony_TUNING;
-  const seed = state.header.seed;
   const around = hexGrid_ring(state.grid, home.cell, 4).slice(19); // rings 3–4: outside the footprint
   const people: GameStateThing[] = [];
   for (let i = 0; i < around.length && people.length < count; i++) {
     const cell = around[(i * 7 + group) % around.length];
     if (gameState_blocked(state, 1, cell, 0) || gameCave_opening(state, cell)) continue;
-    const npc = gameState_spawn(state, thingTypes_id('astronaut'), cell, { species: group, facing: (i * 4) % 24 });
-    const spread = gameRandom_range(-1, 1, seed, 0, npc.id, gameRandom_PURPOSE.colony);
-    npc.relation = Math.max(0, Math.min(14, T.humanRelation - gameDifficulty_dislike(state) + relationBonus + spread));
-    npc.hunger = Math.max(0, Math.min(90, (ago - T.settleMinutes) * T.desperationPerMinute));
-    const gameColony_held = (key: string, slot: number, value = 0) => gameState_spawn(state, thingTypes_id(key), cell, { holder: npc.id, slot, value });
-    gameColony_held('tank', gameState_SLOT.tank, gameWorld_FULL.oxygen);
-    gameColony_held('helmet', gameState_SLOT.helmet, 15 + 15 * 16);
-    gameColony_held('backpack', gameState_SLOT.backpack);
+    const npc = gameColony_astronaut(state, group, people.length, cell, ago, relationBonus, { facing: (i * 4) % 24 });
     people.push(npc);
   }
   return people;
+}
+
+/** One of them, the `index`-th of the mission (0 its captain). `fields`: where it is, when not standing on the cell; what it wears is wherever it is. */
+export function gameColony_astronaut(state: GameState, group: number, index: number, cell: number, ago: number, relationBonus: number, fields: Partial<GameStateThing>): GameStateThing {
+  const T = gameColony_TUNING;
+  const npc = gameState_spawn(state, thingTypes_id('astronaut'), cell, { species: group, value: index + 1, ...fields });
+  const spread = gameRandom_range(-1, 1, state.header.seed, 0, npc.id, gameRandom_PURPOSE.colony);
+  npc.relation = Math.max(0, Math.min(14, T.humanRelation - gameDifficulty_dislike(state) + relationBonus + spread));
+  npc.hunger = Math.max(0, Math.min(90, (ago - T.settleMinutes) * T.desperationPerMinute));
+  const gameColony_held = (key: string, slot: number, value = 0) => gameState_spawn(state, thingTypes_id(key), cell, { holder: npc.id, slot, value, body: npc.body });
+  gameColony_held('tank', gameState_SLOT.tank, gameWorld_FULL.oxygen);
+  gameColony_held('helmet', gameState_SLOT.helmet, 15 + 15 * 16);
+  gameColony_held('backpack', gameState_SLOT.backpack);
+  return npc;
 }
 
 /** Supplies lying around a base, in rings 3–4. */

@@ -108,6 +108,13 @@ export const thingTypes_FIXED: readonly ThingTypesDef[] = [
   thingTypes_def({ key: 'robotPart', weight: 1, maxHealth: 6, height: 38, hitDamage: 2 }),
   // Something that tells a part of the history by itself (placeholder for black boxes, paintings, carvings, layers of the ground… gameTales): value = which teller.
   thingTypes_def({ key: 'record', composition: { silicon: 2, iron: 1 }, weight: thingTypes_WEIGHT_FIXED, maxHealth: 12, height: 60, size: 'normal' }),
+  // Weapons (gameWeapons, decision 0126): peoples carry them, robots make them. A staff never hurts.
+  thingTypes_def({ key: 'axe', composition: { iron: 1, carbon: 1 }, maxHealth: 9, height: 8, hitDamage: 4 }),
+  thingTypes_def({ key: 'sword', composition: { iron: 2 }, maxHealth: 9, height: 6, hitDamage: 5 }),
+  thingTypes_def({ key: 'lance', composition: { iron: 1, carbon: 1 }, maxHealth: 9, height: 6, hitDamage: 4 }),
+  thingTypes_def({ key: 'blaster', composition: { iron: 1, copper: 1, lithium: 1 }, maxHealth: 6, height: 8, hitDamage: 3 }),
+  thingTypes_def({ key: 'saber', composition: { copper: 1, silicon: 1, lithium: 1 }, maxHealth: 6, height: 6, hitDamage: 7 }),
+  thingTypes_def({ key: 'staff', composition: { carbon: 1 }, maxHealth: 9, height: 8, hitDamage: 0 }),
 ];
 
 let table: ThingTypesDef[] = [...thingTypes_FIXED];

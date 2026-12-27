@@ -64,7 +64,7 @@ export function gameViewKeys_of(state: GameState, player: GameStatePlayer): Game
   if (suit.talkWith) {
     const ask = gameTalk_ask(state, suit);
     const words = gameTalk_words(state, suit);
-    return { walk: false, turn: false, labels: { ...(gameTalk_hasBack(state, suit) && { leftHand: gameViewKeys_plain(words.back) }), ...(ask && { rightHand: gameViewKeys_plain(ask) }), jump: gameViewKeys_plain(words.leave) } };
+    return { walk: false, turn: false, labels: { ...(gameTalk_hasBack(state, suit) && { leftHand: gameViewKeys_plain(words.back) }), ...(ask && { rightHand: { ...gameViewKeys_plain(ask), name: player.name } }), jump: gameViewKeys_plain(words.leave) } };
   }
   if (suit.immobile || astro.asleep || astro.exchange !== 0) return none;
   const grounded = gameMove_grounded(state, astro);

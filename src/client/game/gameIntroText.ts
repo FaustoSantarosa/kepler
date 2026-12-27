@@ -6,6 +6,7 @@ import { gameIntroFacts_of, gameIntroFacts_pages } from './gameIntroFacts';
 import { gameMaterials_LIST } from './gameMaterials';
 import { gamePast_chronicle } from './gamePast';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
+import { gameRobotSayText_dome, gameRobotSayText_mission } from './gameRobotSayText';
 import type { GameState } from './gameState';
 import { worldBody_CONFIG } from './worldBody';
 
@@ -26,6 +27,8 @@ export function gameIntroText_page(state: GameState, page: number, lang: GameInt
     case 'ship': return gameIntroText_ship(gameIntroFacts_of(state), l);
     case 'robot': return gameIntroText_robot(gameIntroFacts_of(state), l);
     case 'suits': return gameIntroText_suits(gameIntroFacts_of(state), l);
+    case 'mission': return gameRobotSayText_mission(gameIntroFacts_of(state).broken.length > 0, lang);
+    case 'dome': return gameRobotSayText_dome(state, lang);
     case 'outside': return gameIntroText_outside(gameIntroFacts_of(state), l);
     case 'helmet': return gameIntroText_helmet(gameIntroFacts_of(state), l);
     default: return '';

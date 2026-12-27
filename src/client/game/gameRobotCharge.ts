@@ -8,6 +8,7 @@
 import type { GameState, GameStateThing } from './gameState';
 import { gameRobotKit_group } from './gameRobotKit';
 import { gameShipPower_feeds, gameShipPower_give } from './gameShipPower';
+import { gameDomeSite_is } from './gameDomeSite';
 import { gameShipDevices_isShip, gameShipDevices_works } from './gameShipDevices';
 import { hexGrid_distance2 } from './hexGrid';
 import { lifeMind_ACTION } from './lifeMind';
@@ -67,5 +68,5 @@ export function gameRobotCharge_reactor(state: GameState, thing: GameStateThing,
   const key = thingTypes_get(thing.type).key;
   if (key === 'ship') return gameShipPower_feeds(state, thing);
   if (gameShipDevices_isShip(thing)) return gameShipDevices_works(thing, 'reactor');
-  return key === 'base' || (key === 'dwelling' && thing.species === gameRobotKit_group(robot));
+  return (key === 'base' && !gameDomeSite_is(thing)) || (key === 'dwelling' && thing.species === gameRobotKit_group(robot));
 }

@@ -29,7 +29,7 @@ import { type RenderThingsDoorwayPassage, renderThingsDoorway_note, renderThings
 import { type RenderThingsLift, renderThingsLift_flying, renderThingsLift_landing, renderThingsLift_start, renderThingsLift_step } from './renderThingsLift';
 import { type RenderThingsBump, renderThingsBump_around } from './renderThingsBump';
 import { renderLitter_init } from './renderLitter';
-import { renderThingsPlace_floor, renderThingsPlace_ground, renderThingsPlace_setTerrain, renderThingsPlace_system } from './renderThingsPlace';
+import { renderThingsPlace_floor, renderThingsPlace_ground, renderThingsPlace_same, renderThingsPlace_setTerrain, renderThingsPlace_system } from './renderThingsPlace';
 import { renderThingsThrust_update } from './renderThingsThrust';
 import { renderThingsToss_start, renderThingsToss_step } from './renderThingsToss';
 
@@ -57,10 +57,10 @@ export interface RenderThingsThing {
   crouch?: number;
   /** Astronauts: off the ground (the camera's jump pose). */
   airborne?: boolean;
+  big?: number; rise?: number; // times its model's size, and of that its height
   pace?: number; // seconds its hops last (0 or none: not known): the glide's length (renderMotion)
   onBeat?: boolean; // robots: their hops and turns arrive on the music (renderSnap)
-  asleep?: boolean; // lies down (placeholder pose)
-  tended?: boolean; // its ecosystem moves it, a step at a time: it turns and lands without haste
+  asleep?: boolean; tended?: boolean; // lies down (placeholder pose); its ecosystem moves it, a step at a time: it turns and lands without haste
   caveLamp?: boolean; // astronauts: last stood on a cave's ground: chest lamp on, day or night (renderActor)
   hurt?: boolean; dizzy?: boolean; // astronauts: low on health: the chest lamp shines red; nothing to breathe: renderActorIdle
   /** Disc lights: tank level 0..100, helmet comms damaged, jetpack firing (renderLights). Robot parts: which part (renderShapes_build). */
@@ -83,7 +83,7 @@ interface RenderThingsEntry {
   instanced: boolean;
   /** A bump playing on a thing without an animated body: direction from its facing (radians, + = left), 0..1 through. */
   bump: RenderThingsBump | null;
-  /** The latest data for it, and what its target was worked out from (cell, z, facing… as text). */
+  /** The latest data for it, and what the flying ship's target was worked out from (as text). */
   thing: RenderThingsThing;
   key: string;
   motion: RenderMotion;
@@ -116,8 +116,7 @@ let cb = ''; // the CB's key: its batches are kept for the run (renderBatches)
 /** Seconds since start (the glides' clock) and the list of things last worked out. */
 let clock = 0;
 let lastList: readonly RenderThingsThing[] | null = null;
-const scratchPosition = new THREE.Vector3();
-const scratchQuaternion = new THREE.Quaternion();
+const [scratchPosition, scratchQuaternion] = [new THREE.Vector3(), new THREE.Quaternion()];
 
 export function renderThings_init(scene: THREE.Object3D, terrain: RenderTerrainInput, key = ''): void {
   for (const { object, typeKey, thing, instanced } of entries.values()) {
@@ -179,13 +178,14 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
     for (const entry of entries.values()) {
       if ((entry.thing.holder !== 0) !== pass) continue; // world things first, so holders are placed before what they hold
       if (pass) {
-        renderHeld_place(entry.object, entries.get(entry.thing.holder)?.object, entry.thing.slot, entry.thing.load);
+        const holder = entries.get(entry.thing.holder);
+        renderHeld_place(entry.object, holder?.object, entry.thing.slot, entry.thing.load, holder?.typeKey.startsWith('sp:') ? renderCells_typeSize(holder.typeKey) : undefined);
         renderThingsToss_step(entry.object, dt);
         continue;
       }
       const flying = entry.flying && !!place;
       renderShipDoorGame_update(entry.object, entry.thing.door ?? 0, dt);
-      if (!flying && !entry.active && !entry.dirty && !entry.thing.passage) {
+      if (!flying && !entry.active && !entry.dirty && !entry.thing.passage && !entry.object.userData.thrusting) {
         renderActor_update(entry.object, dt, (entry.thing.crouch ?? 0) / 100);
         continue;
       }
@@ -202,7 +202,7 @@ export function renderThings_update(things: readonly RenderThingsThing[], dt: nu
       }
       const acted = entry.thing.passage ? renderThingsDoorway_step(entry.object, entries.get(entry.thing.passage.ship)?.object, dt, entry.thing.id) : dt; // may run faster or slower, with the music
       const lifting = !!entry.lift && !renderThingsLift_step(entry.lift, entry.object, dt); // the last step still moved it: dirty below
-      if (entry.object.userData.thrusters) renderThingsThrust_update(entry.object, lifting ? entry.lift : null, scratchPosition, flying ? (entry.thing.maneuver ?? 0) : 0); // fires while lifting; puffs while flying
+      if (entry.object.userData.thrusters) renderThingsThrust_update(entry.object, lifting ? entry.lift : null, scratchPosition, flying ? (entry.thing.maneuver ?? 0) : 0, !!entry.thing.firing); // fires while lifting; puffs while flying
       entry.dirty ||= moved || flying || !!entry.lift || !!entry.thing.passage;
       entry.active = moved || lifting;
       if (!lifting) entry.lift = null;
@@ -220,14 +220,14 @@ function renderThings_retarget(things: readonly RenderThingsThing[], place: Rend
     const drawn = renderKinds_key(thing.typeKey, thing.id, thing.material); // rocks, trees, fruit…: one of the CB's kinds
     // Lying in the world: instanced. Held (it follows a hand), an astronaut (animated body), a ship or dome (generated, each its own) or with lights: its own object.
     const instanced = thing.holder === 0 && thing.typeKey !== 'astronaut' && !renderShapes_GENERATED.includes(thing.typeKey) && !renderLights_has(thing.typeKey);
-    if (entry && (entry.typeKey !== drawn || entry.instanced !== instanced || `${entry.thing.fitted ?? ''}` !== `${thing.fitted ?? ''}`)) { // a robot lost or fitted a part: built again
+    if (entry && (entry.typeKey !== drawn || entry.instanced !== instanced || ((entry.thing.fitted?.length || thing.fitted?.length) && `${entry.thing.fitted ?? ''}` !== `${thing.fitted ?? ''}`))) { // a robot lost or fitted a part: built again
       parent.remove(entry.object);
       entries.delete(thing.id);
       entry = undefined;
     }
     const flying = !!thing.spaceSystem && !!place;
-    const key = flying ? `s${thing.spaceSystem},${thing.spaceTurn}` : `${thing.cell},${thing.layer},${thing.z},${thing.facing},${thing.asleep ? 1 : 0}`;
-    const changed = !entry || entry.flying !== flying || entry.thing.holder !== 0 || key !== entry.key;
+    const key = flying ? `s${thing.spaceSystem},${thing.spaceTurn}` : '';
+    const changed = !entry || entry.flying !== flying || entry.thing.holder !== 0 || (flying ? key !== entry.key : !renderThingsPlace_same(entry.thing, thing));
     const target = thing.holder !== 0 || !changed ? null : flying ? renderThingsPlace_system(thing) : renderThingsPlace_ground(thing);
     if (!entry) {
       let object: THREE.Object3D;
@@ -282,10 +282,10 @@ function renderThings_retarget(things: readonly RenderThingsThing[], place: Rend
     // Read by renderCamera (duck / jump poses) and renderActor (chest lamp in caves).
     Object.assign(entry.object.userData, { flying, crouch: (thing.crouch ?? 0) / 100, airborne: !!thing.airborne, caveLamp: !!thing.caveLamp, hurt: !!thing.hurt, dizzy: !!thing.dizzy, asleep: !!thing.asleep });
     const dying = thing.maxHealth > 0 && thing.health === 0;
-    const scale = dying && thing.typeKey === 'astronaut' ? 0.3 : dying ? 0.6 : 1;
-    if (entry.object.scale.y !== scale && thing.holder === 0) {
+    const scale = dying && thing.typeKey === 'astronaut' ? 0.3 : dying ? 0.6 : (thing.big ?? 1), tall = scale * (thing.rise ?? 1);
+    if ((entry.object.scale.y !== tall || entry.object.scale.x !== scale) && thing.holder === 0) {
       if (dying && thing.typeKey === 'astronaut') entry.object.scale.set(1.2, 0.3, 1.2); // collapsed: the end
-      else entry.object.scale.setScalar(scale);
+      else entry.object.scale.set(scale, tall, scale);
       entry.dirty = true;
     }
   }

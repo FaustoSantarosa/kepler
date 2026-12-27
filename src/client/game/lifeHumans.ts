@@ -38,7 +38,7 @@ export function lifeHumans_tick(state: GameState): void {
   const beings = lifeMind_beings(state);
   let parts: LifePartsLoose | null = null;
   for (const npc of beings) {
-    if (npc.health <= 0 || !state.things.has(npc.id) || !gameColony_isNpc(npc)) continue;
+    if (npc.health <= 0 || !state.things.has(npc.id) || npc.called < 0 || !gameColony_isNpc(npc)) continue; // called: in a ship's door (gameArrival)
     const mind = lifeMind_of(state, npc);
     if (!mind || !lifeMind_acts(state, npc, mind)) continue;
     if (!lifeHumans_breathe(state, npc, mind) || npc.asleep || npc.exchange !== 0 || gameConversation_holds(state, npc)) continue;

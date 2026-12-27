@@ -42,7 +42,7 @@ export function renderWaitingRoomFar_clear(): void {
 /** The place has just been built, its ship standing shut. */
 export function renderWaitingRoomFar_build({ ship, stage }: RenderWaitingRoomPlace): void {
   renderWaitingRoomFar_clear();
-  size = new THREE.Box3().setFromObject(ship).getSize(new THREE.Vector3());
+  size = ship.userData.size as THREE.Vector3; // as built (renderWaitingRoomPlace)
   ships = Array.from({ length: Math.round(config.distant.most) }, () => renderWaitingRoomFar_copy(ship));
   for (const { object } of ships) stage.add(object);
   gas = renderParticles_create(stage, renderParticles_KINDS.shipGas, renderClouds_gasMaterial());

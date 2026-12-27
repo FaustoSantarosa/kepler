@@ -1016,5 +1016,450 @@
       }
     ],
     "faces": {}
+  },
+  "axe": {
+    "colors": {
+      "wood": {
+        "color": "#7a5230"
+      },
+      "metal": {
+        "color": "#aeb6c0"
+      },
+      "edge": {
+        "color": "#e8eef4"
+      }
+    },
+    "parts": [
+      {
+        "name": "handle",
+        "shape": {
+          "type": "cylinder",
+          "radiusTop": 0.022,
+          "radiusBottom": 0.026,
+          "height": 0.72,
+          "radialSegments": 6
+        },
+        "color": "wood",
+        "position": [0, 0.05, 0],
+        "rotation": [90, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "head",
+        "shape": {
+          "type": "box",
+          "width": 0.05,
+          "height": 0.17,
+          "depth": 0.15
+        },
+        "color": "metal",
+        "position": [0, 0.11, 0.27],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "edge",
+        "shape": {
+          "type": "box",
+          "width": 0.022,
+          "height": 0.05,
+          "depth": 0.21
+        },
+        "color": "edge",
+        "position": [0, 0.21500000000000002, 0.27],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "cap",
+        "shape": {
+          "type": "cylinder",
+          "radiusTop": 0.034,
+          "radiusBottom": 0.034,
+          "height": 0.05,
+          "radialSegments": 6
+        },
+        "color": "metal",
+        "position": [0, 0.05, 0.36],
+        "rotation": [90, 0, 0],
+        "scale": [1, 1, 1]
+      }
+    ],
+    "faces": {}
+  },
+  "sword": {
+    "colors": {
+      "grip": {
+        "color": "#4a3424"
+      },
+      "guard": {
+        "color": "#c9a24a"
+      },
+      "blade": {
+        "color": "#d5dde6"
+      }
+    },
+    "parts": [
+      {
+        "name": "grip",
+        "shape": {
+          "type": "cylinder",
+          "radiusTop": 0.022,
+          "radiusBottom": 0.022,
+          "height": 0.17,
+          "radialSegments": 6
+        },
+        "color": "grip",
+        "position": [0, 0.05, -0.32],
+        "rotation": [90, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "pommel",
+        "shape": {
+          "type": "octahedron",
+          "radius": 0.035,
+          "detail": 0
+        },
+        "color": "guard",
+        "position": [0, 0.05, -0.42],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "guard",
+        "shape": {
+          "type": "box",
+          "width": 0.2,
+          "height": 0.035,
+          "depth": 0.035
+        },
+        "color": "guard",
+        "position": [0, 0.05, -0.225],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "blade",
+        "shape": {
+          "type": "box",
+          "width": 0.062,
+          "height": 0.016,
+          "depth": 0.56
+        },
+        "color": "blade",
+        "position": [0, 0.05, 0.07],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "point",
+        "shape": {
+          "type": "cylinder",
+          "radiusTop": 0,
+          "radiusBottom": 0.043,
+          "height": 0.09,
+          "radialSegments": 4
+        },
+        "color": "blade",
+        "position": [0, 0.05, 0.392],
+        "rotation": [90, 0, 0],
+        "scale": [1, 1, 0.26]
+      }
+    ],
+    "faces": {}
+  },
+  "lance": {
+    "colors": {
+      "wood": {
+        "color": "#8a6238"
+      },
+      "metal": {
+        "color": "#c3ccd6"
+      },
+      "cloth": {
+        "color": "#b8362f"
+      }
+    },
+    "parts": [
+      {
+        "name": "shaft",
+        "shape": {
+          "type": "cylinder",
+          "radiusTop": 0.02,
+          "radiusBottom": 0.026,
+          "height": 1.3,
+          "radialSegments": 6
+        },
+        "color": "wood",
+        "position": [0, 0.05, -0.08],
+        "rotation": [90, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "socket",
+        "shape": {
+          "type": "cylinder",
+          "radiusTop": 0.03,
+          "radiusBottom": 0.03,
+          "height": 0.09,
+          "radialSegments": 6
+        },
+        "color": "metal",
+        "position": [0, 0.05, 0.58],
+        "rotation": [90, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "head",
+        "shape": {
+          "type": "cylinder",
+          "radiusTop": 0,
+          "radiusBottom": 0.055,
+          "height": 0.24,
+          "radialSegments": 4
+        },
+        "color": "metal",
+        "position": [0, 0.05, 0.74],
+        "rotation": [90, 0, 0],
+        "scale": [1, 1, 0.4]
+      },
+      {
+        "name": "ribbon",
+        "shape": {
+          "type": "box",
+          "width": 0.02,
+          "height": 0.1,
+          "depth": 0.12
+        },
+        "color": "cloth",
+        "position": [0, 0.020000000000000004, 0.5],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      }
+    ],
+    "faces": {}
+  },
+  "blaster": {
+    "colors": {
+      "body": {
+        "color": "#3a4250"
+      },
+      "plate": {
+        "color": "#c8d0da"
+      },
+      "light": {
+        "color": "#ff6a5a",
+        "emissive": "#ff3020"
+      }
+    },
+    "parts": [
+      {
+        "name": "body",
+        "shape": {
+          "type": "box",
+          "width": 0.075,
+          "height": 0.095,
+          "depth": 0.3
+        },
+        "color": "body",
+        "position": [0, 0.13, 0.06],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "barrel",
+        "shape": {
+          "type": "cylinder",
+          "radiusTop": 0.022,
+          "radiusBottom": 0.03,
+          "height": 0.2,
+          "radialSegments": 8
+        },
+        "color": "plate",
+        "position": [0, 0.145, 0.29],
+        "rotation": [90, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "lens",
+        "shape": {
+          "type": "cylinder",
+          "radiusTop": 0.017,
+          "radiusBottom": 0.017,
+          "height": 0.02,
+          "radialSegments": 8
+        },
+        "color": "light",
+        "position": [0, 0.145, 0.395],
+        "rotation": [90, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "cell",
+        "shape": {
+          "type": "box",
+          "width": 0.082,
+          "height": 0.03,
+          "depth": 0.12
+        },
+        "color": "light",
+        "position": [0, 0.17, 0.03],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "grip",
+        "shape": {
+          "type": "box",
+          "width": 0.05,
+          "height": 0.13,
+          "depth": 0.065
+        },
+        "color": "plate",
+        "position": [0, 0.05, -0.04],
+        "rotation": [-14, 0, 0],
+        "scale": [1, 1, 1]
+      }
+    ],
+    "faces": {}
+  },
+  "saber": {
+    "colors": {
+      "grip": {
+        "color": "#9aa3ad"
+      },
+      "ring": {
+        "color": "#22262c"
+      },
+      "blade": {
+        "color": "#aefcff",
+        "emissive": "#35e0ff"
+      }
+    },
+    "parts": [
+      {
+        "name": "grip",
+        "shape": {
+          "type": "cylinder",
+          "radiusTop": 0.027,
+          "radiusBottom": 0.027,
+          "height": 0.2,
+          "radialSegments": 8
+        },
+        "color": "grip",
+        "position": [0, 0.05, -0.32],
+        "rotation": [90, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "ring",
+        "shape": {
+          "type": "cylinder",
+          "radiusTop": 0.034,
+          "radiusBottom": 0.034,
+          "height": 0.03,
+          "radialSegments": 8
+        },
+        "color": "ring",
+        "position": [0, 0.05, -0.22],
+        "rotation": [90, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "blade",
+        "shape": {
+          "type": "cylinder",
+          "radiusTop": 0.017,
+          "radiusBottom": 0.021,
+          "height": 0.62,
+          "radialSegments": 8
+        },
+        "color": "blade",
+        "position": [0, 0.05, 0.1],
+        "rotation": [90, 0, 0],
+        "scale": [1, 1, 1]
+      }
+    ],
+    "faces": {}
+  },
+  "staff": {
+    "colors": {
+      "wood": {
+        "color": "#6b4a2e"
+      },
+      "leaf": {
+        "color": "#6fbf5a"
+      },
+      "flower": {
+        "color": "#ffd0f0",
+        "emissive": "#d050b0"
+      }
+    },
+    "parts": [
+      {
+        "name": "shaft",
+        "shape": {
+          "type": "cylinder",
+          "radiusTop": 0.024,
+          "radiusBottom": 0.03,
+          "height": 1.05,
+          "radialSegments": 5
+        },
+        "color": "wood",
+        "position": [0, 0.05, -0.06],
+        "rotation": [90, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "knot",
+        "shape": {
+          "type": "octahedron",
+          "radius": 0.06,
+          "detail": 0
+        },
+        "color": "wood",
+        "position": [0, 0.05, 0.44],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "flower",
+        "shape": {
+          "type": "octahedron",
+          "radius": 0.08,
+          "detail": 0
+        },
+        "color": "flower",
+        "position": [0, 0.05, 0.55],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      {
+        "name": "leaf1",
+        "shape": {
+          "type": "octahedron",
+          "radius": 0.05,
+          "detail": 0
+        },
+        "color": "leaf",
+        "position": [0.07, 0.060000000000000005, 0.38],
+        "rotation": [0, 30, 0],
+        "scale": [1.5, 0.25, 0.8]
+      },
+      {
+        "name": "leaf2",
+        "shape": {
+          "type": "octahedron",
+          "radius": 0.05,
+          "detail": 0
+        },
+        "color": "leaf",
+        "position": [-0.07, 0.060000000000000005, 0.32],
+        "rotation": [0, -30, 0],
+        "scale": [1.5, 0.25, 0.8]
+      }
+    ],
+    "faces": {}
   }
 }

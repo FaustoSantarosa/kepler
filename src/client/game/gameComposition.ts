@@ -62,6 +62,7 @@ export function gameComposition_of(state: GameState, thing: GameStateThing): Gam
     return part ? gameComposition_part(part) : units;
   }
   if (gameRobotKit_isRobot(thing)) return gameRobotKit_parts(state, thing).reduce((sum, part) => gameComposition_add(sum, gameComposition_part(part)), units);
+  if (key === 'base' && thing.species === 0 && thing.value === 1) return units; // the crew's, being built: only what it holds (gameDomeSite)
   const table = gameComposition_from(composition);
   if (!BUILT.includes(key)) return table;
   return table.map((n, i) => Math.round((n * gameRandom_range(BUILT_PERCENT[0], BUILT_PERCENT[1], state.header.seed, thing.type * 1000 + thing.species, i, gameRandom_PURPOSE.materials)) / 100));

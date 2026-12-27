@@ -5,6 +5,8 @@
 // Each individual starts with its own temperament toward the crew: species default − difficulty, ± a small spread.
 // Gregarious free species start in packs.
 import { config_Z_UNITS_PER_LAYER } from '../../shared/config';
+import { gameWeapons_arm } from './gameWeapons';
+import { gameBoss_crown } from './gameBoss';
 import { gameDifficulty_dislike } from './gameDifficulty';
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_blocked, gameState_remove, gameState_spawn } from './gameState';
@@ -59,7 +61,7 @@ export function lifePlace_populate(state: GameState): void {
       if (gameState_blocked(state, 1, cell, 0)) continue;
       const thing = lifePlace_spawn(state, species, cell, serial);
       if (!thing) continue;
-      thing.species = suited;
+      thing.species ||= suited; // its boss keeps its mark
       placed++;
       if (!species.tied && species.gregarity >= 2 && !(pack && pack.left > 0) && !near) pack = { cell, left: 1 + species.gregarity };
     }
@@ -136,6 +138,8 @@ export function lifePlace_spawn(state: GameState, species: LifeSpeciesDef, cell:
     thing.relation = Math.max(0, Math.min(14, species.crewRelation - gameDifficulty_dislike(state) + spread));
     if (species.diet !== 'sun') thing.hunger = gameRandom_range(0, 40, seed, tick, thing.id, gameRandom_PURPOSE.behavior);
     if (species.intelligence >= 2 && !species.tied) thing.tired = gameRandom_below(lifeSleep_TUNING.slow, seed, tick, thing.id, gameRandom_PURPOSE.opinion); // they do not all sleep at once
+    if (species.intelligence === 3) gameBoss_crown(state, species, thing);
+  gameWeapons_arm(state, species, thing);
   }
   return thing;
 }

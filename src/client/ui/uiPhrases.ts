@@ -15,7 +15,7 @@ const EN: Record<number, string> = {
   9: 'Go away!',
   10: 'Friend. I will come with you.',
   11: 'Hello, travelers.',
-  12: 'I cannot use a {thing}.',
+  12: 'I have no use for this: {thing}.',
   13: 'Waiting for the whole crew to board.',
   14: 'Ship too damaged to take off.',
   15: 'No fuel. I gather it from the air of any planet that has some.',
@@ -51,7 +51,7 @@ const ES: Record<number, string> = {
   9: '¡Fuera de aquí!',
   10: 'Amigo. Iré contigo.',
   11: 'Hola, viajeros.',
-  12: 'No puedo usar {thing}.',
+  12: 'Esto no me sirve: {thing}.',
   13: 'Esperando a que suba toda la tripulación.',
   14: 'La nave está demasiado dañada para despegar.',
   15: 'Sin combustible. Lo recojo del aire de cualquier planeta que tenga.',
@@ -81,11 +81,17 @@ export function uiPhrases_text(phrase: number, thingName: string): string {
   return text.replace('{thing}', thingName || '?');
 }
 
-/** What a line sounds like without a working translator: the same length in symbols ("$%&/#@"), stable per text. */
-export function uiPhrases_garble(text: string): string {
+/** What a line sounds like without a working translator: the same length in symbols ("$%&/#@"), stable per text. `keep`: words that come through as they are (names are the same in every language). */
+export function uiPhrases_garble(text: string, keep: readonly string[] = []): string {
   const symbols = '$%&/#@';
   let out = '';
   for (let i = 0; i < text.length; i++) {
+    const word = keep.find((name) => name && text.startsWith(name, i) && !/\p{L}/u.test(text[i - 1] ?? ' ') && !/\p{L}/u.test(text[i + name.length] ?? ' '));
+    if (word) {
+      out += word;
+      i += word.length - 1;
+      continue;
+    }
     const code = text.charCodeAt(i);
     out += text[i] === ' ' ? ' ' : symbols[(code * 7 + i * 3) % symbols.length];
   }

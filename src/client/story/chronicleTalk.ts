@@ -37,7 +37,7 @@ const ORES = tales.ores as unknown as Record<string, Text>;
 const USES = talk.uses as unknown as Record<string, Text>;
 
 /** How this people first met humans, if it did: the mission, and how it went. */
-function chronicleTalk_met(s: ChronicleWordsSpeaker): { how: string; mission: ChronicleTypesEvent['who'] | null } {
+export function chronicleTalk_met(s: ChronicleWordsSpeaker): { how: string; mission: ChronicleTypesEvent['who'] | null } {
   const met = chronicleWords_met(s);
   if (met) return { how: met.card === 'metPeople' ? met.option : met.card === 'missionWar' ? 'enemies' : 'friends', mission: met.who };
   const seen = s.teller.knows.some((k) => k.how === 'saw' && s.run.events[k.event].card === 'landing');

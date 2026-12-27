@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import type { RenderCloudsLook } from './renderClouds';
 import type { RenderOrbitsInput } from './renderOrbits';
 import { renderOrbits_bodyTurn } from './renderOrbits';
+import { renderQuality_on } from './renderQuality';
 import { renderRingPlace_frame } from './renderRingPlace';
 import { renderSkyDome_fadeBody, renderSkyDome_veil } from './renderSkyDome';
 import { renderSun_create } from './renderSun';
@@ -176,7 +177,7 @@ export function renderBodies_spheres(group: THREE.Group, bodies: RenderWorldSky[
     const radius = space ? body.radius : body.radius * shrink[i];
     mesh.scale.setScalar(radius);
     const real = !isStar && body.index !== undefined && built.has(body.index)
-      && (space || (radius / Math.max(1, mesh.position.length())) * pixelsPerRadian >= GROUND_MIN_PIXELS);
+      && (space || (renderQuality_on('skyBodies') && (radius / Math.max(1, mesh.position.length())) * pixelsPerRadian >= GROUND_MIN_PIXELS));
     if (real && !space) groundShown.push({ index: body.index!, position: mesh.position, radius });
     mesh.visible = !real;
   });

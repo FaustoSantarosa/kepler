@@ -6,8 +6,8 @@
 // They act every `every` ticks (staggered by id) and hop on every `stride`-th act: walking is slower than acting.
 import type { GameState, GameStateThing } from './gameState';
 import { gameCrew_is } from './gameCrew';
-import { gameHands_hit } from './gameHands';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
+import { gameWeapons_reach, gameWeapons_strike } from './gameWeapons';
 import { hexGrid_distance2, hexGrid_ring } from './hexGrid';
 import config from './lifeNpc.config.json';
 import { lifeOpinion_felt, lifeOpinion_get, lifeOpinion_group } from './lifeOpinion';
@@ -35,6 +35,10 @@ export const lifeMind_ACTION = {
   makeWay: 31,
   /** Robots: mend an astronaut's suit (gameRobotSuit). */
   mendSuit: 32,
+  /** The crew's robot: lay its dome's foundations, or bring it what it lacks (gameDomeSite); make a weapon because it can. */
+  dome: 33, craftWeapon: 34,
+  /** Robots: look for materials from place to place (lifeRobotsScout). */
+  scout: 35,
   /** From here on, what its ecosystem has it do: this + the act's place in ecoDeed_ACTS (gameNatureActs). */
   nature: 40,
 } as const;
@@ -137,7 +141,7 @@ export function lifeMind_social(state: GameState, thing: GameStateThing, mind: L
     const felt = lifeOpinion_felt(state, thing, group);
     const hate = T.attackBelow + 1 - felt;
     // Tied life only stings those it has learned to hate, not by temper.
-    if (hops <= 1 && hate > 0 && (!mind.tied || lifeOpinion_get(state, thing, group) < 0)) options.push({ action: A.attack, score: hate * 15 + mind.anger * 5 + (thing.hunger > 70 ? 20 : 0), to: other });
+    if (hops <= (hate > 0 ? gameWeapons_reach(state, thing) : 1) && hate > 0 && (!mind.tied || lifeOpinion_get(state, thing, group) < 0)) options.push({ action: A.attack, score: hate * 15 + mind.anger * 5 + (thing.hunger > 70 ? 20 : 0), to: other });
     if (mind.tied) continue;
     const fear = (group === 0 ? mind.fleeCrew : mind.fleeOthers) + 1 - felt;
     if (hops <= 2 && fear > 0 && mind.anger < 4) options.push({ action: A.flee, score: fear * 10, to: other });
@@ -190,7 +194,7 @@ export function lifeMind_perform(state: GameState, thing: GameStateThing, mind: 
     case A.attack:
       if (to) {
         thing.facing = lifeWalk_faceToward(state, thing, to.cell);
-        gameHands_hit(state, thing, to, mind.bite);
+        gameWeapons_strike(state, thing, to, mind.bite, lifeMind_hops(state, thing.cell, to.cell) > 1, mind.every);
       }
       return true;
     default: return false;

@@ -74,7 +74,7 @@ export function localMemory_setInvertPitch(on: boolean): void {
 const QUALITY_KEY = 'kepler.quality';
 const ROUGH_KEY = 'kepler.qualityRough';
 
-/** Graphics quality chosen in the pause menu ('' = never). */
+/** Graphics quality chosen in the waiting room or the pause menu ('' = never). */
 export function localMemory_getQuality(): string {
   return localMemory_read(QUALITY_KEY) ?? '';
 }

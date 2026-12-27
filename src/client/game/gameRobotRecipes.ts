@@ -18,6 +18,7 @@ import { gameRobotKit_group, gameRobotKit_growsWith, gameRobotKit_of, gameRobotK
 import { gameRobotLoad_units } from './gameRobotLoad';
 import { gameShipPower_wants } from './gameShipPower';
 import type { GameState, GameStateThing } from './gameState';
+import type { GameWeaponsKey } from './gameWeapons';
 
 /** The highest level of each kind (storage: no limit; it stays under config_ROBOT_MADE_LEVELS). */
 export const gameRobotRecipes_MAX: Record<GameRobotKitKind, number> = { battery: 6, wheels: 4, helix: 4, light: 1, magnetism: 1, radiation: 1, storage: 99, grabbing: 4, laser: 4, computation: 3 };
@@ -28,6 +29,7 @@ const GROWTH: readonly GameRobotKitKind[] = ['battery', 'storage'];
 /** With this many parts it makes no more of them by itself; its next build is then a spare battery, for whoever asks (J). */
 const BIGGEST = 20;
 /** What it makes a second of, last. */
+const STILL_FIRST: readonly GameRobotKitKind[] = ['wheels', ...FIRST.filter((kind) => kind !== 'wheels')];
 const SECOND: readonly GameRobotKitKind[] = ['battery', 'storage'];
 /** What a player can have it make when it can make nothing it wants: spares, so there is always something to craft (user 2026-12-25). A grabber takes only iron, which every CB of arrival has. */
 const SPARE: readonly GameRobotKitKind[] = ['storage', 'wheels', 'grabbing'];
@@ -45,8 +47,9 @@ export interface GameRobotRecipesWish {
   place: number;
   /** The least level worth making. */
   least: number;
-  /** A loose battery for the ship, not a part. */
+  /** A loose battery for the ship, not a part; or this weapon (lifeRobotsDome). */
   loose?: true;
+  weapon?: GameWeaponsKey;
 }
 
 /** A wish it can make now. */
@@ -59,7 +62,8 @@ export function gameRobotRecipes_wishes(state: GameState, robot: GameStateThing)
   const parts = gameRobotKit_ordered(state, robot);
   const gameRobotRecipes_count = (kind: GameRobotKitKind) => parts.filter((part) => part.kind === kind).length;
   const usable = gameRobotRecipes_count('grabbing') === 0 ? [] : parts.filter((part) => part.bare && part.kind !== 'computation' && !(NEEDED.includes(part.kind) && gameRobotRecipes_count(part.kind) === 1)).reverse();
-  const lacking = FIRST.filter((kind) => gameRobotRecipes_count(kind) === 0 && (kind !== 'helix' || state.planet.air !== 'none'));
+  const still = !gameRobotKit_of(state, robot).moves; // one that cannot walk: wheels before all
+  const lacking = (still ? STILL_FIRST : FIRST).filter((kind) => gameRobotRecipes_count(kind) === 0 && (kind !== 'helix' || state.planet.air !== 'none'));
   const twice = usable.find((part) => gameRobotRecipes_count(part.kind) > 1);
   const wishes = lacking.map((kind) => gameRobotRecipes_new(state, robot, kind));
   // Of a kind it has twice: taken apart for one it lacks, where that one has a joint anyway.

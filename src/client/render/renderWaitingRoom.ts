@@ -21,7 +21,7 @@ import { renderWaitingRoomFar_build, renderWaitingRoomFar_clear, renderWaitingRo
 import { renderWaitingRoomLift_clear, renderWaitingRoomLift_left, renderWaitingRoomLift_seconds, renderWaitingRoomLift_update } from './renderWaitingRoomLift';
 import type { RenderWaitingRoomPlace } from './renderWaitingRoomPlace';
 import type { RenderKindsKind } from './renderKinds';
-import { renderWaitingRoomPlace_LEVEL as LEVEL, renderWaitingRoomPlace_build, renderWaitingRoomPlace_free } from './renderWaitingRoomPlace';
+import { renderWaitingRoomPlace_LEVEL as LEVEL, renderWaitingRoomPlace_build, renderWaitingRoomPlace_free, renderWaitingRoomPlace_quality } from './renderWaitingRoomPlace';
 import { renderWaitingRoomWipe_clear, renderWaitingRoomWipe_covers, renderWaitingRoomWipe_update } from './renderWaitingRoomWipe';
 
 /** The live config (the dialog lab edits it in place, then calls renderWaitingRoom_rebuild). */
@@ -108,6 +108,7 @@ export function renderWaitingRoom_draw(view: RenderWaitingRoomView, dt: number):
     renderWaitingRoomFar_build(place);
     renderStars_setSeed(stars, view.starSeed);
   }
+  renderWaitingRoomPlace_quality(place);
   renderWaitingRoomWipe_update(renderer.domElement.parentElement, key !== builtFor, dt);
   const boards = view.boards && key === builtFor;
   const line = renderWaitingRoomCrew_update(crew, view.people, dt, renderWaitingRoomBoard_robotWaits());

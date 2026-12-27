@@ -27,18 +27,19 @@ export const peerProtocol_THING_FIELDS = [
   'id', 'type', 'body', 'layer', 'cell', 'z', 'vz', 'facing', 'health', 'holder', 'slot', 'prevOwner', 'value', 'cooldown', 'turnCooldown', 'parity', 'flight', 'thrower', 'species',
   'hunger', 'relation', 'action', 'target', 'turnSide', 'following', 'push',
   'tired', 'asleep', 'pack',
-  'charge', 'craft', 'craftTick', 'bay', 'material', 'scanned', 'search', 'goal', 'door', 'exchange', 'partner', 'setDown', 'lostLow', 'lostHigh', 'hurt', 'called', 'flareTick', 'flareCell',
+  'charge', 'craft', 'craftTick', 'bay', 'material', 'scanned', 'search', 'goal', 'door', 'exchange', 'partner', 'setDown', 'lostLow', 'lostHigh', 'hurt', 'called', 'flareTick', 'flareCell', 'known',
 ] as const;
 /**
  * A thing: anything in the world. `holder` = id of the thing holding it (0 = lying in the world).
  * Life: hunger 0..100, relation = its temperament toward the crew 0..14 (7 neutral; what it learned is in the opinions),
  * action = lifeMind_ACTION, target = thing id, pack = its pack's number (0 = alone).
- * tired 0 (rested) … 3600 (falls asleep), asleep = 1 while it sleeps (lifeSleep).
+ * tired 0 (rested) … 3600 (falls asleep), asleep = 1 while it sleeps (lifeSleep). A robot: tired = acts it has waited for whoever stands beside it (lifeRobots).
  * An egg: species = its species' group, value = the tick it hatches. A robot part: species = its robot's group, value = which part, goal = its place on the robot, charge = levels upgrades added (gameRobotKit). An NPC crew mate: value = its name (gameCrew).
  * Robots: charge = battery levels left (gameRobotCharge; 0 = the emergency battery state, -1 = not set yet: full), craft = 1 while crafting, 2 while cutting its target (gameRobotCut), lostLow / lostHigh = its built parts lost, as bits, hurt = damage toward losing the next (gameRobotKit), craftTick = when it started (gameRobotCraft). In a robot's storage: bay = 1 + which one (gameRobotLoad).
  * The crew's robot (lifeRobotsSearch): scanned = body it told about (index + 1), search = tick its uranium search ends, goal = cell it searches toward + 1; called = 1 on its way to the ship, below 0 the ticks left in its door (gameRobotShip). Rocks: material (gameMaterials; 0 = iron).
  * Oxygen exchange (gameOxygen): exchange = ticks into one it started, -1 = the other side of one; partner = the other side's thing id; setDown = what it put down for it. In a dome: goal = the cell it came in from + 1 (gameDome).
  * Emergency flare (gameFlare): flareTick = the tick it was fired (0 = ready), flareCell = where: cell × 2 + layer.
+ * Speakers: known = what the crew knows of it (gameMeet): 1 = somebody talked with it, 2 = it told its name, 4 and up = the seats it has met.
  * Ships: door = ticks its door is open (gameShipDoor). species = 1 for a visitor wearing a suit.
  * Walkers: turnSide = side of the last turn (1 left, -1 right, 0 never turned = left), the side a bump turns to;
  * following = hops left walking straight along an obstacle (life) before heading for the target again.
@@ -50,13 +51,14 @@ export const peerProtocol_SUIT_FIELDS = [
   'thingId', 'oxygen', 'feeding', 'battery', 'fuel', 'temperature', 'radiation', 'suitBroken', 'helmetOn', 'instruments',
   'immobile', 'jetting', 'leftHold', 'rightHold', 'bothHold', 'ducking', 'airTicks',
   'walkKeys', 'walkOffset', 'driftX', 'driftY', 'view', 'hops', 'caveGround', 'passage', 'start', 'doorShip', 'leftSwing', 'rightSwing', 'peak', 'boarded', 'talkWith', 'talkTeller', 'talkLine',
-  'leftTaps', 'rightTaps', 'leftRest', 'rightRest', 'foe', 'foeTick', 'lavaHeat',
+  'leftTaps', 'rightTaps', 'leftRest', 'rightRest', 'foe', 'foeTick', 'lavaHeat', 'tasted',
 ] as const;
 /**
  * The suit and body meters of an astronaut (player or NPC). suitBroken: unused, always 0 (suits do not break); kept because old saves are read by position. caveGround = 1 when it last stood on a cave layer (the
  * jetpack lasts longer there, config_JETPACK). passage, start, doorShip: on the way in or out of a ship, the flight's start, which ship's door (gameShipDoor); boarded = the tick it last got into a ship (gameShipPilot). talkWith, talkTeller, talkLine: a conversation (gameTalk).
  * leftTaps, rightTaps: quick presses in a row (gameControls_TAPS), leftRest, rightRest: ticks until they are forgotten. foe, foeTick: the creature that hurt a player last, and when (gameDefend). lavaHeat: ticks in lava with the helmet on since it last hurt; it cools as fast out of it (gameLiquid_burn).
  * leftHold, rightHold, bothHold, leftSwing, rightSwing, airTicks, ducking: gestures (gameControls); peak = highest over the ground in this jump or fall (z units).
+ * tasted = 1 once it has eaten a suspicious substance: it knows which color hurts (gameSuit_eat).
  * Heading follow (gameMove; angles in 1/64 of a 15° step, + = left, from the facing): walkKeys = W/A/S/D bits held,
  * walkOffset = the walk latched when they changed, view = the camera's heading (the body faces it), driftX/driftY =
  * recent walk directions averaged (x forward, y left, 16384 = 1), hops = hops walked (picks the next hop's ticks).
@@ -73,25 +75,24 @@ export const peerProtocol_HEADER_FIELDS = [
   'storm', 'destroyed', 'newCrew', 'doomBody', 'doomTick', 'immortal',
   'shipQW', 'shipQX', 'shipQY', 'shipQZ', 'shipFX', 'shipFY', 'shipFZ', 'shipBattery', 'shipWarp', 'shipWarpX', 'shipWarpY', 'shipWarpZ', 'skyFrozen',
   'infinite', 'shipWarpLoad', 'shipWarpEnd', 'shipWarpSky', 'intro', 'introReady', 'musicScene', 'musicSceneTick', 'shipLanded', 'musicStart', 'shipOxygen',
+  'landShip', 'landGroup', 'landBody', 'landCell', 'landTick', 'visitors',
 ] as const;
 /**
  * Flight-wide numbers. activeTicks = ticks not paused (the score).
  * planetBody = index + 1 of the body the ship is on (or took off from; 0 = the landing planet); visited = bit per body index populated.
  * Ship: shipMode 0 landed / 1 flying; position in z units (1/64 world unit) in the system frame, plus shipFX… = the
  * part of a z unit (0..63, 1/64 z unit); speed shipVX… in 1/64 z unit per tick. Turn shipQW… = integer quaternion
- * (gameQuat, × 16384; all 0 = no turn); shipYaw is no longer used (kept so the field order stays). shipBattery = the
- * battery, shipOxygen = what its oxygen tanks hold (both counted in lights: gameShipLights); shipWarp = ticks into a warp (0 = none), shipWarpX… = its target point (z units); shipWarpLoad / End = ticks into it when its jump begins / ends, shipWarpSky = the sky tick it ends at.
+ * (gameQuat, × 16384; all 0 = no turn); shipYaw is no longer used (kept so the field order stays). shipBattery = the battery, shipOxygen = what its oxygen tanks hold (both counted in lights: gameShipLights); shipWarp = ticks into a warp (0 = none), shipWarpX… = its target point (z units); shipWarpLoad / End = ticks into it when its jump begins / ends, shipWarpSky = the sky tick it ends at.
  * shipLanded = the tick of the ship's last landing (0 = none yet, -1 = robots called since; gameShipFollow).
  * skyFrozen = ticks the sky clock stood still (warps): orbits and spins run on tick − skyFrozen (gameShip_skyTick).
- * storm = ticks of interference storm left; destroyed = bit per body index that exploded.
- * immortal = 1: crew astronauts cannot die (test flag ?inmortal); they stay at 1 health instead.
+ * storm = ticks of interference storm left; destroyed = bit per body index that exploded. immortal = 1: crew astronauts cannot die (test flag ?inmortal); they stay at 1 health instead.
  * infinite = 1: every half second the crew's meters and the crew ship refill (test flag ?infinite, gameInfinite).
  * intro = the page of the robot's introduction (1…; negative: ticks until the game begins; 0 = none or over), introReady = bit per player (seat) done with it (gameIntro).
  * musicScene = the composition the crew's state asks for (index of musicState_SCENES: 0 usual, 1 low health, 2 over), musicSceneTick = the tick since when (gameMusic); musicStart = the tick it starts to be heard: a player got out of the ship (0 = nobody yet).
+ * landShip = thing id of another mission's ship on its way down (0 = none), landGroup whose, landBody (index + 1) and landCell where, landTick when it touches; visitors = bit per group that left its CB to visit the crew (gameArrival).
  * newCrew = minute a new human crew landed (0 = not yet); doomBody = index + 1 of the body whose core explodes at activeTicks doomTick (0 = none).
  * Every thing has body = index + 1 of the body it is on (old saves: 0 = the ship's planet). A planet is simulated
- * only while a crew member is on it (the crew may be split); elsewhere its things wait unchanged.
- */
+ * only while a crew member is on it (the crew may be split); elsewhere its things wait unchanged. */
 export type PeerProtocolHeader = Record<(typeof peerProtocol_HEADER_FIELDS)[number], number>;
 
 export interface PeerProtocolPlayer {
@@ -271,9 +272,7 @@ export function peerProtocol_writeRecord<F extends readonly string[]>(w: ByteBuf
 }
 
 export function peerProtocol_readRecord<F extends readonly string[]>(r: ByteBufferReader, fields: F): Record<F[number], number> {
-  const record = peerProtocol_blank(fields);
-  for (const field of fields) record[field as F[number]] = byteBuffer_readInt(r);
-  return record;
+  return Object.fromEntries(fields.map((field) => [field, byteBuffer_readInt(r)])) as Record<F[number], number>;
 }
 
 /** Lists carry their field count, so a newer sender's extra fields are skipped and an older sender's missing ones are 0. */

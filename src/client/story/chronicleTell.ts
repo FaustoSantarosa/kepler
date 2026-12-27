@@ -6,6 +6,7 @@ import { random_below } from '../../shared/random';
 import type { ChronicleTalkPick } from './chronicleTalk';
 import { chronicleTalk_greeting, chronicleTalk_offer, chronicleTalk_purpose, chronicleTalk_source } from './chronicleTalk';
 import talk from './chronicleTalk.json';
+import { chronicleClue_story } from './chronicleClue';
 import { chronicleCycle_story } from './chronicleCycle';
 import origins from './chronicleOrigins.json';
 import tales from './chronicleTales.json';
@@ -30,6 +31,8 @@ export interface ChronicleTellStory {
   teller: ChronicleTypesTeller;
   /** What it says first ('' when nothing). */
   greeting: string;
+  /** A book's title ('' for the rest). */
+  title: string;
   /** In the order it tells them. */
   lines: ChronicleTellLine[];
   /** What it offers when it has no more to tell: the book of its people, or its archive. The next teller. */
@@ -57,7 +60,7 @@ const LABELS = talk.labels as unknown as Record<string, { first: Text; next: Tex
 const ANSWERS = talk.answers as unknown as Record<string, Text[]>;
 const ASIDES = talk.asides as unknown as Record<string, Text[]>;
 const LIVING = ['people', 'astronaut', 'robot', 'immortal'];
-const KINDS = [...LIVING, 'blackBox', 'deadRobot', 'paint', 'carving', 'ground', 'book', 'archive', 'treatise', 'lesson'];
+const KINDS = [...LIVING, 'blackBox', 'deadRobot', 'paint', 'carving', 'ground', 'book', 'archive', 'treatise', 'lesson', 'clue', 'errand'];
 /** Causes only science can name. */
 const SCIENCE = ['gasBubble', 'livingAir', 'airBlown', 'oxygenGift', 'collapse'];
 
@@ -88,7 +91,11 @@ function chronicleTell_story(config: ChronicleTypesConfig, s: ChronicleWordsSpea
     return text;
   };
   const refs: ChronicleWordsRef[] = [];
-  if (teller.cycle) return { teller, ...chronicleCycle_story(s, teller.cycle, chronicleTell_pick, chronicleTell_dice(s, -1), refs), offer: null, refs };
+  if (teller.cycle || teller.clue || teller.errand) {
+    const dice = chronicleTell_dice(s, -1);
+    const told = teller.cycle ? chronicleCycle_story(s, teller.cycle, chronicleTell_pick, dice, refs) : chronicleClue_story(s, chronicleTell_pick, dice, refs);
+    return { teller, ...told, title: chronicleTell_title(teller, told.greeting), offer: null, refs };
+  }
   const offer = chronicleTalk_offer(s, chronicleTell_pick, chronicleTell_dice(s, -2));
   const greeting = chronicleWords_sentences(chronicleTalk_greeting(s, chronicleTell_pick, chronicleTell_dice(s, -1), refs), l);
   const told: { card: string; event: number }[] = [];
@@ -111,7 +118,12 @@ function chronicleTell_story(config: ChronicleTypesConfig, s: ChronicleWordsSpea
       act: why?.act ?? '', answers: why ? ANSWERS[why.act].map((t) => t[l]) : [],
     };
   });
-  return { teller, greeting, lines, offer, refs };
+  return { teller, greeting, title: chronicleTell_title(teller, greeting), lines, offer, refs };
+}
+
+/** A book opens with its title, in quotes. */
+function chronicleTell_title({ kind }: ChronicleTypesTeller, greeting: string): string {
+  return kind === 'book' || kind === 'treatise' || kind === 'clue' ? (/^[“«](.*?)[”»]/.exec(greeting)?.[1] ?? '') : '';
 }
 
 /** The fact with its time and its source, each in one place or another. */

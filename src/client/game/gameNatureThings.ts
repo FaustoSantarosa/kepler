@@ -154,7 +154,7 @@ export function gameNatureThings_after(state: GameState, web: GameNatureWeb): vo
     if (!thing) {
       const made = gameNatureThings_make(state, def, cell, layer, slot, isEgg);
       // Who cannot breathe there wears a suit.
-      if (made && !isEgg && def.home !== state.planet.bodyIndex) made.species = eco.species[eco.kind[slot]].folk?.shelter ?? 0;
+      if (made && !isEgg && def.home !== state.planet.bodyIndex) made.species ||= eco.species[eco.kind[slot]].folk?.shelter ?? 0;
       if (made) things[slot] = made.id;
       if (made && !isEgg) made.asleep = eco.asleep[slot] ? 1 : 0;
       if (made && from) gameState_event(state, gameEvents_KIND.born, made.id, from);

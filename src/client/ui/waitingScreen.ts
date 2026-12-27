@@ -1,4 +1,4 @@
-// @file The waiting room's dialog: crew name, robot name, players, difficulty, seed, launch, link; one element per row. Shows what it is given; reports clicks.
+// @file The waiting room's dialog: crew name, robot name, players, difficulty, seed, graphics quality (each player's own), launch, link; one element per row. Shows what it is given; reports clicks.
 import { config_CREW_NAME_MAX_LENGTH, config_NICKNAME_MAX_LENGTH } from '../../shared/config';
 import { uiText_t } from './uiText';
 
@@ -11,6 +11,8 @@ export interface WaitingScreenActions {
   onSetCrew: (crewName: string, difficulty: number, robotName: string) => void;
   /** Host: the next flight's world, typed or (null) a random one. */
   onSetSeed: (seed: number | null) => void;
+  /** This player's graphics quality, for this browser only. */
+  onQuality: (quality: WaitingScreenView['quality']) => void;
   /** Copy a text and say so with `done`. */
   onCopy: (text: string, done: string) => void;
 }
@@ -42,6 +44,8 @@ export interface WaitingScreenView {
   difficulty: number;
   /** The coming flight's world: its ship and robot stand behind the dialog. */
   seed: number;
+  /** This player's graphics quality now. */
+  quality: 'auto' | 'high' | 'low' | 'toaster';
   /** The host names the robot. */
   canNameRobot: boolean;
   /** The host edits the crew name, difficulty and seed (not in a loaded game). */
@@ -72,6 +76,7 @@ const waitingScreen_template = (): string => `
   <p class="line" data-item="difficulty" data-ref="difficultyShown"></p>
   <div class="row seed-row" data-item="seed" data-ref="seedRow"><label class="field">${uiText_t('seed')}<input data-ref="seed" inputmode="numeric" maxlength="10" autocomplete="off" /></label><button type="button" class="secondary" data-ref="randomSeed">${uiText_t('randomSeed')}</button></div>
   <p class="line" data-item="seed" data-ref="seedShown"></p>
+  <select data-item="quality" data-ref="quality" aria-label="${uiText_t('quality')}"><option value="auto">${uiText_t('qualityAuto')}</option><option value="high">${uiText_t('qualityHigh')}</option><option value="low">${uiText_t('qualityLow')}</option><option value="toaster">${uiText_t('qualityToaster')}</option></select>
   <button type="button" data-item="launch" data-ref="launch"></button>
   <p data-item="note" data-ref="note"></p>
   <button type="button" class="secondary" data-item="copy" data-ref="copy">${uiText_t('copyLink')}</button>
@@ -123,6 +128,8 @@ export function waitingScreen_mount(container: HTMLElement, handlers: WaitingScr
     window.clearTimeout(typingSeed);
     actions.onSetSeed(null);
   });
+  const quality = waitingScreen_get<HTMLSelectElement>('quality');
+  quality.addEventListener('change', () => actions.onQuality(quality.value as WaitingScreenView['quality']));
   waitingScreen_get('copy').addEventListener('click', () => actions.onCopy(crewLink, uiText_t('linkCopied')));
   waitingScreen_get('launch').addEventListener('click', () => actions.onLaunch());
   waitingScreen_get('leave').addEventListener('click', () => actions.onLeave());
@@ -154,6 +161,7 @@ export function waitingScreen_show(view: WaitingScreenView, prefillName: string)
   waitingScreen_fill(waitingScreen_get<HTMLSelectElement>('difficulty'), String(view.difficulty));
   waitingScreen_get('crewShown').textContent = view.crewName || uiText_t('unnamedCrew');
   waitingScreen_get('difficultyShown').textContent = `${waitingScreen_difficulty(view.difficulty)}${view.loaded ? ` (${uiText_t('savedGame')})` : ''}`;
+  waitingScreen_fill(waitingScreen_get<HTMLSelectElement>('quality'), view.quality);
   seedNow = view.seed;
   waitingScreen_fill(waitingScreen_get<HTMLInputElement>('seed'), String(view.seed));
   waitingScreen_get('seedShown').textContent = `${uiText_t('seed')} ${view.seed}`;

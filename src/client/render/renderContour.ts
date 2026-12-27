@@ -183,7 +183,7 @@ function renderContour_add(id: number, group: THREE.Object3D): RenderContourThin
   } else {
     object.traverseVisible((o) => {
       const mesh = o as THREE.InstancedMesh;
-      if (mesh.isMesh && !mesh.isInstancedMesh && !mesh.userData.noBounds) list.push({ geometry: mesh.geometry, material: white, matrix: mesh.matrixWorld, clear: renderContour_clear(mesh.material) });
+      if (mesh.isMesh && !mesh.isInstancedMesh && !mesh.userData.noBounds && mesh.userData.outline !== null) list.push({ geometry: (mesh.userData.outline as THREE.BufferGeometry | undefined) ?? mesh.geometry, material: white, matrix: mesh.matrixWorld, clear: renderContour_clear(mesh.material) });
     });
   }
   const solid = list.some((one) => !one.clear);

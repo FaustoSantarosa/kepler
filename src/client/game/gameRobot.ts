@@ -11,11 +11,13 @@ import { gameMaterials_id } from './gameMaterials';
 import { gameRobotCharge_NEW } from './gameRobotCharge';
 import { gameRobotKit_of } from './gameRobotKit';
 import { gameRobotLoad_takes, gameRobotLoad_units } from './gameRobotLoad';
+import { gameRobotSay_next } from './gameRobotSay';
 import { gameShipDevices_firstBroken, gameShipDevices_works } from './gameShipDevices';
 import { gameShipFront_side } from './gameShipFront';
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_SLOT, gameState_event, gameState_setHolder, gameState_spawn } from './gameState';
 import { hexGrid_distance2 } from './hexGrid';
+import lifeRobots from './lifeRobots.config.json';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
 /** Phrases (say events, b = phrase, c = a thing type when the phrase names one). Shared by robots and intelligent beings. */
@@ -38,6 +40,8 @@ export const gameRobot_PHRASE = {
   /** Mending suits (gameRobotSuit). */
   repairingSuit: 32,
   suitRepaired: 33,
+  /** It made a weapon, for no reason (lifeRobotsDome). 40 on: what it asks for (gameRobotSay). */
+  weapon: 34,
 } as const;
 
 export const gameRobot_TUNING = {
@@ -95,6 +99,11 @@ export function gameRobot_canMend(state: GameState, robot: GameStateThing): bool
   return gameRobot_mendCost().every((n, i) => load[i] >= n);
 }
 
+/** Whether it can get to its ship to repair it: it moves, or lies by it. One that fell far off without wheels makes itself some first (gameRobotNext). */
+export function gameRobot_getsTo(state: GameState, robot: GameStateThing, ship: GameStateThing): boolean {
+  return gameRobotKit_of(state, robot).moves || hexGrid_distance2(state.grid, robot.cell, ship.cell) <= (lifeRobots.chargeRings + 1.5) ** 2 * 256;
+}
+
 /** Battery levels it spends on nothing else: one, to repair the reactor that charges it, while its ship's is broken. */
 export function gameRobot_reserve(state: GameState, robot: GameStateThing): number {
   const ship = gameRobot_ownShip(state, robot);
@@ -108,9 +117,8 @@ export function gameRobot_tick(state: GameState): void {
   for (const robot of state.things.values()) {
     if (robot.type !== robotType || robot.health <= 0 || robot.holder !== 0 || robot.body !== state.here || robot.craft > 0) continue;
     if ((tick + robot.id) % gameRobot_TUNING.sayTicks !== 0 || robot.search > tick || !gameRobot_crewNear(state, robot)) continue;
-    const ship = gameRobot_broken(state, robot);
-    const phrase = robot.charge === 0 ? gameRobot_PHRASE.needBattery : !ship ? gameRobot_PHRASE.offerCraft : gameRobot_canMend(state, robot) ? gameRobot_PHRASE.repairing : gameRobot_PHRASE.needMaterials;
-    gameState_event(state, gameEvents_KIND.say, robot.id, phrase, 0);
+    const [phrase, about] = gameRobotSay_next(state, robot, Math.floor(tick / gameRobot_TUNING.sayTicks));
+    gameState_event(state, gameEvents_KIND.say, robot.id, phrase, about);
   }
 }
 

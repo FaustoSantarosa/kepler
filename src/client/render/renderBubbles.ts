@@ -1,4 +1,4 @@
-// @file Text bubbles above things (NPC speech, the helper text over what a hand would act on, the name tags of the crew, its robot and its ship): HTML labels placed over the 3D view each frame. Plain data in.
+// @file Text bubbles above things (NPC speech, the helper text over what a hand would act on, what things on the ground are made of, name tags): HTML labels placed over the 3D view each frame. Plain data in.
 import * as THREE from 'three';
 
 export interface RenderBubblesBubble {
@@ -10,12 +10,24 @@ export interface RenderBubblesBubble {
   hint?: boolean;
   /** A name tag, its text in this color (CSS); drawn above the head, under the thing's speech if it has any. */
   nameColor?: string;
+  /** The tag's background instead of black (records: colored, white words). */
+  back?: string;
+  /** What a thing is made of: one box per material side by side, right on top of it (`text`: all of them). */
+  parts?: readonly RenderBubblesPart[];
   /** Height above the thing's origin; default by kind (name tags of robots and ships: over their top). */
   height?: number;
 }
 
+export interface RenderBubblesPart {
+  text: string;
+  back: string;
+  ink: string;
+}
+
 /** Height above the thing's origin of each kind of label; times the object's `userData.labels`, when it has one (robots). */
-const HEIGHT = { speech: 1.5, hint: 1.0, name: 1.35 };
+const HEIGHT = { speech: 1.5, hint: 1.0, name: 1.35, matter: 0.05 };
+/** Two boxes of materials that would cover each other stand this far apart (CSS pixels). */
+const APART = 3;
 /** Speech over a thing with a name tag stands this much higher than the tag's foot (CSS pixels). */
 const OVER_TAG = 28;
 /** Speech stands on its tip (ui/speechBubble.css), whose point is under the middle. */
@@ -87,14 +99,15 @@ export function renderBubbles_update(
   if (!layer || !speeches) return;
   talk = null;
   const keep = new Set<string>();
+  const boxes: { x: number; y: number; wide: number; tall: number }[] = [];
   const tagged = new Set(bubbles.filter((bubble) => bubble.nameColor !== undefined).map((bubble) => bubble.thingId));
   for (const bubble of bubbles) {
     const object = objectOf(bubble.thingId);
     if (!object) continue;
-    const kind = bubble.hint ? 'hint' : bubble.nameColor !== undefined ? 'name' : 'speech';
+    const kind = bubble.parts ? 'matter' : bubble.hint ? 'hint' : bubble.nameColor !== undefined ? 'name' : 'speech';
     const key = `${kind}${bubble.thingId}`;
     const overTag = kind === 'speech' && tagged.has(bubble.thingId);
-    object.localToWorld(point.set(0, bubble.height ?? renderBubbles_height(object, overTag ? 'name' : kind, kind === 'speech' ? topOf(bubble.thingId) : 0), 0));
+    object.localToWorld(point.set(0, bubble.height ?? renderBubbles_height(object, overTag ? 'name' : kind, kind === 'hint' ? 0 : topOf(bubble.thingId)), 0));
     object.localToWorld(foot.set(0, 0, 0));
     if (!object.parent) for (const p of [point, foot]) p.applyMatrix4(frame.matrixWorld);
     if (kind === 'name' && radius > 0 && renderBubbles_isHidden(point, frame, camera, radius)) continue;
@@ -113,7 +126,9 @@ export function renderBubbles_update(
       (kind === 'speech' ? speeches : layer).append(label);
       shown.set(key, label);
     }
-    renderBubbles_write(label, bubble.header ?? '', bubble.text);
+    if (bubble.parts) renderBubbles_matter(label, bubble.text, bubble.parts);
+    else renderBubbles_write(label, bubble.header ?? '', bubble.text);
+    if (kind === 'name' && label.dataset.back !== (bubble.back ?? '')) label.style.background = label.dataset.back = bubble.back ?? '';
     if (bubble.nameColor !== undefined && label.dataset.color !== bubble.nameColor) label.style.color = label.dataset.color = bubble.nameColor;
     let x = ((point.x + 1) / 2) * width;
     let y = ((1 - point.y) / 2) * height - (overTag ? OVER_TAG : 0);
@@ -127,6 +142,7 @@ export function renderBubbles_update(
       x = inX;
       y = Math.max(MARGIN + tall, Math.min(height - MARGIN, y));
     }
+    if (kind === 'matter') y = renderBubbles_clear(boxes, x, y, Number(label.dataset.wide), Number(label.dataset.tall));
     label.style.transform = `translate(${x}px, ${y}px) ${kind === 'speech' ? SPEECH_AT : 'translate(-50%, -100%)'}`;
   }
   for (const [id, label] of shown) {
@@ -148,10 +164,35 @@ function renderBubbles_write(label: HTMLElement, header: string, text: string): 
   label.prepend(over);
 }
 
+/** One box per material, and the size of all together (measured only when they change). */
+function renderBubbles_matter(label: HTMLElement, text: string, parts: readonly RenderBubblesPart[]): void {
+  if (label.dataset.text === text) return;
+  label.dataset.text = text;
+  label.replaceChildren(...parts.map((part) => {
+    const box = document.createElement('span');
+    box.textContent = part.text;
+    box.style.background = part.back;
+    box.style.color = part.ink;
+    return box;
+  }));
+  [label.dataset.wide, label.dataset.tall] = [`${label.offsetWidth}`, `${label.offsetHeight}`];
+}
+
+/** The foot of a box, raised over those already placed that it would cover. */
+function renderBubbles_clear(boxes: { x: number; y: number; wide: number; tall: number }[], x: number, y: number, wide: number, tall: number): number {
+  for (const other of [...boxes].sort((a, b) => b.y - a.y)) {
+    if (Math.abs(other.x - x) < (other.wide + wide) / 2 + APART && y > other.y - other.tall - APART && y - tall < other.y + APART) y = other.y - other.tall - APART;
+  }
+  boxes.push({ x, y, wide, tall });
+  return y;
+}
+
 /** Height of a label over the thing's origin. Speech stands on its body's top (`body`; robots have their own `labels`). A name tag stands over the top of what is generated in any size (`userData.tagTop`, renderBubbles_top). */
 function renderBubbles_height(object: THREE.Object3D, kind: keyof typeof HEIGHT, body = 0): number {
+  if (kind === 'matter') return body + HEIGHT.matter;
   if (body > 0 && kind === 'speech' && object.userData.labels === undefined) return body + OVER_BODY;
   const top = object.userData.tagTop as number | undefined;
+  if (kind === 'name' && top === undefined && body > 0 && !object.userData.rig && object.userData.labels === undefined) return body + OVER_BODY; // aliens, records: over their body
   return kind === 'name' && top !== undefined ? top : HEIGHT[kind] * ((object.userData.labels as number | undefined) ?? 1);
 }
 

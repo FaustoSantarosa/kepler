@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { renderBiota_drawn, renderBiota_overHorizon } from './renderBiota';
 import { type RenderGrassModel, renderGrassModel_FAR } from './renderGrassModel';
+import { renderQuality_on } from './renderQuality';
 import type { RenderTerrainInput } from './renderTerrain';
 import { renderTerrain_cellDirection } from './renderTerrain';
 import { renderUpload_first } from './renderUpload';
@@ -23,6 +24,8 @@ export interface RenderGrassChunksField {
   all: THREE.InstancedMesh;
   source: Float32Array;
   kind: Float32Array;
+  /** 1 for every other tuft of a cell, its first included: those toaster quality draws. */
+  first: Uint8Array;
   /** Chunk c's tufts are source instances ranges[c] .. ranges[c + 1] - 1. */
   ranges: Int32Array;
   /** Tufts packed at the front that may cast a shadow (renderGrassChunks_near). */
@@ -49,6 +52,8 @@ interface RenderGrassChunksView extends RenderGrassChunks {
   /** Per chunk last time: 3 near the viewer (may cast), 2 near the eye, 1 over the horizon, 0 none of them; fresh = never packed yet. */
   shown: Uint8Array;
   fresh: boolean;
+  /** Packed for toaster quality: every other tuft, all simple. */
+  thin: boolean;
 }
 
 /** The entered CB's field. */
@@ -121,7 +126,7 @@ export function renderGrassChunks_order(chunks: RenderGrassChunks, kind: Uint8Ar
 
 /** Culls this field from now on: the entered CB's (replaces the last one; null = none). */
 export function renderGrassChunks_track(group: THREE.Group | null, field: RenderGrassChunksField | null, chunks: RenderGrassChunks | null): void {
-  entered = group && field && chunks ? { ...chunks, group, field, shown: new Uint8Array(COUNT), fresh: true } : null;
+  entered = group && field && chunks ? { ...chunks, group, field, shown: new Uint8Array(COUNT), fresh: true, thin: false } : null;
   nearAngle = 0;
 }
 
@@ -162,7 +167,9 @@ function renderGrassChunks_cull(view: RenderGrassChunksView, eye: THREE.Vector3)
   view.group.updateWorldMatrix(true, false);
   const local = view.group.worldToLocal(eyeLocal.copy(eye));
   const distance = local.length();
-  let changed = view.fresh;
+  const thin = !renderQuality_on('allTufts');
+  let changed = view.fresh || view.thin !== thin;
+  view.thin = thin;
   for (let i = 0; i < COUNT; i++) {
     if (view.far[i] === 0) continue; // no grass in it
     middle.set(view.center[i * 3], view.center[i * 3 + 1], view.center[i * 3 + 2]);
@@ -174,7 +181,7 @@ function renderGrassChunks_cull(view: RenderGrassChunksView, eye: THREE.Vector3)
   view.field.model.eye.value.set(eye.x, eye.y, eye.z, 1);
   if (!changed) return;
   view.fresh = false;
-  const { all, source, kind, ranges } = view.field;
+  const { all, source, kind, first, ranges } = view.field;
   const to = all.instanceMatrix.array as Float32Array;
   const kinds = all.geometry.getAttribute('kind') as THREE.InstancedBufferAttribute;
   let n = 0;
@@ -183,12 +190,20 @@ function renderGrassChunks_cull(view: RenderGrassChunksView, eye: THREE.Vector3)
       const from = ranges[i];
       const end = ranges[i + 1];
       if (view.shown[i] !== wanted || end === from) continue;
+      if (thin) {
+        for (let t = from; t < end; t++) {
+          if (!first[t]) continue;
+          to.set(source.subarray(t * 16, t * 16 + 16), n * 16);
+          (kinds.array as Float32Array)[n++] = kind[t];
+        }
+        continue;
+      }
       to.set(source.subarray(from * 16, end * 16), n * 16);
       (kinds.array as Float32Array).set(kind.subarray(from, end), n);
       n += end - from;
     }
     if (wanted === 3) view.field.near = n;
-    if (wanted === 2) view.field.full = view.field.model.full.value = n;
+    if (wanted === 2) view.field.full = view.field.model.full.value = thin ? 0 : n;
   }
   all.count = n;
   renderUpload_first(n, all.instanceMatrix, kinds);

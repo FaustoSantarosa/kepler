@@ -16,6 +16,8 @@ import { renderTerrain_cellDirection } from './renderTerrain';
 /** A drawn thing, as much as the cells need (renderThings' list). */
 export interface RenderCellsThing {
   typeKey: string;
+  /** A ship on its way down: in the air. */
+  firing?: boolean;
   cell: number;
   layer: number;
   z: number;
@@ -107,13 +109,18 @@ export function renderCells_inCaveLayer(): boolean {
   return layer === 0;
 }
 
+/** The ground heights in use (the surface's or, in a cave, its floor's): another list whenever renderCells_ground may answer otherwise for the same point. */
+export function renderCells_floors(): Float32Array {
+  return layer === 0 ? caveFloor : ground;
+}
+
 /** Each frame: the drawn things. When the things lying in the world changed, works out every cell's top again. */
 export function renderCells_setThings(things: readonly RenderCellsThing[]): void {
   if (!world) return;
   renderCells_freeze(world);
   if (things === lastList) return;
   lastList = things;
-  const lying = things.filter((t) => t.holder === 0 && !t.spaceSystem && t.typeKey !== 'astronaut' && !(t.maxHealth > 0 && t.health === 0) && (t.layer === 0) === (layer === 0));
+  const lying = things.filter((t) => t.holder === 0 && !t.spaceSystem && !t.firing && t.typeKey !== 'astronaut' && !(t.maxHealth > 0 && t.health === 0) && (t.layer === 0) === (layer === 0));
   const key = `${layer}:` + lying.map((t) => `${t.typeKey}@${t.cell},${t.z}`).join(';');
   if (key === lastKey) return;
   lastKey = key;

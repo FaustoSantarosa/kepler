@@ -278,9 +278,9 @@ function appFlight_hostTick(): void {
   appCheck_hostTick(state, myId, idleIds);
   gameStep_tick(state);
   gamePlanets_focus(state, myId); // this browser draws its own player's planet
-  const motion = gameSync_motion(state, tracker);
+  const motion = state.players.size > 1 ? gameSync_motion(state, tracker) : null; // alone: nobody to send it to
   for (const player of state.players.values()) {
-    if (player.id !== myId) peerLink_send(player.id, peerProtocol_encode(gameSync_motionFor(state, motion, gamePlanets_of(state, player.id))), false);
+    if (motion && player.id !== myId) peerLink_send(player.id, peerProtocol_encode(gameSync_motionFor(state, motion, gamePlanets_of(state, player.id))), false);
   }
   if (state.events.length > 0) {
     peerLink_broadcast(peerProtocol_encode({ t: 'events', tick: state.header.tick, events: state.events }), true);

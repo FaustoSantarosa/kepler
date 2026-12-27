@@ -1,19 +1,20 @@
 // @file Story systems over time (VISION.md, ROADMAP phase 10): desperation, eruptions, a planet exploding, a new crew landing; the end of a storm over the crew (gameWeather starts it).
 //
 // Checked once a minute of active time (gameStory_TUNING.everyTicks), from the seed and the tick: same in every browser.
-// Other humans (colony, other crews, the new crew) are placed by gameColony.ts; the radio at the start tells where.
+// Other humans (colony, other crews) are placed by gameColony.ts, those who land by gameArrival.ts; the radio at the start tells where.
 // A planet's core gives 5 minutes of warning before it explodes (header.doomBody / doomTick): eruptions get more frequent
 // and the suit instruments show it. It may be the crew's planet: whoever is on it then dies (not those flying away).
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_at, gameState_event, gameState_spawn } from './gameState';
-import { gameCrew_list } from './gameCrew';
 import { gameEvents_KIND } from './gameEvents';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
 import { gameRules_damage, gameRules_kill, gameRules_removeThing } from './gameRules';
 import { gamePlanets_enter, gamePlanets_simulated } from './gamePlanets';
 import { hexGrid_ring } from './hexGrid';
 import { lifeRelations_isCrew } from './lifeRelations';
-import { gameColony_isNpc, gameColony_minutesHere, gameColony_newCrew, gameColony_plan, gameColony_radio, gameColony_TUNING } from './gameColony';
+import { gameArrival_minute } from './gameArrival';
+import { gameMissions_all } from './gameMissions';
+import { gameColony_isNpc, gameColony_minutesHere, gameColony_plan, gameColony_radio, gameColony_TUNING } from './gameColony';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
 
 export const gameStory_TUNING = {
@@ -50,7 +51,7 @@ export function gameStory_tick(state: GameState): void {
     gamePlanets_enter(state, body);
     gameStory_eruption(state, minute);
   }
-  gameStory_arrival(state, minute, planets);
+  gameArrival_minute(state, minute, planets);
   gameStory_explosion(state, minute);
 }
 
@@ -64,28 +65,16 @@ function gameStory_roll(state: GameState, minute: number, salt: number): number 
 }
 
 /**
- * Other humans grow desperate the longer they are stranded (counted from THEIR arrival). Desperation (hunger) lowers
+ * Other humans, but those who are well, grow desperate the longer they are stranded (counted from THEIR arrival). Desperation (hunger) lowers
  * what they feel for the crew while it lasts (lifeOpinion_felt); help (food shared or given) lowers it.
  */
 function gameStory_desperation(state: GameState, minute: number, planets: number[]): void {
   const plan = gameColony_plan(state);
+  const well = new Set(gameMissions_all(state).filter((m) => m.how === 'thriving').map((m) => m.group));
   for (const thing of state.things.values()) {
-    if (!planets.includes(thing.body) || thing.health <= 0 || thing.holder !== 0 || !gameColony_isNpc(thing)) continue;
+    if (!planets.includes(thing.body) || thing.health <= 0 || thing.holder !== 0 || !gameColony_isNpc(thing) || well.has(thing.species)) continue;
     if (gameColony_minutesHere(state, plan, thing.species, minute) >= gameColony_TUNING.settleMinutes) {
       thing.hunger = Math.min(100, thing.hunger + gameColony_TUNING.desperationPerMinute);
-    }
-  }
-}
-
-/** A new human crew lands near a crew member on foot (waits while everyone is aboard the ship). */
-function gameStory_arrival(state: GameState, minute: number, planets: number[]): void {
-  const due = gameColony_plan(state).newCrewMinute;
-  if (!due || minute < due || state.header.newCrew) return;
-  for (const body of planets) {
-    gamePlanets_enter(state, body);
-    for (const astro of gameCrew_list(state)) {
-      if (astro.body !== body || astro.holder !== 0 || astro.health <= 0) continue;
-      if (gameColony_newCrew(state, minute, astro)) return;
     }
   }
 }

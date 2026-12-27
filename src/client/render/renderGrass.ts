@@ -139,7 +139,7 @@ function renderGrass_make(world: RenderTerrainInput, grass: RenderGrassField | u
   if (total === 0) return null;
   const chunks = renderGrassChunks_build(world, grass.kind);
   const { order, ranges } = renderGrassChunks_order(chunks, grass.kind, grass.count);
-  const { source, kind } = renderGrass_tufts(world, grass, order, total);
+  const { source, kind, first } = renderGrass_tufts(world, grass, order, total);
   const model = renderGrassModel_build(grass.kinds, world.radius, SHADOW_REACH, SHADOW_FADE);
   model.geometry.setAttribute('kind', new THREE.InstancedBufferAttribute(kind.slice(), 1).setUsage(THREE.DynamicDrawUsage));
   const all = new THREE.InstancedMesh(model.geometry, [model.material, model.material], total);
@@ -150,7 +150,7 @@ function renderGrass_make(world: RenderTerrainInput, grass: RenderGrassField | u
   all.receiveShadow = true;
   all.castShadow = true;
   all.customDepthMaterial = model.depth;
-  const field: RenderGrassChunksField = { all, source, kind, ranges, near: 0, full: total, balls: renderGrassChunks_balls(source, ranges), model };
+  const field: RenderGrassChunksField = { all, source, kind, first, ranges, near: 0, full: total, balls: renderGrassChunks_balls(source, ranges), model };
   // Two draws of the one mesh: the full tufts (the first ones), then the far ones in their simple shape. The sun's
   // shadow map gets the near tufts only, in full; a lamp's none.
   let drawn = 0;
@@ -173,7 +173,7 @@ function renderGrass_make(world: RenderTerrainInput, grass: RenderGrassField | u
 }
 
 /** Every tuft's matrix (16 floats) and kind, cell after cell in this order. */
-function renderGrass_tufts(world: RenderTerrainInput, field: RenderGrassField, order: number[], total: number): { source: Float32Array; kind: Float32Array } {
+function renderGrass_tufts(world: RenderTerrainInput, field: RenderGrassField, order: number[], total: number): { source: Float32Array; kind: Float32Array; first: Uint8Array } {
   const matrix = new THREE.Matrix4();
   const quaternion = new THREE.Quaternion();
   const twist = new THREE.Quaternion();
@@ -184,6 +184,7 @@ function renderGrass_tufts(world: RenderTerrainInput, field: RenderGrassField, o
   const bitangent = new THREE.Vector3();
   const source = new Float32Array(total * 16);
   const kind = new Float32Array(total);
+  const first = new Uint8Array(total);
   let i = 0;
   for (const c of order) {
     const up = renderTerrain_cellDirection(world, c);
@@ -197,10 +198,11 @@ function renderGrass_tufts(world: RenderTerrainInput, field: RenderGrassField, o
       quaternion.setFromUnitVectors(yAxis, up).multiply(twist.setFromAxisAngle(yAxis, at.twist));
       scale.setScalar(at.scale);
       kind[i] = field.kind[c] - 1;
+      first[i] = t % 2 === 0 ? 1 : 0;
       matrix.compose(position, quaternion, scale).toArray(source, i++ * 16);
     }
   }
-  return { source, kind };
+  return { source, kind, first };
 }
 
 /**

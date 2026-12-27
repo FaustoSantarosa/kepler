@@ -22,8 +22,8 @@ import { worldBody_CONFIG } from './worldBody';
 import type { WorldBodyGameZone } from './worldBodyGame';
 import { worldPlanet_MATERIAL } from './worldPlanet';
 
-/** The introduction's parts, in order; `robot` only when it lost something, `suits` only when one has something broken. */
-export type GameIntroFactsPage = 'opening' | 'place' | 'ship' | 'robot' | 'suits' | 'outside' | 'helmet';
+/** The introduction's parts, in order; `mission`, `dome` = its plan (gameRobotSayText); `robot` only when it lost something, `suits` only when one has something broken. */
+export type GameIntroFactsPage = 'opening' | 'place' | 'ship' | 'robot' | 'suits' | 'mission' | 'dome' | 'outside' | 'helmet';
 
 /**
  * Whether the helmet is needed by the ship: `none` = the air can be breathed all day and night; `later` = now, but not all
@@ -76,7 +76,7 @@ export function gameIntroFacts_robot(state: GameState): GameStateThing | undefin
 }
 
 export function gameIntroFacts_pages(state: GameState): GameIntroFactsPage[] {
-  return ['opening', 'place', 'ship', ...(gameIntroFacts_lost(state).length ? (['robot'] as const) : []), ...(gameIntroFacts_suits(state).length ? (['suits'] as const) : []), 'outside', 'helmet'];
+  return ['opening', 'place', 'ship', ...(gameIntroFacts_lost(state).length ? (['robot'] as const) : []), ...(gameIntroFacts_suits(state).length ? (['suits'] as const) : []), 'mission', 'dome', 'outside', 'helmet'];
 }
 
 export function gameIntroFacts_of(state: GameState): GameIntroFacts {

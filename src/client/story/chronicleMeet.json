@@ -1,0 +1,85 @@
+{
+  "note": "How a conversation begins (decision 0124), [English, Spanish]: ask = who are you?, name = I am…, again = to somebody it has met. {you} = the player, {me} = who speaks, {people} / {mission} = whose it is, {cb} = where, {years} = solar cycles there. Then its history follows (chronicleTalk.json, greetings).",
+  "sets": {
+    "god": {
+      "ask": [["Oh! You are the god of thunder!", "¡Oh! ¡Eres el dios del trueno!"], ["Oh! You are the god with the round head! The elders were right", "¡Oh! ¡Eres el dios de la cabeza redonda! Los ancianos tenían razón"], ["Oh! You are the god who fell from the night!", "¡Oh! ¡Eres el dios que cayó de la noche!"]],
+      "name": [["{you}! So that is what the thunder is called. I am {me}, of the {people}", "¡{you}! Así se llama el trueno. Yo soy {me}, de los {people}"], ["{you}… We had been calling you by another name. I am {me}, of the {people}", "{you}… Te llamábamos de otra manera. Yo soy {me}, de los {people}"], ["{you}… The night has a name! I am {me}, of the {people}", "{you}… ¡La noche tiene nombre! Yo soy {me}, de los {people}"]],
+      "again": [["{you}! You have come down again", "¡{you}! Has vuelto a bajar"]]
+    },
+    "metal": {
+      "ask": [["Oh! The god of metal walks among us! And you must be its servant. What does it call you?", "¡Oh! ¡El dios de metal camina entre nosotros! Y tú debes de servirle. ¿Cómo te llama?"], ["Oh! The metal god! It has brought its servants. Which one are you?", "¡Oh! ¡El dios de metal! Ha traído a quienes le sirven. ¿Quién eres tú?"]],
+      "name": [["{you}, servant of the metal god: I am {me}, of the {people}. Does it eat?", "{you}, al servicio del dios de metal: yo soy {me}, de los {people}. ¿Tu dios come?"], ["I am {me}, of the {people}. {you}, tell your god that we behave", "Yo soy {me}, de los {people}. {you}, dile a tu dios que nos portamos bien"]],
+      "again": [["{you}! Is your god in a good mood today?", "¡{you}! ¿Está hoy tu dios de buen humor?"]]
+    },
+    "early": {
+      "ask": [["Who are you? And where did you leave the other half of the ship?", "¿Quién eres? ¿Y dónde te has dejado la otra mitad de la nave?"], ["Wait, let me find something to write with. Who are you?", "Espera, que busco con qué escribir. ¿Quién eres?"]],
+      "name": [["{you}. I will write it with one letter too many. I am {me}, of the {people}", "{you}. Lo escribiré con una letra de más. Yo soy {me}, de los {people}"], ["{you}, good. I am {me}, of the {people}", "{you}, bien. Yo soy {me}, de los {people}"]],
+      "again": [["{you}! I have thought of more questions", "¡{you}! Se me han ocurrido más preguntas"]]
+    },
+    "science": {
+      "ask": [["Unknown visitor: who are you?", "Visita desconocida: ¿quién eres?"], ["Our instruments say that you talk. Who are you?", "Nuestros instrumentos dicen que hablas. ¿Quién eres?"]],
+      "name": [["{you}. Recorded. I am {me}, of the {people}", "{you}. Registrado. Yo soy {me}, de los {people}"], ["I am {me}, of the {people}. We had a form for this, {you}, but nobody ever printed it", "Yo soy {me}, de los {people}. Teníamos un formulario para esto, {you}, pero nadie lo imprimió"]],
+      "again": [["Hello again, {you}", "Hola otra vez, {you}"]]
+    },
+    "friends": {
+      "ask": [["Another human! Who are you?", "¡Otra persona humana! ¿Quién eres?"]],
+      "name": [["Welcome, {you}. I am {me}, of the {people}", "Te damos la bienvenida, {you}. Yo soy {me}, de los {people}"]],
+      "again": [["{you}! Come, sit down", "¡{you}! Ven, siéntate"]]
+    },
+    "enemies": {
+      "ask": [["Stop there, human. Who are you?", "No des un paso más, humano. ¿Quién eres?"]],
+      "name": [["{you}. I will remember it. I am {me}, of the {people}", "{you}. No lo olvidaré. Yo soy {me}, de los {people}"]],
+      "again": [["You again, {you}", "Otra vez tú, {you}"]]
+    },
+    "alone": {
+      "ask": [["Am I dreaming? Who are you?", "¿Estoy soñando? ¿Quién eres?"], ["You are not a rock. The rocks never answer. Who are you?", "No eres una roca. Las rocas nunca contestan. ¿Quién eres?"]],
+      "name": [["{you}… It is so good to say a name. I am {me}, the only survivor of Mission {mission}. {years} solar cycles here", "{you}… Qué bien sienta decir un nombre. Soy {me}, la única persona que queda de la misión {mission}. {years} ciclos solares aquí"]],
+      "again": [["{you}! So I did not dream you", "¡{you}! Entonces no te soñé"]]
+    },
+    "stranded": {
+      "ask": [["You heard us! Who are you?", "¡Nos habéis oído! ¿Quién eres?"]],
+      "name": [["{you}! I am {me}, of Mission {mission}. We have been here for {years} solar cycles", "¡{you}! Soy {me}, de la misión {mission}. Llevamos aquí {years} ciclos solares"]],
+      "again": [["{you}, you came back!", "¡{you}, has vuelto!"]]
+    },
+    "ruined": {
+      "ask": [["Who is there? Who are you? Our comms died long ago", "¿Quién anda ahí? ¿Quién eres? Nuestras radios murieron hace mucho"]],
+      "name": [["{you}. I am {me}. This was Mission {mission}, {years} solar cycles ago", "{you}. Soy {me}. Esto era la misión {mission}, hace {years} ciclos solares"]],
+      "again": [["{you}. You are still alive", "{you}. Sigues con vida"]]
+    },
+    "thriving": {
+      "ask": [["Visitors! Who are you?", "¡Visita! ¿Quién eres?"]],
+      "name": [["Nice to meet you, {you}. I am {me}, of Mission {mission}", "Es un placer, {you}. Soy {me}, de la misión {mission}"]],
+      "again": [["Hello again, {you}!", "¡Hola otra vez, {you}!"]]
+    },
+    "landed": {
+      "ask": [["So it was you we saw from above! Who are you?", "¡Así que erais vosotros lo que vimos desde arriba! ¿Quién eres?"]],
+      "name": [["Nice to meet you, {you}. I am {me}, of Mission {mission}", "Es un placer, {you}. Soy {me}, de la misión {mission}"]],
+      "again": [["Hello again, {you}!", "¡Hola otra vez, {you}!"]]
+    },
+    "robot": {
+      "ask": [["Voice detected. Who are you?", "Voz detectada. ¿Quién eres?"]],
+      "name": [["Hello, {you}. I am {me}, the robot of Mission {mission}", "Hola, {you}. Soy {me}, el robot de la misión {mission}"]],
+      "again": [["Hello again, {you}", "Hola otra vez, {you}"]]
+    },
+    "alienRobot": {
+      "ask": [["Unknown shape. Who are you?", "Forma desconocida. ¿Quién eres?"]],
+      "name": [["{you}: stored. I am {me}. The {people} made me", "{you}: guardado. Soy {me}. Me hicieron los {people}"]],
+      "again": [["{you}: found in memory", "{you}: en memoria"]]
+    }
+  },
+  "origins": {
+    "settlers": ["We were not born on this world: we came from another one, around the same sun", "No nacimos en este mundo: vinimos de otro, alrededor del mismo sol"],
+    "foreign": ["Our sun is not this one. It is one of the small ones, at night", "Nuestro sol no es este. Es uno de los pequeños, de noche"]
+  },
+  "calls": {
+    "alone": ["OMG! Am I dreaming? I am {me}, the only survivor of Mission {mission}. I am on {cb}. I have been here for {years} solar cycles. Mayday!", "¡Madre mía! ¿Estoy soñando? Soy {me}, la única persona que queda de la misión {mission}. Estoy en {cb}. Llevo aquí {years} ciclos solares. ¡Mayday!"],
+    "stranded": ["Mayday! Does anybody hear us? This is {me}, of Mission {mission}. {count} of us are alive on {cb}. We have been here for {years} solar cycles and our ship does not fly. Mayday!", "¡Mayday! ¿Nos oye alguien? Aquí {me}, de la misión {mission}. Quedamos {count} con vida en {cb}. Llevamos aquí {years} ciclos solares y nuestra nave no vuela. ¡Mayday!"],
+    "thriving": ["Hello, neighbors! This is {me}, of Mission {mission}. We live on {cb} and we are well. Our door is open", "¡Hola! Aquí {me}, de la misión {mission}. Vivimos en {cb} y estamos bien. Nuestra puerta está abierta"],
+    "coming": ["This is {me}, of Mission {mission}. We saw you on our instruments and we are landing beside you. Look up!", "Aquí {me}, de la misión {mission}. Os vimos en nuestros instrumentos y aterrizamos a vuestro lado. ¡Mirad arriba!"],
+    "late": ["This is {me}, of Mission {mission}. We have just come through the anomaly. We see your ship: we are landing beside you!", "Aquí {me}, de la misión {mission}. Acabamos de cruzar la anomalía. Vemos vuestra nave: ¡aterrizamos a vuestro lado!"]
+  },
+  "records": {
+    "blackBox": ["Black box", "Caja negra"], "deadRobot": ["Dead robot", "Robot muerto"], "carving": ["Carving", "Grabado"], "paint": ["Painting", "Pintura"], "ground": ["Layers of the ground", "Capas del suelo"], "immortal": ["?", "?"], "book": ["Book", "Libro"], "treatise": ["Book", "Libro"], "archive": ["Archive", "Archivo"]
+  },
+  "mission": ["Mission {mission}", "Misión {mission}"]
+}

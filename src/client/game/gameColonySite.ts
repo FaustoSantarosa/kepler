@@ -31,15 +31,17 @@ export function gameColonySite_beside(state: GameState, home: GameStateThing, sa
   return -1;
 }
 
-export function gameColonySite_clear(state: GameState, cell: number): boolean {
+/** `near`: it may stand by the crew's ship (their own dome). `steep`: how uneven the ground may be. `wet`: under the sea too. */
+export function gameColonySite_clear(state: GameState, cell: number, near = false, steep = 50, wet = false): boolean {
   const area = hexGrid_ring(state.grid, cell, 2); // the footprint of a base or ship
-  if (area.some((c) => gameWorld_underSea(state, c) || gameCave_opening(state, c))) return false;
+  if (area.some((c) => (!wet && gameWorld_underSea(state, c)) || gameCave_opening(state, c))) return false;
   const heights = area.map((c) => state.ground[c]);
-  if (Math.max(...heights) - Math.min(...heights) >= 50) return false;
+  if (Math.max(...heights) - Math.min(...heights) >= steep) return false;
   for (const c of area) for (const id of gameState_at(state, 1, c)) {
     const key = thingTypes_get(state.things.get(id)?.type ?? 0).key;
     if (['astronaut', 'ship', 'base', 'otherShip', 'robot', 'otherRobot', 'dwelling'].includes(key)) return false;
   }
+  if (near) return true;
   const ship = thingTypes_id('ship');
   for (const t of state.things.values()) {
     if (t.type === ship && t.body === state.here && t.holder === 0 && hexGrid_ring(state.grid, t.cell, 12).includes(cell)) return false;

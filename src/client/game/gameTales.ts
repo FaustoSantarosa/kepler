@@ -3,9 +3,10 @@
 // Event `tell`: speaker, teller (its place in the history's list), line (0 = greeting, then one per event it knows, last
 // its offer); every browser puts it into words in its own language (app/appTales). How far each got: nature.told.
 // A book, a black box and a dead robot's computation system are drawn as such (gameTales_drawn). Placeholders: every other
-// record is one plain thing (painting, carving, layers of the ground, immortals); nobody can be asked or answered yet; what a teller does once it has told all is only the change of heart.
+// record is one plain thing (painting, carving, layers of the ground); nobody can be asked or answered yet; what a teller does once it has told all is only the change of heart.
 import { chronicleCycle_last } from '../story/chronicleCycle';
 import type { ChronicleTypesTeller } from '../story/chronicleTypes';
+import { gameBoss_SPECIES, gameBoss_silences } from './gameBoss';
 import { gameCast_ALIEN, gameCast_GONE } from './gameCast';
 import { gameCave_opening } from './gameCave';
 import { gameColony_GROUP } from './gameColony';
@@ -31,7 +32,10 @@ const TUNING = {
   recordRings: 14,
 } as const;
 
-const LIVING = ['people', 'astronaut', 'robot', 'book', 'archive', 'lesson'];
+const LIVING = ['people', 'astronaut', 'robot', 'book', 'archive', 'lesson', 'errand'];
+/** Notes left for whoever lands (gameClue) lie this near the ship: the first thing the crew finds. */
+const CLUE_RINGS = 6;
+const CLUE_WIDEST = 40;
 
 let cache: { run: unknown; tellers: Map<string, number[]>; records: Set<number> } = { run: null, tellers: new Map(), records: new Set() };
 
@@ -53,10 +57,10 @@ function gameTales_tellers(state: GameState): typeof cache {
       const group = gameTales_group(state, who);
       // How life works (gameCycle) is explained by the robot itself.
       if (people && teller.kind === 'lesson') keys = [`${thingTypes_id('otherRobot')}:${gameCast_ALIEN + people.index}`];
-      else if (people) keys = [0, 1].map((suited) => `${thingTypes_id(people.typeKey)}:${suited}`);
+      else if (people) keys = [0, 1, gameBoss_SPECIES].map((suited) => `${thingTypes_id(people.typeKey)}:${suited}`);
       else if (group >= 0) keys = [`${thingTypes_id(teller.kind === 'astronaut' ? 'astronaut' : 'otherRobot')}:${group}`];
     }
-    if (!keys.length && teller.kind !== 'lesson') {
+    if (!keys.length && teller.kind !== 'lesson' && teller.kind !== 'errand') {
       records.add(i);
       keys = [`record:${i}`];
     }
@@ -67,7 +71,7 @@ function gameTales_tellers(state: GameState): typeof cache {
 }
 
 /** The group of a mission's people and things, or of the species a people belongs to (gameCast); -1 = none in this run. */
-function gameTales_group(state: GameState, who: number): number {
+export function gameTales_group(state: GameState, who: number): number {
   const run = gameStoryPlan_of(state);
   const crew = gameStoryPlan_all(run, 'crew').find((e) => e.facts.chronicle === who);
   if (crew) return gameColony_GROUP.otherCrew + gameStoryPlan_num(crew, 'index');
@@ -85,11 +89,15 @@ export function gameTales_populate(state: GameState): void {
   const ship = gameShip_find(state);
   const { records } = gameTales_tellers(state);
   const near = ship && ship.body === state.here ? hexGrid_ring(state.grid, ship.cell, TUNING.recordRings) : null;
+  const close = ship && near ? hexGrid_ring(state.grid, ship.cell, CLUE_RINGS) : null;
   gamePast_chronicle(state.system, state.past).tellers.forEach((teller, i) => {
     if (!records.has(i) || teller.body?.facts.bodyIndex !== state.planet.bodyIndex) return;
-    for (let attempt = 0; attempt < 60; attempt++) {
-      const pick = gameRandom_below(near?.length ?? state.grid.cellCount, state.header.seed, i, 9000 + attempt, gameRandom_PURPOSE.colony);
-      const cell = near ? near[pick] : pick;
+    const around = near && teller.clue ? close : near;
+    // The notes always find a place: near, or else on the nearest ground there is.
+    const wide = ship && teller.clue && near ? hexGrid_ring(state.grid, ship.cell, CLUE_WIDEST) : [];
+    for (let attempt = 0; attempt < 60 + wide.length; attempt++) {
+      const pick = gameRandom_below(around?.length ?? state.grid.cellCount, state.header.seed, i, 9000 + attempt, gameRandom_PURPOSE.colony);
+      const cell = attempt >= 60 ? wide[attempt - 60] : around ? around[pick] : pick;
       if (gameState_blocked(state, 1, cell, 0) || gameCave_opening(state, cell) || gameWorld_underSea(state, cell)) continue;
       gameState_spawn(state, thingTypes_id('record'), cell, { value: i });
       return;
@@ -98,9 +106,10 @@ export function gameTales_populate(state: GameState): void {
 }
 
 /** Every teller that speaks through this thing here, in the order they do. */
-function gameTales_mine(state: GameState, thing: GameStateThing): number[] {
+export function gameTales_mine(state: GameState, thing: GameStateThing): number[] {
   const list = gamePast_chronicle(state.system, state.past).tellers;
   const mine = gameTales_tellers(state).tellers.get(gameTales_key(thing)) ?? [];
+  if (gameBoss_silences(state, thing)) return [];
   if (thingTypes_get(thing.type).key === 'record') return mine; // wherever it was taken
   return mine.filter((i) => list[i].who.type !== 'people' || list[i].body?.facts.bodyIndex === state.planet.bodyIndex);
 }
@@ -166,7 +175,7 @@ export function gameTales_repeat(state: GameState, thing: GameStateThing, teller
 export function gameTales_step(state: GameState, teller: number, line: number, next: number): string {
   const { tellers, events } = gamePast_chronicle(state.system, state.past);
   const { kind, knows } = tellers[teller];
-  if (kind === 'book' || kind === 'treatise') return 'talkPage';
+  if (kind === 'book' || kind === 'treatise' || kind === 'clue') return 'talkPage';
   if (kind === 'lesson') return 'talkOn';
   if (kind === 'blackBox' || kind === 'deadRobot' || kind === 'archive') return 'talkEntry';
   if (next > knows.length) return 'talkMore';
@@ -187,20 +196,26 @@ export function gameTales_isBook(state: GameState, thing: GameStateThing): boole
 
 /** A book, a black box or a dead robot: something to take or to read. */
 export function gameTales_isObject(state: GameState, thing: GameStateThing): boolean {
-  return thingTypes_get(thing.type).key === 'record' && gameTales_drawn(state, thing).key !== 'record';
+  return thingTypes_get(thing.type).key === 'record' && gameTales_drawn(state, thing).key !== 'record' && gameTales_drawn(state, thing).key !== 'immortal';
 }
 
 /** Whether an alien people (or an immortal) made this record: its words need a translator. */
 export function gameTales_isAlien(state: GameState, thing: GameStateThing): boolean {
   if (thingTypes_get(thing.type).key !== 'record') return false;
-  return ['people', 'immortal'].includes(gamePast_chronicle(state.system, state.past).tellers[thing.value]?.who.type ?? '');
+  const teller = gamePast_chronicle(state.system, state.past).tellers[thing.value];
+  return teller?.clue ? teller.clue.author !== 'probe' : ['people', 'immortal'].includes(teller?.who.type ?? '');
 }
+
+/** What an immortal was before: its place is its model (renderImmortal). */
+const FORMS = ['astronaut', 'alien', 'animal', 'robot'];
 
 /** What a record is drawn as (renderShapes), and in whose design (group): each people's and mission's books are their own; a black box and a dead robot are their makers' computation system, its lights black or lit. */
 export function gameTales_drawn(state: GameState, thing: GameStateThing): { key: string; group: number } {
   const { key } = thingTypes_get(thing.type);
   const teller = key === 'record' ? gamePast_chronicle(state.system, state.past).tellers[thing.value] : undefined;
-  if (teller?.kind === 'book' || teller?.kind === 'treatise') return { key: 'book', group: gameTales_maker(state, teller.who.id) };
+  if (teller?.clue?.author === 'probe') return { key: 'deadRobot', group: gameCast_GONE + teller.who.id }; // its lights are still on
+  if (teller?.kind === 'immortal') return { key: 'immortal', group: Math.max(0, FORMS.indexOf(String(teller.who.facts.form))) };
+  if (teller?.kind === 'book' || teller?.kind === 'treatise' || teller?.kind === 'clue') return { key: 'book', group: gameTales_maker(state, teller.who.id) };
   if (teller?.kind !== 'blackBox' && teller?.kind !== 'deadRobot') return { key, group: 0 };
   return { key: teller.kind, group: gameTales_maker(state, teller.who.id) };
 }

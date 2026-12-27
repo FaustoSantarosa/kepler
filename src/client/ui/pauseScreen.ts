@@ -36,7 +36,7 @@ export interface PauseScreenPauseView {
   /** The physical key bound to pause (= ready). */
   readyCode: string;
   /** Graphics quality now. */
-  quality: 'high' | 'low' | 'auto';
+  quality: 'high' | 'low' | 'auto' | 'toaster';
   volumes: Record<PauseScreenVolume, number>;
   /** Who does not have the host's world (app/appCheck), or null when everyone does. */
   check: PauseScreenCheckView | null;
@@ -68,7 +68,7 @@ export interface PauseScreenGameOverView {
   canLeave: boolean;
 }
 
-const QUALITY_TEXT: Record<PauseScreenPauseView['quality'], UiTextId> = { high: 'qualityHigh', low: 'qualityLow', auto: 'qualityAuto' };
+const QUALITY_TEXT: Record<PauseScreenPauseView['quality'], UiTextId> = { high: 'qualityHigh', low: 'qualityLow', auto: 'qualityAuto', toaster: 'qualityToaster' };
 
 const VOLUME_TEXT: Record<PauseScreenVolume, UiTextId> = { comm: 'volumeComm', radio: 'volumeRadio', outside: 'volumeOutside' };
 

@@ -43,3 +43,8 @@ export function renderThingsPlace_ground(thing: Pick<RenderThingsThing, 'cell' |
   if (thing.asleep && thing.typeKey !== 'astronaut') quaternion.multiply(ON_ITS_SIDE); // animals; astronauts lie down in renderActor
   return { position: up.clone().multiplyScalar(renderThingsPlace_floor(thing.z)), quaternion };
 }
+
+/** Two lists' words on a thing put it in the same place (renderThingsPlace_ground). The same object twice may have been written over: not known, so false. */
+export function renderThingsPlace_same(was: RenderThingsThing, now: RenderThingsThing): boolean {
+  return was !== now && was.cell === now.cell && was.layer === now.layer && was.z === now.z && was.facing === now.facing && !was.asleep === !now.asleep;
+}

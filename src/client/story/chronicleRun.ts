@@ -113,6 +113,11 @@ function chronicleRun_told(config: ChronicleTypesConfig, events: readonly Chroni
     kept.add(e.id);
     if (e.cause >= 0 && kept.size < most && events[e.cause].weight >= least) kept.add(e.cause);
   }
+  // Whoever tells a crime leaves its evidence for others to find; evidence of nothing told is left out.
+  for (const e of events.filter((x) => x.secret)) {
+    if (kept.has(e.cause) && kept.size < most) kept.add(e.id);
+    else kept.delete(e.id);
+  }
   for (const e of events.filter((x) => x.weight < least && x.public > 0).slice(0, small)) if (kept.size < most) kept.add(e.id);
   return [...kept].sort((a, b) => a - b);
 }
@@ -184,7 +189,7 @@ function chronicleRun_happen(run: ChronicleTypesRun, card: ChronicleTypesCard, w
   const plain = Object.entries({ ...who.facts, ...(made ? made.facts : {}) }).filter(([key, value]) => !storyExpr_isEntity(value) && !key.startsWith('did_'));
   run.events.push({
     id: run.events.length, card: card.key, option: option?.key ?? '', minute: Math.min(run.minutes - 1, Math.max(run.events[run.events.length - 1]?.minute ?? 0, year * 10 + roll(0, 9))), who, target, made,
-    body: storyExpr_isEntity(at) ? at : null, cause, then: { ...Object.fromEntries(plain), airWas }, weight: card.weight, public: card.public ?? 0,
+    body: storyExpr_isEntity(at) ? at : null, cause, then: { ...Object.fromEntries(plain), airWas }, weight: card.weight, public: card.public ?? 0, ...(card.secret ? { secret: true } : {}),
   });
 }
 

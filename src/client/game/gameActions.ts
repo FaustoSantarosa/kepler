@@ -7,9 +7,12 @@
 // Never the same on both keys: J goes first, and K offers its next one. K takes things into its hand only when J's is full.
 import { gameDefend_foe } from './gameDefend';
 import { gameDome_open } from './gameDome';
+import { gameDomeSite_is, gameDomeSite_takes } from './gameDomeSite';
 import { gameColony_isNpc, gameColony_takes } from './gameColony';
 import { gameCrew_is, gameCrew_isPlayer } from './gameCrew';
+import { gameErrand_takes } from './gameErrand';
 import { gameHands_held } from './gameHands';
+import { gameImmortal_is } from './gameImmortal';
 import { gameOxygen_offer } from './gameOxygen';
 import { gameRules_recipe } from './gameRules';
 import { gameRobot_wants } from './gameRobot';
@@ -24,6 +27,7 @@ import { gameSuitBroken_held } from './gameSuitBroken';
 import { gameTales_isObject } from './gameTales';
 import { gameTalk_isHostile, gameTalk_offer } from './gameTalk';
 import { gameState_SLOT, gameState_at, gameState_inSlot } from './gameState';
+import { gameWeapons_key, gameWeapons_target } from './gameWeapons';
 import { hexGrid_closestSlot, hexGrid_ring } from './hexGrid';
 import config from './lifeNpc.config.json';
 import { thingTypes_get, thingTypes_id } from './thingTypes';
@@ -94,7 +98,7 @@ export function gameActions_pick(state: GameState, astro: GameStateThing, hand: 
 /** Actions open to any hand, full or empty. */
 function gameActions_any(state: GameState, astro: GameStateThing, id: GameActionsId, things: readonly GameStateThing[], held?: GameStateThing): GameActionsOption | null {
   switch (id) {
-    case 'defend': return gameActions_on(id, 'defend', gameDefend_foe(state, astro)); // whatever is in hand, or the fist
+    case 'defend': return gameActions_on(id, gameWeapons_key(held) === 'staff' ? 'heal' : 'defend', gameDefend_foe(state, astro) ?? gameActions_foe(state, astro, held)); // whatever is in hand, or the fist
     case 'board': return gameActions_on(id, 'board', things.find((t) => gameShipDevices_isShip(t) && gameShipDoor_landed(state, t)));
     case 'enter': return gameActions_on(id, 'enter', things.find((t) => gameDome_open(t)));
     case 'read': {
@@ -186,15 +190,24 @@ function gameActions_busyWith(state: GameState, target: GameStateThing, held: Ga
 function gameActions_takes(state: GameState, target: GameStateThing, held: GameStateThing): boolean {
   const type = thingTypes_get(held.type);
   const food = type.feeding > 0 && type.healing >= 0;
+  if (gameDomeSite_is(target)) return gameDomeSite_takes(state, target, held);
   if (gameRobotKit_isRobot(target)) return target.craft === 0 && gameRobot_wants(state, target, held) && gameRobotLoad_for(state, target, held) < 0;
   if (gameCrew_is(target)) return food && !gameCrew_isPlayer(state, target.id);
-  return gameColony_isNpc(target) && gameColony_takes(held);
+  return gameErrand_takes(state, target, held) || (gameColony_isNpc(target) && gameColony_takes(held));
+}
+
+/** With a weapon in hand: whoever means harm, as far as it reaches; a staff, whoever is hurt. */
+function gameActions_foe(state: GameState, astro: GameStateThing, held: GameStateThing | undefined): GameStateThing | undefined {
+  const target = gameWeapons_target(state, astro, held);
+  if (!target || !held) return undefined;
+  if (gameWeapons_key(held) === 'staff') return target.health < thingTypes_get(target.type).maxHealth && !gameRobotKit_isRobot(target) ? target : undefined;
+  return gameTalk_isHostile(state, target) ? target : undefined;
 }
 
 /** Loose, not too large, nothing on top of it, and hands enough (a two-handed thing needs both). */
 function gameActions_canGrab(state: GameState, astro: GameStateThing, thing: GameStateThing, hand: GameActionsHand): boolean {
   const type = thingTypes_get(thing.type);
-  if (type.size === 'large' || thing.exchange !== 0) return false;
+  if (type.size === 'large' || thing.exchange !== 0 || gameImmortal_is(state, thing)) return false;
   if (type.hands === 2 && gameHands_held(state, astro, hand === 'left' ? 'right' : 'left')) return false;
   return !gameState_at(state, thing.layer, thing.cell).some((id) => id !== astro.id && id !== thing.id && (state.things.get(id)?.z ?? 0) > thing.z);
 }

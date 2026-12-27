@@ -1,5 +1,6 @@
 // @file What to draw at the ships' doors: who is on the way in or out, who is out of sight inside, and whose door shines (gameShipDoor's state as plain data).
 import { config_SHIP_DOOR } from '../../shared/config';
+import { gameColony_isNpc } from './gameColony';
 import { gameShip_find } from './gameShip';
 import type { GameState, GameStateThing } from './gameState';
 import { gameState_SLOT } from './gameState';
@@ -48,7 +49,13 @@ export function gameViewDoor_of(state: GameState, inside = false): GameViewDoor 
   }
   const robot = thingTypes_id('robot');
   const crewShip = gameShip_find(state)?.id ?? 0;
+  const ships = [...state.things.values()].filter((t) => t.type === thingTypes_id('otherShip') && t.body === state.here);
   for (const t of state.things.values()) {
+    if (t.called < 0 && t.body === state.here && (gameColony_isNpc(t) || t.type === thingTypes_id('otherRobot'))) { // out of the ship they landed in (gameArrival)
+      const ship = ships.find((s) => s.species === t.species)?.id;
+      if (ship) view.passages.set(t.id, { ship, left: t.called, ...(gameColony_isNpc(t) ? CREW : FLOATS) });
+      continue;
+    }
     if (t.called >= 0 || (t.type !== robot && !thingTypes_isGenerated(t.type))) continue;
     view.hidden.delete(t.id);
     view.passages.set(t.id, { ship: crewShip, left: t.holder === 0 ? t.called : -t.called, ...FLOATS }); // held by the ship: going in

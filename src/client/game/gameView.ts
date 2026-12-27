@@ -3,6 +3,9 @@ import type { GameState, GameStateThing } from './gameState';
 import { gameAlarm_health } from './gameAlarm';
 import type { GameViewSuitLights } from './gameViewSuitLights';
 import { gameViewSuitLights_of } from './gameViewSuitLights';
+import { gameDomeSite_rise } from './gameDomeSite';
+import { gameGiant_size } from './gameGiant';
+import { gameBoss_SPECIES, gameBoss_key } from './gameBoss';
 import { gameCrew_color, gameCrew_is } from './gameCrew';
 import { musicScore_stepMs } from './musicScore';
 import { gameNatureActs_of, gameNatureActs_pace } from './gameNatureActs';
@@ -31,6 +34,7 @@ import { gameShip_maneuver } from './gameShip';
 import { type GameViewShip, gameViewShip_of } from './gameViewShip';
 import { type GameViewDoorPassage, gameViewDoor_of } from './gameViewDoor';
 import { config_DUCK_TICKS, config_SHIP_DOOR, config_TICK_RATE_HZ } from '../../shared/config';
+import { gameArrival_height } from './gameArrival';
 import { gameLiquid_zone } from './gameLiquid';
 import { gameSuitBroken_BITS } from './gameSuitBroken';
 
@@ -105,7 +109,7 @@ export interface GameViewThing extends GameViewSuitLights {
   level: number;
   /** Helmets: the comm device is damaged (emit or receive below perfect, or its wearer's translator broken). */
   broken: boolean;
-  /** Jetpacks: worn and firing this tick. */
+  /** Jetpacks: worn and firing this tick. Another mission's ship: on its way down. */
   firing: boolean;
   /** The flying ship: its maneuvering devices puffing (gameShipFlight_MANEUVER bits: roll, back push, pitch, yaw), 0 = none. */
   maneuver: number;
@@ -123,6 +127,7 @@ export interface GameViewThing extends GameViewSuitLights {
   cutting: GameViewRobotCutting | null; mending: GameViewRobotMending | null;
   /** Astronauts in a ship's door (gameViewDoor), and ships: how open their door is, 0..1. */
   passage: GameViewDoorPassage | null;
+  big: number; rise: number; // times its model's size, and of that its height: the enormous robot, the crew's dome being built
   door: number; material: string; // rocks: what they are made of ('' otherwise)
 }
 
@@ -171,16 +176,19 @@ export function gameView_things(state: GameState, inside = false): GameViewThing
   const h = state.header;
   const space: [number, number, number] | null = h.shipMode === 1 ? [h.shipX, h.shipY, h.shipZ] : null;
   const robots = gameViewRobot_of(state);
+  const landing = h.landBody === state.here ? h.landShip : 0; // another mission's, on its way down (gameArrival)
   for (const t of state.things.values()) {
-    if (t.body !== state.here || hidden.has(t.id) || hidden.has(t.holder)) continue;
+    const lands = landing !== 0 && t.id === landing;
+    if ((t.body !== state.here && !lands) || hidden.has(t.id) || hidden.has(t.holder)) continue;
     const making = robots.making.get(t.id) ?? null;
     const piece = making !== null && t.holder !== 0;
     const passage = passages.get(t.id) ?? null;
     const load = robots.load.get(t.id) ?? null;
     if (t.holder !== 0 && !VISIBLE_SLOTS.has(t.slot) && !load && !making && !passage) continue;
     const type = thingTypes_get(t.type);
+    const lights = gameViewSuitLights_of(state, t);
     list.push({
-      id: t.id, typeKey: type.key === 'record' ? gameTales_drawn(state, t).key : type.key, cell: t.cell, layer: t.layer, z: piece ? gameState_groundAt(state, t.layer, t.cell, t.id) : t.z, facing: t.facing + (playerByThing.has(t.id) ? (state.suits.get(t.id)?.view ?? 0) / gameMove_FINE : 0), holder: piece || passage ? 0 : t.holder, slot: piece || passage ? 0 : t.slot,
+      id: t.id, typeKey: type.key === 'record' ? gameTales_drawn(state, t).key : t.species === gameBoss_SPECIES ? gameBoss_key(t) : type.key, cell: t.cell, layer: t.layer, z: piece ? gameState_groundAt(state, t.layer, t.cell, t.id) : lands ? gameState_groundAt(state, 1, t.cell, t.id) + gameArrival_height(state) : t.z, facing: t.facing + (playerByThing.has(t.id) ? (state.suits.get(t.id)?.view ?? 0) / gameMove_FINE : 0), holder: piece || passage ? 0 : t.holder, slot: piece || passage ? 0 : t.slot,
       health: t.health, maxHealth: type.maxHealth, playerId: playerByThing.get(t.id) ?? (gameCrew_is(t) ? `npc${t.id}` : ''),
       color: gameCrew_color(state, t.id),
       team: type.key === 'record' ? gameTales_drawn(state, t).group : type.key === 'astronaut' || gameView_GROUPED.has(type.key) ? t.species : 0,
@@ -195,9 +203,9 @@ export function gameView_things(state: GameState, inside = false): GameViewThing
       caveLamp: type.key === 'astronaut' && (t.layer === 0 || state.suits.get(t.id)?.caveGround === 1),
       hurt: type.key === 'astronaut' && gameAlarm_health(t) === 'hurt', dizzy: type.key === 'astronaut' && gameSurvival_drains(state, t).oxygen,
       level: type.key === 'tank' ? Math.round((t.value * 100) / gameWorld_FULL.oxygen) : type.key === 'jetpack' ? Math.round((t.value * 100) / gameWorld_FULL.fuel) : type.key === 'robotPart' ? gameRobotKit_code(0, t.value, t.charge) : 0,
-      ...gameViewSuitLights_of(state, t),
+      low: lights.low, battery: lights.battery, big: type.key === 'otherRobot' ? gameGiant_size(state, t) : 1, rise: type.key === 'base' ? gameDomeSite_rise(state, t) : 1,
       broken: type.key === 'helmet' && ((t.value & 15) < 15 || (t.value >> 4) < 15 || ((state.suits.get(t.holder)?.instruments ?? 0) & gameView_TRANSLATOR) !== 0),
-      firing: type.key === 'jetpack' && t.slot === gameState_SLOT.jetpack && state.suits.get(t.holder)?.jetting === 1,
+      firing: lands || (type.key === 'jetpack' && t.slot === gameState_SLOT.jetpack && state.suits.get(t.holder)?.jetting === 1),
       fitted: robots.fitted.get(t.id) ?? [],
       charge: type.key === 'robot' || type.key === 'otherRobot' ? t.charge : -1, charging: robots.charging.has(t.id),
       load, making, cutting: robots.cutting.get(t.id) ?? null, mending: robots.mending.get(t.id) ?? null, passage, material: gameMaterials_isRock(type.key) ? (gameMaterials_of(t) ?? '') : '',

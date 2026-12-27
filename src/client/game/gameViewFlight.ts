@@ -6,7 +6,7 @@ import { gameShip_find } from './gameShip';
 import { gameShipDevices_works } from './gameShipDevices';
 import { gameShipFlight_FINE } from './gameShipFlight';
 import type { GameShipLightsCount } from './gameShipLights';
-import { gameShipLights_count, gameShipLights_full } from './gameShipLights';
+import { gameShipLights_ALL, gameShipLights_count, gameShipLights_full } from './gameShipLights';
 import { gameShipPower_TUNING } from './gameShipPower';
 import { gameShipWarp_charged, gameShipWarp_target } from './gameShipWarp';
 
@@ -43,9 +43,11 @@ export function gameViewFlight_of(state: GameState, thingId: number): GameViewFl
   const h = state.header;
   const thing = gameShip_find(state);
   if (!thing || astro.holder !== thing.id) return null;
+  const batteryMax = gameShipLights_full('battery');
   const ship = {
+    // A new flight's battery has no measure until its first tick, which the robot's introduction holds back (gameShipPower): full.
     lifeSupport: gameShipDevices_works(thing, 'lifeSupport'), reactor: gameShipDevices_works(thing, 'reactor'),
-    fuel: h.shipFuel, fuelMax: gameShipPower_TUNING.fuel, battery: h.shipBattery, batteryMax: gameShipLights_full('battery'), oxygen: h.shipOxygen, oxygenMax: gameShipLights_full('oxygen'), lights: gameShipLights_count(), warpCharged: gameShipWarp_charged(h), warp: h.shipWarp,
+    fuel: h.shipFuel, fuelMax: gameShipPower_TUNING.fuel, battery: h.shipBattery >= gameShipLights_ALL ? batteryMax : h.shipBattery, batteryMax, oxygen: h.shipOxygen, oxygenMax: gameShipLights_full('oxygen'), lights: gameShipLights_count(), warpCharged: gameShipWarp_charged(h), warp: h.shipWarp,
   };
   if (h.shipMode !== 1) return { flying: false, ...ship, warpBody: '', warpDistance: 0, nearest: worldSystem_tag(state.system.bodies[state.planet.bodyIndex]), distance: 0, speed: 0 };
   const target = h.shipWarp > 0 ? null : gameShipWarp_target(state);

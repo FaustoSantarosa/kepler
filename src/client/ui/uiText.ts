@@ -28,6 +28,7 @@ const EN = {
   checkYou: 'Refresh the page to play in the same world as the crew. Your seat is kept.', checkHost: 'Wait for them to refresh the page, or go on.', checkWait: 'Waiting for them to refresh the page, or for the host to decide.',
   checkRefresh: 'Refresh the page', checkOut: 'Go on without them', checkPlay: 'Let them play anyway',
   robotName: 'Robot name', robotNeeded: 'Name the crew robot to start.', robotUnnamed: 'Robot with no name', tagRobot: 'robot',
+  tag_native: 'Native', tag_alien: 'Alien astronaut', tag_traveler: 'Interstellar traveler', tag_astronaut: 'Astronaut',
   save: 'Save game',
   close: 'Close',
   resetKeys: 'Default keys',
@@ -79,17 +80,17 @@ const EN = {
   suitBox: 'Suit',
   shipBox: 'Ship',
   shipFuel: 'Fuel',
-  qualityAuto: 'Graphics: automatic', qualityHigh: 'Graphics: high', qualityLow: 'Graphics: low',
+  qualityAuto: 'Graphics: automatic', qualityHigh: 'Graphics: high', qualityLow: 'Graphics: low', qualityToaster: 'Graphics: toaster', quality: 'Graphics',
   volumeComm: 'Comm system', volumeRadio: 'Earth’s radio', volumeOutside: 'Exterior sounds',
   invertPitch: 'Ship: {w}/{s} and {a}/{d} normal',
   invertPitchOn: 'Ship: {w}/{s} and {a}/{d} swapped (inverted)',
   outsideBox: 'Outside',
   benignAmbient: 'Benign ambient',
-  verb_give: 'Give', verb_grab: 'Grab', verb_assembly: 'Assembly', verb_board: 'Board', verb_enter: 'Enter', verb_punch: 'Punch', verb_defend: 'Defend',
+  verb_give: 'Give', verb_grab: 'Grab', verb_assembly: 'Assembly', verb_board: 'Board', verb_enter: 'Enter', verb_punch: 'Punch', verb_defend: 'Defend', verb_heal: 'Heal',
   verb_giveOxygen: 'Give O₂', verb_takeOxygen: 'Take O₂', verb_refillOxygen: 'Refill', verb_drop: 'Drop', verb_throw: 'Throw',
-  verb_craft: 'Work', verb_eat: 'Eat', verb_wear: 'Put on suit', verb_unpack: 'Take off tank', verb_pick: 'Pick fruit',
+  verb_craft: 'Work', verb_eat: 'Eat', verb_wear: 'Put on suit', verb_unpack: 'Take off tank', verb_pick: 'Pick food',
   verb_putOn: 'Put on helmet', verb_helmet: 'Helmet', verb_helmetOff: 'Remove helmet', verb_helmetOn: 'Put on helmet',
-  verb_charge: 'Charge', verb_make: 'Craft', verb_selfMake: 'Self-craft', verb_load: 'Load', verb_talk: 'Talk', verb_listen: 'Listen', verb_read: 'Read', translation: 'translation:', verb_talkBack: 'Sorry, what?', verb_talkBackPage: 'Previous page', verb_talkBackEntry: 'Previous entry', verb_talkClose: 'Leave', verb_talkAfter: 'And after that?', verb_talkBefore: 'And before that?', verb_talkOn: 'Go on', verb_talkMore: 'Anything else?', verb_talkPage: 'Next page', verb_talkEntry: 'Next entry', verb_talkBye: 'Bye!',
+  verb_charge: 'Charge', verb_make: 'Craft', verb_selfMake: 'Self-craft', verb_load: 'Load', verb_talk: 'Talk', verb_listen: 'Listen', verb_read: 'Read', translation: 'translation:', verb_talkBack: 'Sorry, what?', verb_talkBackPage: 'Previous page', verb_talkBackEntry: 'Previous entry', verb_talkClose: 'Leave', verb_talkAfter: 'And after that?', verb_talkBefore: 'And before that?', verb_talkOn: 'Go on', verb_talkMore: 'Anything else?', verb_talkName: 'I am {name}', verb_talkTell: 'Tell me more', verb_talkHow: 'How are you?', verb_talkPage: 'Next page', verb_talkEntry: 'Next entry', verb_talkBye: 'Bye!',
   act_leave: 'Get out', act_warp: 'Warp', act_reverse: 'Reverse', act_takeOff: 'Take off', act_callRobot: 'Call {name}', act_callRobots: 'Call robots', act_propulsion: 'Propulsion',
   act_jump: 'Jump', act_duck: 'Duck', act_jet: 'Propulsion', act_pause: 'Pause', habitable: 'habitable', error: 'ERROR', captain: 'Captain {name}', domeOf1: "{name} mission's", domeOf2: 'space dome', domeOurs1: "Our mission's", domeOurs2: 'space dome',
   flightHint: 'Flying · W/S pitch · A/D yaw · Q/E roll · L forward · K back · {body} {distance} u · speed {speed}',
@@ -156,6 +157,7 @@ const ES: Record<UiTextKey, string> = {
   checkYou: 'Recarga la página para jugar en el mismo mundo que la tripulación. Tu puesto se guarda.', checkHost: 'Espera a que recarguen la página, o sigue.', checkWait: 'Esperando a que recarguen la página o a que decida el anfitrión.',
   checkRefresh: 'Recargar la página', checkOut: 'Seguir sin ellos', checkPlay: 'Dejarles jugar igualmente',
   robotName: 'Nombre del robot', robotNeeded: 'Ponle nombre al robot para empezar.', robotUnnamed: 'Robot sin nombre', tagRobot: 'robot',
+  tag_native: 'Nativo', tag_alien: 'Astronauta alienígena', tag_traveler: 'Viajero interestelar', tag_astronaut: 'Astronauta',
   save: 'Guardar partida',
   close: 'Cerrar',
   resetKeys: 'Teclas por defecto',
@@ -208,17 +210,17 @@ const ES: Record<UiTextKey, string> = {
   suitBox: 'Traje',
   shipBox: 'Nave',
   shipFuel: 'Combustible',
-  qualityAuto: 'Gráficos: automático', qualityHigh: 'Gráficos: alto', qualityLow: 'Gráficos: bajo',
+  qualityAuto: 'Gráficos: automático', qualityHigh: 'Gráficos: alto', qualityLow: 'Gráficos: bajo', qualityToaster: 'Gráficos: tostadora', quality: 'Gráficos',
   volumeComm: 'Comunicador', volumeRadio: 'Radio de la Tierra', volumeOutside: 'Sonidos exteriores',
   invertPitch: 'Nave: {w}/{s} y {a}/{d} normales',
   invertPitchOn: 'Nave: {w}/{s} y {a}/{d} cambiadas (invertido)',
   outsideBox: 'Exterior',
   benignAmbient: 'Ambiente benigno',
-  verb_give: 'Dar', verb_grab: 'Agarrar', verb_assembly: 'Ensamblar', verb_board: 'Subir', verb_enter: 'Entrar', verb_punch: 'Golpear', verb_defend: 'Defender',
+  verb_give: 'Dar', verb_grab: 'Agarrar', verb_assembly: 'Ensamblar', verb_board: 'Subir', verb_enter: 'Entrar', verb_punch: 'Golpear', verb_defend: 'Defender', verb_heal: 'Curar',
   verb_giveOxygen: 'Dar O₂', verb_takeOxygen: 'Tomar O₂', verb_refillOxygen: 'Recargar', verb_drop: 'Soltar', verb_throw: 'Lanzar',
-  verb_craft: 'Trabajar', verb_eat: 'Comer', verb_wear: 'Equipar', verb_unpack: 'Sacar tanque', verb_pick: 'Recoger fruta',
+  verb_craft: 'Trabajar', verb_eat: 'Comer', verb_wear: 'Equipar', verb_unpack: 'Sacar tanque', verb_pick: 'Recoger comida',
   verb_putOn: 'Ponerse el casco', verb_helmet: 'Casco', verb_helmetOff: 'Quitar casco', verb_helmetOn: 'Ponerse el casco',
-  verb_charge: 'Recargar nave', verb_make: 'Fabricar', verb_selfMake: 'Autofabricar', verb_load: 'Cargar', verb_talk: 'Hablar', verb_listen: 'Escuchar', verb_read: 'Leer', translation: 'traducción:', verb_talkBack: 'Perdona, ¿qué?', verb_talkBackPage: 'Página anterior', verb_talkBackEntry: 'Entrada anterior', verb_talkClose: 'Dejar', verb_talkAfter: '¿Y después?', verb_talkBefore: '¿Y antes de eso?', verb_talkOn: 'Continúa', verb_talkMore: '¿Algo más?', verb_talkPage: 'Página siguiente', verb_talkEntry: 'Siguiente entrada', verb_talkBye: '¡Adiós!',
+  verb_charge: 'Recargar nave', verb_make: 'Fabricar', verb_selfMake: 'Autofabricar', verb_load: 'Cargar', verb_talk: 'Hablar', verb_listen: 'Escuchar', verb_read: 'Leer', translation: 'traducción:', verb_talkBack: 'Perdona, ¿qué?', verb_talkBackPage: 'Página anterior', verb_talkBackEntry: 'Entrada anterior', verb_talkClose: 'Dejar', verb_talkAfter: '¿Y después?', verb_talkBefore: '¿Y antes de eso?', verb_talkOn: 'Continúa', verb_talkMore: '¿Algo más?', verb_talkName: 'Soy {name}', verb_talkTell: 'Cuéntame más', verb_talkHow: '¿Qué tal?', verb_talkPage: 'Página siguiente', verb_talkEntry: 'Siguiente entrada', verb_talkBye: '¡Adiós!',
   act_leave: 'Salir', act_warp: 'Curvatura', act_reverse: 'Retroceso', act_takeOff: 'Despegar', act_callRobot: 'Llamar a {name}', act_callRobots: 'Llamar a los robots', act_propulsion: 'Propulsión',
   act_jump: 'Saltar', act_duck: 'Agacharse', act_jet: 'Propulsión', act_pause: 'Pausa', habitable: 'habitable', error: 'ERROR', captain: 'Capitán {name}', domeOf1: 'Domo de la misión', domeOf2: '{name}', domeOurs1: 'Domo de', domeOurs2: 'nuestra misión',
   flightHint: 'Volando · W/S cabeceo · A/D guiñada · Q/E alabeo · L adelante · K atrás · {body} {distance} u · velocidad {speed}',
@@ -277,15 +279,21 @@ export function uiText_t(key: UiTextKey, values: Record<string, string | number>
 export type UiTextId = UiTextKey;
 
 const THINGS_ES: Record<string, string> = {
-  astronaut: 'astronauta', rock: 'roca', boulder: 'peñasco', tree: 'árbol', menhir: 'menhir', dust: 'polvo', tank: 'tanque',
-  ductTape: 'cinta', helmet: 'casco', backpack: 'mochila', battery: 'batería', fruit: 'fruta', redBerry: 'baya roja',
-  healRoot: 'raíz curativa', oxygenBubble: 'burbuja de oxígeno', copper: 'cobre', ship: 'nave', wood: 'madera', spark: 'chispa',
-  torch: 'antorcha', jetpack: 'mochila cohete', beam: 'viga', robot: 'robot', grass: 'hierba', base: 'base de la colonia',
-  otherShip: 'otra nave', otherRobot: 'otro robot', dwelling: 'vivienda', egg: 'huevo', robotPart: 'pieza de robot', record: 'registro', book: 'libro', blackBox: 'caja negra', deadRobot: 'robot muerto',
+  astronaut: 'astronauta', rock: 'roca', boulder: 'peñasco', tree: 'forma de vida compleja', menhir: 'menhir', dust: 'polvo', tank: 'tanque',
+  ductTape: 'cinta', helmet: 'casco', backpack: 'mochila', battery: 'batería', fruit: 'comida', redBerry: 'sustancia sospechosa',
+  healRoot: 'sustancia sospechosa', harmful: 'sustancia dañina', healing: 'sustancia curativa', oxygenBubble: 'burbuja de oxígeno', copper: 'cobre', ship: 'nave', wood: 'materia orgánica', spark: 'chispa',
+  torch: 'antorcha', jetpack: 'mochila cohete', beam: 'viga', robot: 'robot', grass: 'forma de vida primitiva', base: 'base de la colonia',
+  otherShip: 'otra nave', otherRobot: 'otro robot', dwelling: 'vivienda', egg: 'huevo', robotPart: 'pieza de robot', record: 'registro', book: 'libro', blackBox: 'caja negra', deadRobot: 'robot muerto', immortal: 'ser inmortal', axe: 'hacha', sword: 'espada', lance: 'lanza', blaster: 'arma de luz', saber: 'hoja de luz', staff: 'bastón extraño',
+};
+
+/** Nobody here has ever seen Earth's plants on another world: no "tree", "wood" or "fruit" (user 2026-12-27). harmful / healing: the two suspicious substances for whoever has tasted one. */
+const THINGS_EN: Record<string, string> = {
+  tree: 'complex lifeform', wood: 'organic matter', grass: 'primitive lifeform', fruit: 'food', redBerry: 'suspicious substance', healRoot: 'suspicious substance',
+  harmful: 'harmful substance', healing: 'healing substance', immortal: 'immortal being', blaster: 'light gun', saber: 'blade of light', staff: 'strange staff',
 };
 
 /** A thing type's display name ("ductTape" -> "duct tape"). Generated species pass their own name. */
 export function uiText_thing(typeKey: string): string {
-  if (language === 'es' && THINGS_ES[typeKey]) return THINGS_ES[typeKey];
-  return typeKey.replace(/^sp:/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  const own = (language === 'es' ? THINGS_ES : THINGS_EN)[typeKey];
+  return own || typeKey.replace(/^sp:/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 }

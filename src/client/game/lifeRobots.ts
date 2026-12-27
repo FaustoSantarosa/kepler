@@ -11,9 +11,9 @@
 import { gameConversation_holds } from './gameConversation';
 import { gameCrashRobot_arrive } from './gameCrashRobot';
 import { gameEvents_KIND } from './gameEvents';
-import { gameMaterials_id } from './gameMaterials';
+import { gameGiant_grow } from './gameGiant';
 import { gameRandom_PURPOSE, gameRandom_below } from './gameRandom';
-import { gameRobot_broken, gameRobot_canMend, gameRobot_reserve } from './gameRobot';
+import { gameRobot_broken, gameRobot_canMend, gameRobot_getsTo, gameRobot_reserve } from './gameRobot';
 import { gameRobotBreak_fit } from './gameRobotBreak';
 import { gameRobotCharge_act, gameRobotCharge_nearest, gameRobotCharge_wants } from './gameRobotCharge';
 import { gameRobotCraft_start, gameRobotCraft_tick, gameRobotCraft_wanted } from './gameRobotCraft';
@@ -33,8 +33,10 @@ import type { LifeMindOption } from './lifeMind';
 import { lifeMind_ACTION, lifeMind_aim, lifeMind_best, lifeMind_hops } from './lifeMind';
 import { lifeParts_holds } from './lifeParts';
 import config from './lifeRobots.config.json';
+import { lifeRobotsDome_do, lifeRobotsDome_options } from './lifeRobotsDome';
 import type { LifeRobotsMaterialsPiece } from './lifeRobotsMaterials';
-import { lifeRobotsMaterials_accepts, lifeRobotsMaterials_best, lifeRobotsMaterials_inReach, lifeRobotsMaterials_lying, lifeRobotsMaterials_nearest, lifeRobotsMaterials_needs } from './lifeRobotsMaterials';
+import { lifeRobotsScout_materials, lifeRobotsScout_step } from './lifeRobotsScout';
+import { lifeRobotsMaterials_inReach, lifeRobotsMaterials_lying } from './lifeRobotsMaterials';
 import { lifeRobotsRescue_do, lifeRobotsRescue_option } from './lifeRobotsRescue';
 import { lifeRobotsSearch_arrive, lifeRobotsSearch_seen, lifeRobotsSearch_step, lifeRobotsSearch_uranium, lifeRobotsSearch_wants } from './lifeRobotsSearch';
 import { lifeRobotsWalk_to, lifeRobotsWalk_way } from './lifeRobotsWalk';
@@ -76,6 +78,7 @@ export function lifeRobots_tick(state: GameState): void {
   for (const robot of state.things.values()) {
     if (!types.includes(robot.type) || robot.holder !== 0 || robot.body !== state.here || robot.health <= 0 || robot.called < 0) continue;
     gameCrashRobot_arrive(state, robot);
+    gameGiant_grow(state, robot);
     if (robot.craft > 0) {
       if (robot.craft === gameRobotCut_IS) gameRobotCut_tick(state, robot);
       else if (robot.craft === gameRobotMend_IS) gameRobotMend_tick(state, robot);
@@ -93,7 +96,10 @@ export function lifeRobots_tick(state: GameState): void {
     lifeRobotsSearch_arrive(state, robot, kit, lying.uranium);
     const rescue = lifeRobotsRescue_option(state, robot, kit, lifeRobots_home(state, robot, true));
     const talks = gameConversation_holds(state, robot);
-    if (!rescue && (talks || lifeParts_holds(state, robot))) {
+    // It waits for whoever is beside it, but not for ever: then it goes on with its work.
+    const beside = !talks && lifeParts_holds(state, robot);
+    robot.tired = beside ? Math.min(robot.tired + 1, T.waitActs * 2) : Math.max(0, robot.tired - 2);
+    if (!rescue && (talks || (beside && robot.tired <= T.waitActs))) {
       robot.action = lifeMind_ACTION.idle;
       robot.target = 0;
       // Whoever waits beside it may be waiting for just this.
@@ -135,11 +141,11 @@ export function lifeRobots_distance(state: GameState, computing: number): number
   return homeRings + Math.floor(((whole - homeRings) * (Math.min(computing, wholeCbAt) - 1)) / (wholeCbAt - 1));
 }
 
-/** Whether a cell is no farther from its home than it goes (no home here: anywhere). */
-function lifeRobots_allowed(state: GameState, robot: GameStateThing, computing: number): (cell: number) => boolean {
+/** Whether a cell is no farther from its home than it goes (no home here: anywhere). `slack`: cells more, walking round something. */
+function lifeRobots_allowed(state: GameState, robot: GameStateThing, computing: number, slack = 0): (cell: number) => boolean {
   const home = lifeRobots_home(state, robot, thingTypes_get(robot.type).key === 'robot');
   const limit = lifeRobots_distance(state, computing);
-  return (cell) => !home || lifeMind_hops(state, home.cell, cell) <= limit;
+  return (cell) => !home || lifeMind_hops(state, home.cell, cell) <= limit + slack;
 }
 
 /** What this robot may do now, scored. */
@@ -149,14 +155,16 @@ function lifeRobots_options(state: GameState, robot: GameStateThing, kit: GameRo
   const A = lifeMind_ACTION;
   const options: LifeMindOption[] = [{ action: A.idle, score: S.idle }];
   if (kit.battery === 0) return options;
-  const home = lifeRobots_home(state, robot, thingTypes_get(robot.type).key === 'robot');
+  const crew = thingTypes_get(robot.type).key === 'robot';
+  const home = lifeRobots_home(state, robot, crew);
   const ship = gameRobot_broken(state, robot);
   const mends = !!ship && gameRobot_canMend(state, robot);
   // With the battery it has left it repairs the reactor that would charge it.
   if (gameRobotCharge_wants(robot, kit.battery) && !(mends && gameRobot_reserve(state, robot) > 0)) return [{ action: A.recharge, score: 0, to: gameRobotCharge_nearest(state, robot) ?? home }];
-  if (mends && (kit.moves || lifeMind_hops(state, robot.cell, ship.cell) <= T.chargeRings + 1)) options.push({ action: A.mend, score: S.mend, to: ship });
+  if (mends && gameRobot_getsTo(state, robot, ship)) options.push({ action: A.mend, score: S.mend, to: ship });
   const seen = lifeRobotsSearch_seen(state, robot, kit, lying.uranium);
-  if (seen) options.push({ action: A.grabUranium, score: S.grabUranium, to: seen });
+  // Too big to load: it cuts it first.
+  if (seen) options.push({ action: thingTypes_get(seen.type).size === 'large' && lifeRobotsMaterials_inReach(state, robot, kit, seen, kit.laser) ? A.cut : A.grabUranium, score: S.grabUranium, to: seen });
   if (lifeRobotsSearch_wants(state, robot, kit, lying.uranium)) options.push({ action: A.searchUranium, score: S.searchUranium });
   const allowed = lifeRobots_allowed(state, robot, kit.computing);
   if (kit.grabbing > 0) {
@@ -168,37 +176,12 @@ function lifeRobots_options(state: GameState, robot: GameStateThing, kit: GameRo
   }
   const patient = gameRobotSuit_can(state, robot) ? gameRobotSuit_patient(state, robot) : undefined;
   if (patient && (kit.moves ? allowed(patient.cell) : lifeRobots_beside(state, robot, patient))) options.push({ action: A.mendSuit, score: S.mendSuit, to: patient });
+  options.push(...lifeRobotsDome_options(state, robot, kit, crew ? home : undefined, allowed));
   if (gameRobotCraft_wanted(state, robot)) options.push({ action: A.selfCraft, score: S.selfCraft });
-  if (kit.grabbing > 0 && kit.stores.length > 0) options.push(...lifeRobots_materials(state, robot, kit, lying.raw, allowed));
+  if (kit.grabbing > 0 && kit.stores.length > 0) options.push(...lifeRobotsScout_materials(state, robot, kit, lying.raw, allowed));
   if (!kit.moves) return options;
-  if (home && (robot.layer !== home.layer || !allowed(robot.cell))) options.push({ action: A.home, score: S.home, to: home });
+  if (home && (robot.layer !== home.layer || !lifeRobots_allowed(state, robot, kit.computing, 6)(robot.cell))) options.push({ action: A.home, score: S.home, to: home });
   else options.push({ action: A.wander, score: S.wander + gameRandom_below(10, state.header.seed, state.header.tick, robot.id, gameRandom_PURPOSE.behavior) });
-  return options;
-}
-
-/** Picking up, cutting and going for raw materials. */
-function lifeRobots_materials(state: GameState, robot: GameStateThing, kit: GameRobotKitSum, raw: readonly LifeRobotsMaterialsPiece[], allowed: (cell: number) => boolean): LifeMindOption[] {
-  const T = lifeRobots_TUNING;
-  const A = lifeMind_ACTION;
-  const options: LifeMindOption[] = [];
-  const needs = lifeRobotsMaterials_needs(state, robot, kit);
-  const iron = gameMaterials_id('iron');
-  const lifeRobots_wants = (pieces: readonly LifeRobotsMaterialsPiece[]) => lifeRobotsMaterials_best(state, robot, kit, needs, pieces);
-  const small = lifeRobots_wants(raw.filter((piece) => !piece.big && lifeRobotsMaterials_inReach(state, robot, kit, piece.thing)))
-    ?? raw.find((piece) => !piece.big && piece.material === iron && lifeRobotsMaterials_inReach(state, robot, kit, piece.thing) && lifeRobotsMaterials_accepts(state, robot, iron, piece.units));
-  if (small) options.push({ action: A.gather, score: T.scores.gather, to: small.thing });
-  const cutter = robot.charge > gameRobot_reserve(state, robot) ? kit.laser : 0;
-  const big = lifeRobots_wants(raw.filter((piece) => piece.big && piece.thing.layer === robot.layer && lifeRobotsMaterials_inReach(state, robot, kit, piece.thing, cutter)));
-  if (big) options.push({ action: A.cut, score: T.scores.cut, to: big.thing });
-  if (!kit.moves) return options;
-  const seen = kit.kinds.has('light') ? lifeRobots_wants(raw.filter(({ thing }) => thing.layer === robot.layer && lifeMind_hops(state, robot.cell, thing.cell) <= T.sightRings && allowed(thing.cell))) : undefined;
-  if (seen) options.push({ action: A.seekMaterial, score: T.scores.seekMaterial, to: seen.thing });
-  if (kit.kinds.has('magnetism') && lifeRobotsMaterials_accepts(state, robot, iron, 1)) {
-    const near = lifeRobotsMaterials_nearest(state, robot, raw.filter(({ thing, material, big: large }) => material === iron && (!large || cutter > 0) && thing.layer === robot.layer && allowed(thing.cell)));
-    // A big one, once within the laser's reach, it cuts: only for later, so no more urgent than going there.
-    const cuts = near?.big && lifeRobotsMaterials_inReach(state, robot, kit, near.thing, cutter);
-    if (near) options.push({ action: cuts ? A.cut : A.seekIron, score: T.scores.seekIron, to: near.thing });
-  }
   return options;
 }
 
@@ -212,7 +195,9 @@ function lifeRobots_do(state: GameState, robot: GameStateThing, best: LifeMindOp
     if (lifeRobotsRescue_do(state, robot, kit, best) || (to && lifeRobotsWalk_way(state, robot, to.cell, to.layer))) return;
     return to ? lifeRobots_go(state, robot, to) : lifeRobots_wander(state, robot);
   }
+  if (action === A.dome || action === A.craftWeapon) return lifeRobotsDome_do(state, robot, kit, best);
   if (action === A.searchUranium) return lifeRobotsSearch_step(state, robot, lifeRobots_allowed(state, robot, kit.computing), lying.uranium);
+  if (action === A.scout) return lifeRobotsScout_step(state, robot, lifeRobots_allowed(state, robot, kit.computing));
   if (!to) return;
   switch (action) {
     case A.fitPart:
@@ -220,7 +205,7 @@ function lifeRobots_do(state: GameState, robot: GameStateThing, best: LifeMindOp
       if (gameRobotBreak_fit(state, robot, to)) gameState_event(state, gameEvents_KIND.grab, to.id, robot.id);
       return;
     case A.grabUranium: case A.gather: {
-      if (!lifeRobotsMaterials_inReach(state, robot, kit, to)) return lifeRobotsWalk_to(state, robot, to.cell, to.layer);
+      if (!lifeRobotsMaterials_inReach(state, robot, kit, to)) return lifeRobots_go(state, robot, to);
       const store = gameRobotLoad_for(state, robot, to);
       robot.facing = lifeWalk_faceToward(state, robot, to.cell);
       if (store < 0) return;

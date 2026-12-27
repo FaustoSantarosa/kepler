@@ -1,0 +1,69 @@
+{
+  "note": "What the crew's robot asks for (decision 0127, gameRobotSay): [English, Spanish]. {list} what is still missing (1u of iron and 2u of copper), {what} what it will repair or make, {names} materials without amounts, {place} a CB, {thing} a thing. Several ways each, said in turn.",
+  "ship": [
+    ["Bring me {list} and I will repair {what}.", "Traedme {list} y repararé {what}."],
+    ["We need the ship. It is our only way to ever meet the colony at Kepler 69-c. For {what} I need {list}.", "Necesitamos la nave: es la única manera de reunirnos algún día con la colonia de Kepler 69-c. Para {what} necesito {list}."],
+    ["Find {list}, please. {What} will not repair itself. I have asked it.", "Buscad {list}, por favor. No se arreglará por su cuenta {what}. Ya se lo he pedido."]
+  ],
+  "laser": [
+    ["I cannot repair anything without my laser. It fell somewhere near the ship. Bring it to me and we begin.", "Sin mi láser no puedo reparar nada. Cayó cerca de la nave. Traédmelo y empezamos."],
+    ["Look for my laser before anything else. With it I can fix the ship. Without it I am good company, and nothing more.", "Buscad mi láser antes que nada. Con él puedo arreglar la nave. Sin él soy buena compañía, y nada más."]
+  ],
+  "suit": [
+    ["Find {names} and I will fix {what}.", "Encontrad {names} y arreglaré {what}."],
+    ["I can fix {what}. I only need {list}.", "Puedo arreglar {what}. Solo necesito {list}."]
+  ],
+  "part": {
+    "battery": ["Bring me {list}: with a bigger battery I will work longer before I have to go back to the reactor.", "Traedme {list}: con más batería trabajaré más tiempo antes de volver al reactor."],
+    "storage": ["Bring me {list} for a storage unit: I will carry more on every trip.", "Traedme {list} para una unidad de almacenaje: cargaré más en cada viaje."],
+    "grabbing": ["Bring me {list} for an arm: I will gather materials for you while you explore.", "Traedme {list} para un brazo: reuniré materiales mientras exploráis."],
+    "wheels": ["Bring me {list} for wheels: I want to go and look for materials by myself.", "Traedme {list} para unas ruedas: quiero salir a buscar materiales por mi cuenta."],
+    "helix": ["Bring me {list} for a propeller: I will scout from the air.", "Traedme {list} para una hélice: exploraré desde el aire."],
+    "magnetism": ["Bring me {list} for a magnetic sensor: I will find iron and lost parts from afar.", "Traedme {list} para un sensor magnético: encontraré hierro y piezas perdidas desde lejos."],
+    "light": ["Bring me {list} for a light sensor: then I will see the materials around me.", "Traedme {list} para un sensor de luz: así veré los materiales que me rodean."],
+    "radiation": ["Bring me {list} for a radiation sensor: it is how we will find the uranium of the dome.", "Traedme {list} para un sensor de radiación: así encontraremos el uranio de la cúpula."],
+    "laser": ["Bring me {list} for a better laser: I will cut bigger rocks and make better things.", "Traedme {list} para un láser mejor: cortaré rocas más grandes y haré cosas mejores."],
+    "computation": ["Bring me {list}: one of each thing in this system, and I will think further, go farther and make better parts.", "Traedme {list}: uno de cada cosa que hay en este sistema, y pensaré mejor, iré más lejos y haré mejores piezas."]
+  },
+  "domeFirst": [
+    ["We need to build a dome, or else we will die here. I need iron to lay its foundations.", "Tenemos que construir una cúpula o moriremos aquí. Necesito hierro para poner los cimientos."],
+    ["A dome will save us: shelter, a reactor and air for everybody. Give me iron and I will lay the first stone. It will be metal, but you know what I mean.", "Una cúpula nos salvará: refugio, un reactor y aire para todo el mundo. Dadme hierro y pondré la primera piedra. Será de metal, pero se entiende."]
+  ],
+  "dome": [
+    ["We need a dome or else we will die. We need to find {names} as soon as possible.", "Necesitamos una cúpula o moriremos. Tenemos que encontrar {names} cuanto antes."],
+    ["The dome still lacks {list}. Bring it to me, or put it in the dome yourselves.", "A la cúpula todavía le falta {list}. Traédmelo a mí, o ponedlo directamente en la cúpula."],
+    ["I promise you this: under that dome there will be air, heat and a reactor. We only lack {list}.", "Os prometo una cosa: bajo esa cúpula habrá aire, calor y un reactor. Solo falta {list}."]
+  ],
+  "travel": [
+    ["There is no {names} here. The nearest I know of is on {place}. We have a ship. Let us use it.", "Aquí no hay {names}. Que yo sepa, lo más cerca está en {place}. Tenemos una nave. Usémosla."],
+    ["For {names} we have to fly to {place}. I have checked twice, because I do not like flying either.", "Para conseguir {names} hay que volar a {place}. Lo he comprobado dos veces, porque a mí tampoco me gusta volar."]
+  ],
+  "stands": [
+    ["Crew, the dome stands. I promised it, and I am as surprised as you are. Come in: there is air, heat and a reactor. We are going to live.", "Tripulación, la cúpula está en pie. Lo prometí, y mi sorpresa es tan grande como la vuestra. Entrad: hay aire, calor y un reactor. Vamos a vivir."]
+  ],
+  "goal": [
+    ["The dome stands. We can breathe, rest and think. Now let us find out how to reach Kepler 69-c.", "La cúpula está en pie. Podemos respirar, descansar y pensar. Ahora averigüemos cómo llegar a Kepler 69-c."],
+    ["Somebody in this system must know the way to Kepler 69-c. Ask everybody. Even the ones with teeth.", "Alguien en este sistema tiene que saber el camino a Kepler 69-c. Preguntad a todo el mundo. También a quienes tengan dientes."]
+  ],
+  "clue": [
+    ["Somebody left something near the ship. I do not think it is ours. Go and look.", "Alguien dejó algo cerca de la nave. No creo que sea nuestro. Id a ver."],
+    ["I detect an object nearby that is older than us. It has words. I have read none of them, out of respect. And distance.", "Detecto cerca un objeto más viejo que nuestra llegada. Tiene palabras. No he leído ninguna, por respeto. Y por distancia."]
+  ],
+  "grown": [
+    ["I made myself a new part. I am already more useful than this morning.", "Me he hecho una pieza nueva. Ya soy más útil que esta mañana."],
+    ["One more part on me. Whatever this world throws at us, I will be readier.", "Una pieza más en mi cuerpo. Venga lo que venga, tendré con qué responder."],
+    ["Another part done. Keep the materials coming: the dome will not build itself.", "Otra pieza lista. Seguid trayendo materiales: la cúpula no se construirá sola."],
+    ["I have improved again. It is becoming a habit.", "He vuelto a mejorar. Se está convirtiendo en costumbre."]
+  ],
+  "weapon": [
+    ["I made a weapon: {thing}. Nobody asked me to. I simply can.", "He hecho un arma: {thing}. Nadie me lo ha pedido. Es que puedo."],
+    ["I had materials left over. The result: {thing}. Please do not point it at me.", "Me sobraban materiales. El resultado: {thing}. Por favor, no me apuntéis."]
+  ],
+  "mission": {
+    "ship": ["This is my plan. First we repair the ship: it is our only way to ever meet the colony at Kepler 69-c.", "Este es mi plan. Primero repararemos la nave: es la única manera de reunirnos algún día con la colonia de Kepler 69-c."],
+    "whole": ["This is my plan. The ship can fly, but I do not know the way to Kepler 69-c. Somebody in this system may know it.", "Este es mi plan. La nave puede volar, pero no conozco el camino a Kepler 69-c. Quizá alguien de este sistema lo conozca."],
+    "robot": ["Bring me materials and I will become better: more arms, more storage, better sensors. The more I can do, the longer you live.", "Traedme materiales y mejoraré: más brazos, más almacenaje, mejores sensores. Cuanto más pueda hacer, más viviréis."],
+    "dome": ["We also need a dome, or else we will die here: shelter, a reactor and a life support system. It takes some of all nine elements, and no world has them all. We will have to travel.", "También necesitamos una cúpula, o moriremos aquí: refugio, un reactor y un sistema de soporte vital. Lleva algo de los nueve elementos, y ningún mundo los tiene todos. Tendremos que viajar."],
+    "clue": ["One more thing: there is something near the ship that somebody left here before us. Start there.", "Una cosa más: cerca de la nave hay algo que alguien dejó aquí antes de nuestra llegada. Empezad por ahí."]
+  }
+}

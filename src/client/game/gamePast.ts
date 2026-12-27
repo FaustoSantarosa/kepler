@@ -10,6 +10,7 @@ import type { ChronicleRunSession } from '../story/chronicleRun';
 import { chronicleRun_begin, chronicleRun_end, chronicleRun_roll, chronicleRun_year } from '../story/chronicleRun';
 import type { ChronicleTypesConfig, ChronicleTypesRun } from '../story/chronicleTypes';
 import { ecoRules_CONFIG } from './ecoRules';
+import { gameClue_add } from './gameClue';
 import { gameCycle_add } from './gameCycle';
 import type { GamePastFolk, GamePastFolkAct } from './gamePastFolk';
 import { gamePastFolk_acts, gamePastFolk_list } from './gamePastFolk';
@@ -161,6 +162,7 @@ export function gamePast_chronicle(system: WorldSystem, past: GamePast | null): 
   if (cache.system === system && cache.run && cache.past === past) return cache.run;
   const run = past ? gamePast_replay(system, past) : chronicleRun_roll(gamePast_CONFIG, gameStoryWorld_make(system), system.seed);
   gameCycle_add(gamePast_CONFIG, system, run);
+  gameClue_add(system, run);
   cache = { system, past, run };
   return run;
 }

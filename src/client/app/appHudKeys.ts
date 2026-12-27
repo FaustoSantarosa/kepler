@@ -8,7 +8,7 @@ import { gameShipPilot_of } from '../game/gameShipPilot';
 import type { GameState, GameStatePlayer } from '../game/gameState';
 import { gameViewKeys_blinks, gameViewKeys_of } from '../game/gameViewKeys';
 import type { HudView, HudViewLabel } from '../ui/hudView';
-import { appNames_of, appNames_pure } from './appNames';
+import { appNames_of } from './appNames';
 
 /** How long an action must have been gone to be new again (ticks). */
 const GONE_TICKS = 20;
@@ -42,7 +42,7 @@ export function appHudKeys_of(state: GameState, me: GameStatePlayer): HudView['k
   }
   for (const key of LABELS) {
     const label = labels[key];
-    if (label?.about) labels[key] = { ...label, what: label.id === 'punch' ? appNames_pure(state, label.about) : appNames_of(state, label.about) };
+    if (label?.about) labels[key] = { ...label, what: appNames_of(state, label.about, me.thingId) };
   }
   return { ...keys, labels };
 }

@@ -12,11 +12,12 @@ const LAND_HEIGHT = 8;
 
 /**
  * Each frame a ship with thrusters (`userData.thrusters`) is drawn moving, after its glide step: `lift` the glide (null
- * or done: not firing), `rest` where it will stand (planet frame), `maneuver` its maneuvering puffs now (0 when not flying).
+ * or done: not firing), `rest` where it will stand (planet frame), `maneuver` its maneuvering puffs now (0 when not flying), `falling` another
+ * mission's ship on its way down (the game moves it: gameArrival), firing all the way.
  */
-export function renderThingsThrust_update(object: THREE.Object3D, lift: RenderThingsLift | null, rest: THREE.Vector3, maneuver: number): void {
+export function renderThingsThrust_update(object: THREE.Object3D, lift: RenderThingsLift | null, rest: THREE.Vector3, maneuver: number, falling = false): void {
   renderThingsManeuver_update(object, maneuver);
-  const firing = !!lift && (!lift.land || object.position.distanceTo(rest) < LAND_HEIGHT);
+  const firing = falling || (!!lift && (!lift.land || object.position.distanceTo(rest) < LAND_HEIGHT));
   if (firing === !!object.userData.thrusting) return;
   object.userData.thrusting = firing;
   renderLights_set(object, { firing }); // no level: full strength

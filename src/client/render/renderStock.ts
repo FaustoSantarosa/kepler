@@ -10,7 +10,9 @@ import { renderCells_typeSize } from './renderCells';
 import { renderGrass_forget, renderGrass_prepare } from './renderGrass';
 import { renderLight_solidCaster } from './renderLight';
 import { renderLights_has } from './renderLights';
+import { renderMerged_make } from './renderMerged';
 import { type RenderShapesLook, renderShapes_GENERATED, renderShapes_build } from './renderShapes';
+import { renderStill_whileHidden } from './renderStill';
 import type { RenderWorldScene } from './renderWorld';
 
 /** What tells a thing's model apart, besides its drawn key. */
@@ -30,6 +32,7 @@ export interface RenderStockThing {
 const holder = new THREE.Group();
 holder.name = 'stock';
 holder.visible = false;
+renderStill_whileHidden(holder);
 /** Generated models waiting, by what they are. Each is used once. */
 const models = new Map<string, THREE.Object3D[]>();
 let run = '';
@@ -107,7 +110,7 @@ export function renderStock_take(drawn: string, look: RenderShapesLook | undefin
 const renderStock_make = (drawn: string, look: RenderShapesLook | undefined, thing: RenderStockThing): THREE.Object3D =>
   thing.typeKey === 'astronaut'
     ? renderActor_build(renderActor_hue(thing.playerId ?? '', thing.team ?? 0, thing.color), !!thing.playerId)
-    : renderShapes_build(drawn, look, thing.team ?? 0, thing.level ?? 0, thing.fitted);
+    : renderMerged_make(renderShapes_build(drawn, look, thing.team ?? 0, thing.level ?? 0, thing.fitted));
 
 /** `level` is part of the model only for loose robot parts (which part); for tanks it is a light, set when drawn. */
 const renderStock_key = (thing: RenderStockThing): string =>

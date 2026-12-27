@@ -67,13 +67,14 @@ export function gameSuit_putOnHelmet(state: GameState, astro: GameStateThing, he
   gameState_event(state, gameEvents_KIND.helmetOn, astro.id);
 }
 
-/** Eating needs the helmet off. Feeds and heals (or poisons) by the food's type. */
+/** Eating needs the helmet off. Feeds and heals (or poisons) by the food's type; one bite of either suspicious substance and it knows which color is which. */
 export function gameSuit_eat(state: GameState, astro: GameStateThing, food: GameStateThing): void {
   const suit = state.suits.get(astro.id);
   if (!suit || suit.helmetOn) return;
   const type = thingTypes_get(food.type);
   suit.feeding = Math.min(gameWorld_FULL.feeding, suit.feeding + type.feeding * gameSuit_FEEDING_PER_POINT);
   astro.health = Math.max(0, Math.min(thingTypes_get(astro.type).maxHealth, astro.health + type.healing));
+  if (type.healing !== 0) suit.tasted = 1;
   gameRules_removeThing(state, food.id);
   gameState_event(state, gameEvents_KIND.eat, astro.id, food.type);
 }

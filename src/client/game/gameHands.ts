@@ -13,6 +13,8 @@ import type { GameActionsHand } from './gameActions';
 import { gameCrew_is } from './gameCrew';
 import { gameDefend_foe } from './gameDefend';
 import { gameDome_enter } from './gameDome';
+import { gameDomeSite_give, gameDomeSite_is } from './gameDomeSite';
+import { gameErrand_receive, gameErrand_takes } from './gameErrand';
 import { gameMove_face } from './gameMove';
 import { gameOxygen_start } from './gameOxygen';
 import { lifeCrew_feed } from './lifeCrew';
@@ -29,6 +31,7 @@ import { gameFruit_picked } from './gameFruit';
 import { gameRules_craft, gameRules_damage, gameRules_removeThing } from './gameRules';
 import { gameTalk_start } from './gameTalk';
 import { gameSuit_eat, gameSuit_pack, gameSuit_putOnHelmet } from './gameSuit';
+import { gameWeapons_blow, gameWeapons_target } from './gameWeapons';
 import { hexGrid_closestSlot } from './hexGrid';
 import config from './lifeNpc.config.json';
 import { thingTypes_get, thingTypes_wades } from './thingTypes';
@@ -110,6 +113,8 @@ function gameHands_actWith(state: GameState, astro: GameStateThing, hand: GameHa
     case 'charge': return gameShipPower_charge(state, held, target);
     case 'craft': return void gameRules_craft(state, astro, held, target);
     case 'give':
+      if (gameDomeSite_is(target)) return gameDomeSite_give(state, astro, target, held);
+      if (gameErrand_takes(state, target, held)) return gameErrand_receive(state, astro, target, held);
       if (gameRobotKit_isRobot(target)) return gameRobot_receive(state, astro, target, held);
       if (!gameCrew_is(target)) return gameColony_receive(state, astro, target, held);
       gameState_event(state, gameEvents_KIND.give, held.id, astro.id, target.id);
@@ -144,9 +149,9 @@ export function gameHands_swings(state: GameState, astro: GameStateThing, waits:
     if (suit[field] === 0 || (suit[field] === 1 && waits(hand)) || --suit[field] > 0) continue;
     const held = gameState_inSlot(state, astro.id, gameHands_slot(hand)); // a two-handed thing: only from its own slot
     const foe = gameDefend_foe(state, astro);
-    const target = foe ?? gameHands_target(state, astro);
+    const target = foe ?? gameWeapons_target(state, astro, held) ?? gameHands_target(state, astro);
     // Defending with something harmless in hand hurts as the bare fist does.
-    if (held && target) gameHands_hit(state, astro, target, Math.max(foe ? 1 : 0, thingTypes_get(held.type).hitDamage));
+    if (held && target) gameWeapons_blow(state, astro, target, held, foe ? 1 : 0);
     const still = gameHands_held(state, astro, hand);
     if (still && again(hand)) gameHands_swing(state, astro, hand, still);
   }

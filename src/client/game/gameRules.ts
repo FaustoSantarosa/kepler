@@ -4,8 +4,10 @@ import { gameState_SLOT, gameState_event, gameState_groundAt, gameState_heldBy, 
 import { gameConversation_end } from './gameConversation';
 import { gameDefend_hurt } from './gameDefend';
 import { gameDifficulty_isLow } from './gameDifficulty';
+import { gameDomeSite_is } from './gameDomeSite';
 import { gameEvents_KIND } from './gameEvents';
 import { gameComposition_none, gameComposition_of, gameComposition_raw, gameComposition_spill } from './gameComposition';
+import { gameImmortal_is } from './gameImmortal';
 import { gameMaterials_id, gameMaterials_isRock, gameMaterials_of } from './gameMaterials';
 import type { GameRecipesCraft } from './gameRecipes';
 import { gameRobotBreak_fallsApart, gameRobotBreak_hurt } from './gameRobotBreak';
@@ -21,6 +23,7 @@ import { thingTypes_get, thingTypes_id, thingTypes_isGenerated } from './thingTy
 export function gameRules_damage(state: GameState, thing: GameStateThing, amount: number, by: number): void {
   if (amount <= 0 || thing.health <= 0 || thingTypes_get(thing.type).key === 'rock') return; // a rock is one unit: it breaks no further
   if (thingTypes_get(thing.type).key === 'helmet' && gameDifficulty_isLow(state)) return; // the comm device cannot break
+  if (gameImmortal_is(state, thing)) return;
   const ship = gameShipDevices_isShip(thing);
   if (gameShipDevices_spared(state, thing)) amount = 1;
   if (ship) gameShipDevices_hit(state, thing, amount); // a ship has no health: a hit may break its systems
@@ -95,7 +98,7 @@ function gameRules_resultUnits(state: GameState, thing: GameStateThing): number[
 /** How many death results it leaves: as many as its type says, no more than it is made of (life: always all). */
 function gameRules_resultCount(state: GameState, thing: GameStateThing): number {
   const type = thingTypes_get(thing.type);
-  if (!thingTypes_id(type.deathResult)) return 0;
+  if (!thingTypes_id(type.deathResult) || gameDomeSite_is(thing)) return 0;
   const own = gameComposition_of(state, thing);
   if (thingTypes_isGenerated(thing.type) || own.every((n) => n === 0)) return type.deathCount;
   return gameRules_resultUnits(state, thing).reduce((most, n, i) => (n > 0 ? Math.min(most, Math.floor(own[i] / n)) : most), type.deathCount);

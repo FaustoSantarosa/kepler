@@ -13,6 +13,7 @@ import { gameRobotNext_of } from './gameRobotNext';
 import { gameRobotRecipes_missing, gameRobotRecipes_wishes } from './gameRobotRecipes';
 import type { GameState, GameStateThing } from './gameState';
 import { lifeMind_hops } from './lifeMind';
+import { lifeRobotsDome_needs } from './lifeRobotsDome';
 import { thingTypes_get } from './thingTypes';
 
 /** A raw piece lying on the entered CB. */
@@ -55,7 +56,7 @@ export function lifeRobotsMaterials_needs(state: GameState, robot: GameStateThin
   const load = gameRobotLoad_units(state, robot);
   const next = gameRobotNext_of(state, robot);
   const parts = kit.laser > 0 ? gameRobotRecipes_wishes(state, robot).map((wish) => gameRobotRecipes_missing(wish, load, kit.battery, kit.computing)) : [];
-  return [...(next ? [next.missing] : []), ...parts].filter((units) => gameComposition_total(units) > 0);
+  return [...(next ? [next.missing] : []), ...parts, lifeRobotsDome_needs(state, robot)].filter((units) => gameComposition_total(units) > 0);
 }
 
 /** The nearest piece among `pieces` for the first need one of them meets: it can load it, or cut it. */

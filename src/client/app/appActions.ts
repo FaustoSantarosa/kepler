@@ -38,6 +38,8 @@ export function appActions_note(event: PeerProtocolEvent): void {
   // c = the ground its body falls to.
   if (event.kind === K.body || event.kind === K.death) queue.push({ thingId: event.a, action: 'die', angle: event.c });
   if (event.kind === K.damage) queue.push({ thingId: event.a, action: 'hurt', angle: event.b });
+  // Light from one to another (renderBolts): `angle` = whom it reaches.
+  if (event.kind === K.shot || event.kind === K.magic) queue.push({ thingId: event.a, action: event.kind === K.shot ? 'shot' : 'magic', angle: event.b });
   const entry = BY_KIND[event.kind];
   if (!entry) return;
   const thingId = event[entry[0]];

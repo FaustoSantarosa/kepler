@@ -9,8 +9,8 @@ import { gameRules_removeThing } from './gameRules';
 import type { GameState } from './gameState';
 import { gameSync_fromKeyframe, gameSync_keyframe } from './gameSync';
 
-/** 5: ecosystems with their packs and opinions (decision 0089). 4: seas that freeze and melt, on other ground (decision 0088). 2: a past and ecosystems (decision 0086). Older files are of worlds with other species: not opened. */
-export const gameSave_FORMAT = 5;
+/** 6: histories with more cards, clues and errands (decision 0125). 5: ecosystems with their packs and opinions (decision 0089). 4: seas that freeze and melt, on other ground (decision 0088). 2: a past and ecosystems (decision 0086). Older files are of worlds with other species: not opened. */
+export const gameSave_FORMAT = 6;
 
 export interface GameSaveFile {
   kepler: number;

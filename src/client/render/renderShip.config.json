@@ -41,7 +41,7 @@
     }
   },
   "fins": {
-    "chance": 40,
+    "chance": 55,
     "wings": [1, 5],
     "wing": {
       "height": [40, 300],

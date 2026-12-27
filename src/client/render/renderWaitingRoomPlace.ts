@@ -9,6 +9,9 @@ import { renderAssets_set } from './renderAssets';
 import { type RenderKindsKind, renderKinds_build } from './renderKinds';
 import { renderClouds_setLight } from './renderClouds';
 import { renderLight_solidCaster } from './renderLight';
+import { renderMerged_make } from './renderMerged';
+import { renderPlainShape_use } from './renderPlainShape';
+import { renderQuality_on } from './renderQuality';
 import type { RenderRobotFirstLeast } from './renderRobotFirst';
 import { renderRobotGame_build } from './renderRobotGame';
 import { renderShipDoorLight_create } from './renderShipDoorLight';
@@ -30,6 +33,8 @@ export interface RenderWaitingRoomPlace {
   /** The robot as built: its widest side and its height. */
   robotSize: { width: number; height: number };
   doorLight: THREE.SpotLight;
+  moon: THREE.DirectionalLight;
+  trees: THREE.InstancedMesh[];
 }
 
 /** The place with the ship and robot of these seeds (the story's `crewShipSeed`, `crewRobotSeed`) and these kinds of trees. */
@@ -40,7 +45,8 @@ export function renderWaitingRoomPlace_build(shipSeed: number, robotSeed: number
   const group = new THREE.Group();
   const ground = new THREE.Mesh(new THREE.CircleGeometry(place.groundRadius, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: place.groundColor }));
   ground.receiveShadow = true;
-  group.add(ground, ...renderWaitingRoomPlace_trees(shipSeed, trees));
+  const wood = renderWaitingRoomPlace_trees(shipSeed, trees);
+  group.add(ground, ...wood);
 
   const stage = new THREE.Group();
   stage.position.y = -renderWaitingRoomPlace_LEVEL;
@@ -48,9 +54,10 @@ export function renderWaitingRoomPlace_build(shipSeed: number, robotSeed: number
   const ship = renderShipGame_build();
   const robot = renderRobotGame_build();
   const size = new THREE.Box3().setFromObject(robot).getSize(new THREE.Vector3());
+  ship.userData.size = new THREE.Box3().setFromObject(ship).getSize(new THREE.Vector3()); // before its parts are merged: renderWaitingRoomFar's
   for (const object of [ship, robot]) {
     object.position.y = renderWaitingRoomPlace_LEVEL;
-    renderStock_shadows(object);
+    renderStock_shadows(renderMerged_make(object));
     stage.add(object);
   }
 
@@ -66,7 +73,13 @@ export function renderWaitingRoomPlace_build(shipSeed: number, robotSeed: number
   // Thruster gas takes the clouds' light, which the last flight left as it was: here it is the moon's. The game sets its own each frame.
   renderClouds_setLight(new THREE.Vector3(light.moonX, light.moonY, light.moonZ), moon.color, new THREE.Color(light.fillColor), new THREE.Color(place.skyColor), 0);
   group.add(moon, moon.target, new THREE.HemisphereLight(light.fillColor, light.bounceColor, light.fill));
-  return { group, stage, ship, robot, robotSize: { width: Math.max(size.x, size.z), height: size.y }, doorLight: renderShipDoorLight_create(group) };
+  return { group, stage, ship, robot, robotSize: { width: Math.max(size.x, size.z), height: size.y }, doorLight: renderShipDoorLight_create(group), moon, trees: wood };
+}
+
+/** Each frame: shadows and whole trees, or not (toaster quality). */
+export function renderWaitingRoomPlace_quality({ moon, trees }: RenderWaitingRoomPlace): void {
+  moon.castShadow = renderQuality_on('shadowMaps');
+  for (const tree of trees) renderPlainShape_use(tree.geometry, !renderQuality_on('fullShapes'));
 }
 
 /** Frees one object's own shapes (materials are shared, renderModel). */

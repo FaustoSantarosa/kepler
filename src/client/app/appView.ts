@@ -82,7 +82,7 @@ export function appView_frame(dt: number): void {
     things: shown.things, marked: space ? [] : shown.marked, litter: gameNatureGround_list(state), followId, talkId, boarding, shipId: gameViewDoor_lit(state, mine), start: !!mine && state.suits.get(mine.id)?.start === 1, tick: skyTick, gameTick: tick, orbits: shown.orbits, space, frameTick: spaceFrameTick ?? undefined,
     warp: space ? appView_warp(state) : null, pullBody, starTrails: space && gameShipWarp_trails(state.header), aim: space ? appView_aim(state) : null,
     swarms: space ? null : gameSwarms_at(state, tick), flares: space ? null : gameFlare_list(state),
-    tide: appView_tide(state, skyTick), bubbles: appBubbles_list(state, talkId), actions: appActions_take(),
+    tide: appView_tide(state, skyTick), bubbles: appBubbles_list(state, talkId, me, space ? [] : shown.marked), actions: appActions_take(),
     weather: appWeather_frame(state, skyTick, space ? -1 : ((aboard ? state.things.get(mine.holder) : mine)?.cell ?? -1)),
     bodyWeather: appBodies_frame(state, skyTick),
   }, dt);
@@ -124,9 +124,11 @@ function appView_robotKits(): void {
  * and what they hold are not; grass, rocks, life forms, robots and loose things are (hidden from space, renderWorld).
  */
 function appView_things(state: GameState): (GameViewThing & { biota?: boolean })[] {
-  const all = gameView_things(state);
-  const large = new Set(all.filter((thing) => thingTypes_get(thingTypes_id(thing.typeKey)).footprint > 0).map((thing) => thing.id));
-  return all.map((thing) => (large.has(thing.id) || large.has(thing.holder) ? thing : { ...thing, biota: true }));
+  const all: (GameViewThing & { biota?: boolean })[] = gameView_things(state);
+  const large = new Set<number>();
+  for (const thing of all) if (thingTypes_get(thingTypes_id(thing.typeKey)).footprint > 0) large.add(thing.id);
+  for (const thing of all) if (!large.has(thing.id) && !large.has(thing.holder)) thing.biota = true; // the list was just made: ours to mark
+  return all;
 }
 
 /** The tide's pullers for the renderer (world units, at a full response; each liquid scales them); none without a sea or caves (their own seas). */
